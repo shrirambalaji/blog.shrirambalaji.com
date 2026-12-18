@@ -1,0 +1,878 @@
+---
+// samwho.dev-style live Canvas simulation: Arc<Mutex<State>> contention vs. Enactor Mailbox (&mut self).
+---
+
+<div class="enactor-sim not-prose" data-sim="mutex-vs-actor">
+	<div class="enactor-sim__header">
+		<div>
+			<span class="enactor-sim__eyebrow">Interactive simulation</span>
+			<h4 class="enactor-sim__title">Shared Mutex vs. Actor Mailbox</h4>
+		</div>
+		<div class="enactor-sim__segmented" role="tablist" aria-label="Concurrency model">
+			<button type="button" class="enactor-sim__seg-btn is-active" data-mode="mutex" role="tab" aria-selected="true">
+				Arc&lt;Mutex&lt;State&gt;&gt;
+			</button>
+			<button type="button" class="enactor-sim__seg-btn" data-mode="actor" role="tab" aria-selected="false">
+				Actor (&amp;mut self)
+			</button>
+		</div>
+	</div>
+
+	<div class="enactor-sim__canvas-wrap">
+		<canvas class="enactor-sim__canvas" data-canvas aria-label="Live animation comparing Mutex lock contention and Actor mailbox message passing"></canvas>
+		<p class="mva-hint" data-hint>
+			Only one caller can cross the lock gate at a time. Everyone else piles up stalled.
+		</p>
+	</div>
+
+	<div class="enactor-sim__controls">
+		<div class="enactor-sim__btn-group">
+			<button type="button" class="enactor-sim__btn enactor-sim__btn--primary" data-action="toggle-play">
+				Pause
+			</button>
+			<button type="button" class="enactor-sim__btn" data-action="burst">
+				Burst (+4 ops)
+			</button>
+			<button type="button" class="enactor-sim__btn" data-action="reset">
+				Reset
+			</button>
+		</div>
+
+		<label class="enactor-sim__toggle">
+			<input type="checkbox" data-toggle="slow-await" />
+			<span data-toggle-label>Hold lock across slow .await (IO)</span>
+		</label>
+	</div>
+
+	<div class="enactor-sim__metrics">
+		<div class="enactor-sim__metric">
+			<span class="enactor-sim__metric-label">Completed ops</span>
+			<strong class="enactor-sim__metric-val" data-metric="completed">0</strong>
+		</div>
+		<div class="enactor-sim__metric">
+			<span class="enactor-sim__metric-label" data-metric-blocked-label>Callers stalled</span>
+			<strong class="enactor-sim__metric-val" data-metric="blocked">0</strong>
+		</div>
+		<div class="enactor-sim__metric">
+			<span class="enactor-sim__metric-label">Avg caller wait</span>
+			<strong class="enactor-sim__metric-val" data-metric="wait">0 ms</strong>
+		</div>
+		<div class="enactor-sim__metric">
+			<span class="enactor-sim__metric-label" data-metric-fourth-label>Lock contentions</span>
+			<strong class="enactor-sim__metric-val" data-metric="fourth">0</strong>
+		</div>
+	</div>
+</div>
+
+<script>
+	function initMutexVsActorSims() {
+		document.querySelectorAll<HTMLElement>('[data-sim="mutex-vs-actor"]').forEach((root) => {
+			if (root.dataset.initialized === "true") return;
+			root.dataset.initialized = "true";
+
+			const CALLERS = [
+				{ id: 0, name: "Partition 0", color: "#6366f1" },
+				{ id: 1, name: "Partition 1", color: "#f97316" },
+				{ id: 2, name: "Checkpoint", color: "#10b981" },
+				{ id: 3, name: "Metrics", color: "#ec4899" },
+			];
+			const MAILBOX_CAP = 6;
+
+			type CallerState = {
+				id: number;
+				name: string;
+				color: string;
+				status: "working" | "waiting-lock" | "holding-lock" | "waiting-space" | "sent";
+				cooldown: number;
+				waitStart: number | null;
+				flashTimer: number;
+			};
+
+			type Packet = {
+				id: number;
+				from: number;
+				color: string;
+				t: number; // 0..1 flight progress
+				phase: "to-mid" | "to-owner";
+			};
+
+			type MailboxItem = {
+				id: number;
+				from: number;
+				color: string;
+				label: string;
+			};
+
+			let mode: "mutex" | "actor" = "mutex";
+			let running = true;
+			let slowAwait = false;
+			let offset = 1000;
+			let completed = 0;
+			let totalWaitMs = 0;
+			let waitSamples = 0;
+			let lockStalls = 0;
+			let nextMsgId = 1;
+			let rafId: number | null = null;
+			let lastTime = performance.now();
+
+			let callers: CallerState[] = [];
+			let lockQueue: number[] = [];
+			let lockHolder: { callerId: number; remaining: number; duration: number } | null = null;
+
+			let mailbox: MailboxItem[] = [];
+			let waitingSenders: number[] = [];
+			let actorCurrent: { item: MailboxItem; remaining: number; duration: number } | null = null;
+			let packets: Packet[] = [];
+
+			const canvas = root.querySelector<HTMLCanvasElement>("[data-canvas]")!;
+			const ctx = canvas.getContext("2d")!;
+			const hintEl = root.querySelector<HTMLElement>("[data-hint]")!;
+			const playBtn = root.querySelector<HTMLButtonElement>('[data-action="toggle-play"]')!;
+			const slowToggle = root.querySelector<HTMLInputElement>('[data-toggle="slow-await"]')!;
+			const toggleLabelEl = root.querySelector<HTMLElement>("[data-toggle-label]")!;
+			const modeBtns = root.querySelectorAll<HTMLButtonElement>("[data-mode]");
+			const metricCompleted = root.querySelector<HTMLElement>('[data-metric="completed"]')!;
+			const metricBlocked = root.querySelector<HTMLElement>('[data-metric="blocked"]')!;
+			const metricWait = root.querySelector<HTMLElement>('[data-metric="wait"]')!;
+			const metricFourth = root.querySelector<HTMLElement>('[data-metric="fourth"]')!;
+			const metricBlockedLabel = root.querySelector<HTMLElement>("[data-metric-blocked-label]")!;
+			const metricFourthLabel = root.querySelector<HTMLElement>("[data-metric-fourth-label]")!;
+
+			function isDark() {
+				return document.documentElement.classList.contains("dark");
+			}
+
+			function palette() {
+				const dark = isDark();
+				return {
+					bg: dark ? "#15151e" : "#ffffff",
+					card: dark ? "#1c1c28" : "#fcfcfa",
+					border: dark ? "rgba(234,234,240,0.14)" : "rgba(17,17,24,0.12)",
+					text: dark ? "#e8e8f2" : "#222230",
+					muted: dark ? "rgba(200,200,220,0.65)" : "rgba(17,17,24,0.55)",
+					accent: dark ? "#93a3ff" : "#4f46e5",
+					danger: "#ef4444",
+					warn: "#f59e0b",
+					ok: "#10b981",
+					wire: dark ? "rgba(234,234,240,0.10)" : "rgba(17,17,24,0.10)",
+				};
+			}
+
+			function roundRect(x: number, y: number, w: number, h: number, r: number) {
+				ctx.beginPath();
+				ctx.roundRect(x, y, w, h, r);
+			}
+
+			function updateStaticCopy() {
+				if (mode === "mutex") {
+					toggleLabelEl.textContent = "Hold lock across slow .await (IO)";
+					metricBlockedLabel.textContent = "Callers stalled";
+					metricFourthLabel.textContent = "Lock contentions";
+					hintEl.textContent = slowAwait
+						? "Holding a lock across .await closes the gate while I/O runs. Every other caller stalls."
+						: "Every caller must stop at the lock gate and wait its turn before mutating state.";
+				} else {
+					toggleLabelEl.textContent = "Slow actor handler (triggers backpressure)";
+					metricBlockedLabel.textContent = "Backpressured senders";
+					metricFourthLabel.textContent = "Mailbox depth";
+					hintEl.textContent = slowAwait
+						? "Slow handler fills the 6-slot bounded mailbox. Senders then feel backpressure instead of leaking memory."
+						: "Callers drop messages into the mailbox and keep moving. The actor owns state with &mut self (zero locks).";
+				}
+			}
+
+			function reset() {
+				offset = 1000;
+				completed = 0;
+				totalWaitMs = 0;
+				waitSamples = 0;
+				lockStalls = 0;
+				lockQueue = [];
+				lockHolder = null;
+				mailbox = [];
+				waitingSenders = [];
+				actorCurrent = null;
+				packets = [];
+				callers = CALLERS.map((c, idx) => ({
+					...c,
+					status: "working",
+					cooldown: 240 + idx * 250,
+					waitStart: null,
+					flashTimer: 0,
+				}));
+				// Pre-seed initial activity so frame 1 is immediately alive
+				const now = performance.now();
+				submitOp(callers[0]!, now);
+				submitOp(callers[1]!, now);
+				updateStaticCopy();
+				updateMetrics();
+				draw();
+			}
+
+			function submitOp(caller: CallerState, now: number) {
+				if (mode === "mutex") {
+					if (!lockHolder && lockQueue.length === 0) {
+						const dur = slowAwait ? 1150 : 300;
+						lockHolder = { callerId: caller.id, remaining: dur, duration: dur };
+						caller.status = "holding-lock";
+						waitSamples += 1;
+						packets.push({ id: nextMsgId++, from: caller.id, color: caller.color, t: 0, phase: "to-owner" });
+					} else {
+						caller.status = "waiting-lock";
+						caller.waitStart = now;
+						lockStalls += 1;
+						if (!lockQueue.includes(caller.id)) lockQueue.push(caller.id);
+					}
+				} else {
+					if (mailbox.length < MAILBOX_CAP) {
+						const id = nextMsgId++;
+						mailbox.push({
+							id,
+							from: caller.id,
+							color: caller.color,
+							label: caller.id === 3 ? "Read" : "Rec",
+						});
+						packets.push({ id, from: caller.id, color: caller.color, t: 0, phase: "to-mid" });
+						caller.status = "sent";
+						caller.flashTimer = 220;
+						caller.cooldown = 340 + Math.random() * 260;
+						waitSamples += 1;
+					} else {
+						caller.status = "waiting-space";
+						caller.waitStart = now;
+						if (!waitingSenders.includes(caller.id)) waitingSenders.push(caller.id);
+					}
+				}
+			}
+
+			function step(dt: number, now: number) {
+				for (const p of packets) {
+					p.t += dt / 260;
+				}
+				packets = packets.filter((p) => p.t < 1);
+
+				for (const c of callers) {
+					if (c.flashTimer > 0) {
+						c.flashTimer = Math.max(0, c.flashTimer - dt);
+						if (c.flashTimer === 0 && c.status === "sent") c.status = "working";
+					}
+					if (c.status === "working") {
+						c.cooldown -= dt;
+						if (c.cooldown <= 0) submitOp(c, now);
+					}
+				}
+
+				if (mode === "mutex") {
+					if (lockHolder) {
+						lockHolder.remaining -= dt;
+						if (lockHolder.remaining <= 0) {
+							const doneCaller = callers[lockHolder.callerId]!;
+							doneCaller.status = "working";
+							doneCaller.cooldown = 320 + Math.random() * 260;
+							offset += 1;
+							completed += 1;
+							lockHolder = null;
+
+							if (lockQueue.length > 0) {
+								const nextId = lockQueue.shift()!;
+								const nextCaller = callers[nextId]!;
+								if (nextCaller.waitStart !== null) {
+									totalWaitMs += now - nextCaller.waitStart;
+									waitSamples += 1;
+									nextCaller.waitStart = null;
+								}
+								const dur = slowAwait ? 1150 : 300;
+								lockHolder = { callerId: nextId, remaining: dur, duration: dur };
+								nextCaller.status = "holding-lock";
+								packets.push({ id: nextMsgId++, from: nextId, color: nextCaller.color, t: 0, phase: "to-owner" });
+							}
+						}
+					}
+				} else {
+					while (mailbox.length < MAILBOX_CAP && waitingSenders.length > 0) {
+						const senderId = waitingSenders.shift()!;
+						const sender = callers[senderId]!;
+						if (sender.waitStart !== null) {
+							totalWaitMs += now - sender.waitStart;
+							waitSamples += 1;
+							sender.waitStart = null;
+						}
+						const id = nextMsgId++;
+						mailbox.push({ id, from: sender.id, color: sender.color, label: sender.id === 3 ? "Read" : "Rec" });
+						packets.push({ id, from: sender.id, color: sender.color, t: 0, phase: "to-mid" });
+						sender.status = "sent";
+						sender.flashTimer = 220;
+						sender.cooldown = 340 + Math.random() * 260;
+					}
+
+					if (!actorCurrent && mailbox.length > 0) {
+						const item = mailbox.shift()!;
+						const dur = slowAwait ? 820 : 190;
+						actorCurrent = { item, remaining: dur, duration: dur };
+						packets.push({ id: item.id, from: item.from, color: item.color, t: 0, phase: "to-owner" });
+					}
+					if (actorCurrent) {
+						actorCurrent.remaining -= dt;
+						if (actorCurrent.remaining <= 0) {
+							offset += 1;
+							completed += 1;
+							actorCurrent = null;
+						}
+					}
+				}
+
+				updateMetrics();
+			}
+
+			function updateMetrics() {
+				const blockedCount =
+					mode === "mutex"
+						? callers.filter((c) => c.status === "waiting-lock").length
+						: callers.filter((c) => c.status === "waiting-space").length;
+				const avgWait = waitSamples > 0 ? Math.round(totalWaitMs / waitSamples) : 0;
+				metricCompleted.textContent = String(completed);
+				metricBlocked.textContent = String(blockedCount);
+				metricBlocked.classList.toggle("is-alert", blockedCount >= 2);
+				metricWait.textContent = `${avgWait} ms`;
+				metricFourth.textContent = mode === "mutex" ? String(lockStalls) : `${mailbox.length}/${MAILBOX_CAP}`;
+			}
+
+			function draw() {
+				const dpr = Math.min(window.devicePixelRatio || 1, 2);
+				const W = Math.max(320, canvas.clientWidth || 680);
+				const H = 264;
+				if (canvas.width !== Math.round(W * dpr) || canvas.height !== Math.round(H * dpr)) {
+					canvas.width = Math.round(W * dpr);
+					canvas.height = Math.round(H * dpr);
+				}
+				ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+				const pal = palette();
+				ctx.clearRect(0, 0, W, H);
+				ctx.fillStyle = pal.bg;
+				ctx.fillRect(0, 0, W, H);
+
+				const leftX = 16;
+				const callerW = Math.min(148, W * 0.25);
+				const midX = W * 0.45;
+				const midW = Math.min(148, W * 0.24);
+				const ownerW = Math.min(168, W * 0.26);
+				const ownerX = W - ownerW - 16;
+				const ownerCy = H / 2 + 8;
+
+				// Column headers
+				ctx.font = "600 10px 'JetBrains Mono Variable', 'JetBrains Mono', monospace";
+				ctx.fillStyle = pal.muted;
+				ctx.textAlign = "left";
+				ctx.fillText("CALLERS (4 TASKS)", leftX, 20);
+				ctx.textAlign = "center";
+				ctx.fillText(mode === "mutex" ? "MUTEX GATE" : "BOUNDED MAILBOX (6)", midX, 20);
+				ctx.fillText(mode === "mutex" ? "LOCKED STATE" : "ACTOR (&mut self)", ownerX + ownerW / 2, 20);
+
+				// Caller Y positions
+				const callerYs = [60, 110, 160, 210];
+
+				// Draw curved guide wires from callers -> mid -> owner
+				ctx.lineWidth = 1.5;
+				for (let i = 0; i < 4; i++) {
+					const sx = leftX + callerW;
+					const sy = callerYs[i]!;
+					const ex = midX - midW / 2;
+					const ey = ownerCy;
+					ctx.strokeStyle = pal.wire;
+					ctx.beginPath();
+					ctx.moveTo(sx, sy);
+					ctx.bezierCurveTo(sx + 38, sy, ex - 34, ey, ex, ey);
+					ctx.stroke();
+				}
+
+				// Mid -> Owner wire
+				ctx.strokeStyle = pal.wire;
+				ctx.beginPath();
+				ctx.moveTo(midX + midW / 2, ownerCy);
+				ctx.lineTo(ownerX, ownerCy);
+				ctx.stroke();
+
+				// Draw Caller cards
+				for (let i = 0; i < callers.length; i++) {
+					const c = callers[i]!;
+					const y = callerYs[i]! - 18;
+					const h = 36;
+					const isBlocked = c.status === "waiting-lock";
+					const isWarn = c.status === "waiting-space";
+					const isSent = c.status === "sent";
+					const isHolding = c.status === "holding-lock";
+
+					roundRect(leftX, y, callerW, h, 8);
+					ctx.fillStyle = isBlocked
+						? "rgba(239,68,68,0.12)"
+						: isWarn
+							? "rgba(245,158,11,0.12)"
+							: isSent
+								? "rgba(16,185,129,0.12)"
+								: pal.card;
+					ctx.fill();
+					ctx.strokeStyle = isBlocked
+						? pal.danger
+						: isWarn
+							? pal.warn
+							: isHolding
+								? c.color
+								: pal.border;
+					ctx.lineWidth = isBlocked || isHolding || isWarn ? 1.5 : 1;
+					ctx.stroke();
+
+					// Dot
+					ctx.beginPath();
+					ctx.arc(leftX + 12, y + h / 2, 4, 0, Math.PI * 2);
+					ctx.fillStyle = c.color;
+					ctx.fill();
+
+					// Name + status
+					ctx.textAlign = "left";
+					ctx.font = "600 11px Inter, system-ui, sans-serif";
+					ctx.fillStyle = pal.text;
+					ctx.fillText(c.name, leftX + 22, y + 15);
+
+					ctx.font = "500 9.5px 'JetBrains Mono Variable', 'JetBrains Mono', monospace";
+					ctx.fillStyle = isBlocked ? pal.danger : isWarn ? pal.warn : isSent ? pal.ok : pal.muted;
+					const st =
+						c.status === "waiting-lock"
+							? "STALLED (lock)"
+							: c.status === "holding-lock"
+								? slowAwait
+									? "HOLDING (.await)"
+									: "HOLDING LOCK"
+								: c.status === "waiting-space"
+									? "BACKPRESSURED"
+									: c.status === "sent"
+										? "tell() -> Ok"
+										: "running";
+					ctx.fillText(st, leftX + 22, y + 29);
+				}
+
+				// Draw Middle: Mutex Gate OR Bounded Mailbox Slots
+				const midTop = 44;
+				const midH = 196;
+				roundRect(midX - midW / 2, midTop, midW, midH, 10);
+				ctx.fillStyle = pal.card;
+				ctx.fill();
+				ctx.setLineDash([4, 4]);
+				ctx.strokeStyle =
+					mode === "mutex" && lockHolder
+						? slowAwait
+							? pal.danger
+							: pal.warn
+						: mode === "actor" && mailbox.length >= MAILBOX_CAP
+							? pal.warn
+							: pal.border;
+				ctx.lineWidth = 1.4;
+				ctx.stroke();
+				ctx.setLineDash([]);
+
+				if (mode === "mutex") {
+					// Draw physical lock barrier bar
+					const barY = midTop + 18;
+					const locked = Boolean(lockHolder);
+					roundRect(midX - midW / 2 + 12, barY, midW - 24, 34, 7);
+					ctx.fillStyle = locked
+						? slowAwait
+							? "rgba(239,68,68,0.16)"
+							: "rgba(245,158,11,0.16)"
+						: "rgba(16,185,129,0.12)";
+					ctx.fill();
+					ctx.strokeStyle = locked ? (slowAwait ? pal.danger : pal.warn) : pal.ok;
+					ctx.lineWidth = 1.2;
+					ctx.stroke();
+
+					ctx.textAlign = "center";
+					ctx.font = "600 10.5px 'JetBrains Mono Variable', 'JetBrains Mono', monospace";
+					ctx.fillStyle = locked ? (slowAwait ? pal.danger : pal.warn) : pal.ok;
+					ctx.fillText(locked ? (slowAwait ? "GATE LOCKED (IO)" : "GATE LOCKED") : "GATE OPEN", midX, barY + 21);
+
+					// Stacked waiting callers
+					ctx.font = "500 10px 'JetBrains Mono Variable', 'JetBrains Mono', monospace";
+					if (lockQueue.length === 0) {
+						ctx.fillStyle = pal.muted;
+						ctx.fillText("wait queue empty", midX, midTop + 115);
+					} else {
+						lockQueue.forEach((cid, idx) => {
+							const c = callers[cid]!;
+							const qy = midTop + 66 + idx * 30;
+							roundRect(midX - midW / 2 + 12, qy, midW - 24, 24, 5);
+							ctx.fillStyle = "rgba(239,68,68,0.12)";
+							ctx.fill();
+							ctx.strokeStyle = c.color;
+							ctx.lineWidth = 1.2;
+							ctx.stroke();
+							ctx.fillStyle = pal.text;
+							ctx.fillText(`${c.name} waiting`, midX, qy + 15);
+						});
+					}
+				} else {
+					// 6 bounded slots
+					const slotH = 24;
+					const gap = 6;
+					const startY = midTop + 12;
+					for (let s = 0; s < MAILBOX_CAP; s++) {
+						const sy = startY + s * (slotH + gap);
+						const item = mailbox[s];
+						roundRect(midX - midW / 2 + 10, sy, midW - 20, slotH, 5);
+						if (item) {
+							ctx.fillStyle = `${item.color}26`;
+							ctx.fill();
+							ctx.strokeStyle = item.color;
+							ctx.lineWidth = 1.2;
+							ctx.stroke();
+							ctx.textAlign = "left";
+							ctx.beginPath();
+							ctx.arc(midX - midW / 2 + 22, sy + slotH / 2, 3.5, 0, Math.PI * 2);
+							ctx.fillStyle = item.color;
+							ctx.fill();
+							ctx.font = "600 10px 'JetBrains Mono Variable', 'JetBrains Mono', monospace";
+							ctx.fillStyle = pal.text;
+							ctx.fillText(`${item.label} #${item.id}`, midX - midW / 2 + 32, sy + 15);
+						} else {
+							ctx.fillStyle = "transparent";
+							ctx.strokeStyle = pal.border;
+							ctx.lineWidth = 1;
+							ctx.stroke();
+							ctx.textAlign = "center";
+							ctx.font = "500 9.5px 'JetBrains Mono Variable', 'JetBrains Mono', monospace";
+							ctx.fillStyle = pal.muted;
+							ctx.fillText(`slot ${s}`, midX, sy + 15);
+						}
+					}
+				}
+
+				// Draw Owner Card (right side)
+				const ownerTop = 54;
+				const ownerH = 176;
+				roundRect(ownerX, ownerTop, ownerW, ownerH, 10);
+				ctx.fillStyle = pal.card;
+				ctx.fill();
+				const activeColor =
+					mode === "mutex"
+						? lockHolder
+							? callers[lockHolder.callerId]!.color
+							: pal.border
+						: actorCurrent
+							? actorCurrent.item.color
+							: pal.border;
+				ctx.strokeStyle = activeColor;
+				ctx.lineWidth = activeColor !== pal.border ? 1.8 : 1;
+				ctx.stroke();
+
+				// Progress ring inside Owner Card
+				const ringCx = ownerX + ownerW / 2;
+				const ringCy = ownerTop + 68;
+				const ringR = 34;
+				ctx.beginPath();
+				ctx.arc(ringCx, ringCy, ringR, 0, Math.PI * 2);
+				ctx.strokeStyle = pal.border;
+				ctx.lineWidth = 5;
+				ctx.stroke();
+
+				let progress = 0;
+				if (mode === "mutex" && lockHolder) {
+					progress = (lockHolder.duration - lockHolder.remaining) / lockHolder.duration;
+				} else if (mode === "actor" && actorCurrent) {
+					progress = (actorCurrent.duration - actorCurrent.remaining) / actorCurrent.duration;
+				}
+				if (progress > 0) {
+					ctx.beginPath();
+					ctx.arc(ringCx, ringCy, ringR, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.min(1, progress));
+					ctx.strokeStyle = activeColor;
+					ctx.lineWidth = 5;
+					ctx.lineCap = "round";
+					ctx.stroke();
+					ctx.lineCap = "butt";
+				}
+
+				ctx.textAlign = "center";
+				ctx.font = "700 13px 'JetBrains Mono Variable', 'JetBrains Mono', monospace";
+				ctx.fillStyle = pal.text;
+				ctx.fillText(String(offset), ringCx, ringCy + 5);
+
+				ctx.font = "600 10.5px 'JetBrains Mono Variable', 'JetBrains Mono', monospace";
+				ctx.fillStyle = pal.text;
+				ctx.fillText("CheckpointState", ringCx, ownerTop + 126);
+
+				ctx.font = "500 9.5px 'JetBrains Mono Variable', 'JetBrains Mono', monospace";
+				ctx.fillStyle = pal.muted;
+				const sub =
+					mode === "mutex"
+						? lockHolder
+							? `held by ${callers[lockHolder.callerId]!.name}`
+							: "unlocked"
+						: actorCurrent
+							? `handle(#${actorCurrent.item.id})`
+							: "inbox.recv().await";
+				ctx.fillText(sub, ringCx, ownerTop + 145);
+
+				ctx.fillStyle = mode === "actor" ? pal.ok : pal.muted;
+				ctx.fillText(mode === "actor" ? "zero locks (&mut self)" : "MutexGuard<State>", ringCx, ownerTop + 163);
+
+				// Draw flying orbs
+				for (const p of packets) {
+					let x = 0;
+					let y = 0;
+					const ease = 1 - Math.pow(1 - Math.min(1, p.t), 3);
+					if (p.phase === "to-mid") {
+						const sx = leftX + callerW;
+						const sy = callerYs[p.from]!;
+						const ex = midX - midW / 2;
+						const ey = ownerCy;
+						const u = 1 - ease;
+						x = u * u * u * sx + 3 * u * u * ease * (sx + 38) + 3 * u * ease * ease * (ex - 34) + ease * ease * ease * ex;
+						y = u * u * u * sy + 3 * u * u * ease * sy + 3 * u * ease * ease * ey + ease * ease * ease * ey;
+					} else {
+						const sx = midX + midW / 2;
+						const ex = ownerX;
+						x = sx + (ex - sx) * ease;
+						y = ownerCy;
+					}
+					ctx.beginPath();
+					ctx.arc(x, y, 5.5, 0, Math.PI * 2);
+					ctx.fillStyle = p.color;
+					ctx.fill();
+					ctx.beginPath();
+					ctx.arc(x, y, 9, 0, Math.PI * 2);
+					ctx.fillStyle = `${p.color}33`;
+					ctx.fill();
+				}
+			}
+
+			function loop(now: number) {
+				const dt = Math.min(80, now - lastTime);
+				lastTime = now;
+				if (running) step(dt, now);
+				draw();
+				rafId = requestAnimationFrame(loop);
+			}
+
+			modeBtns.forEach((btn) => {
+				btn.addEventListener("click", () => {
+					const nextMode = btn.dataset.mode as "mutex" | "actor";
+					if (nextMode === mode) return;
+					mode = nextMode;
+					modeBtns.forEach((b) => {
+						const active = b.dataset.mode === mode;
+						b.classList.toggle("is-active", active);
+						b.setAttribute("aria-selected", String(active));
+					});
+					reset();
+				});
+			});
+
+			playBtn.addEventListener("click", () => {
+				running = !running;
+				playBtn.textContent = running ? "Pause" : "Play";
+				if (running) lastTime = performance.now();
+			});
+
+			root.querySelector('[data-action="burst"]')?.addEventListener("click", () => {
+				const now = performance.now();
+				callers.forEach((c) => {
+					if (c.status === "working" || c.status === "sent") submitOp(c, now);
+				});
+				updateMetrics();
+			});
+
+			root.querySelector('[data-action="reset"]')?.addEventListener("click", () => reset());
+
+			slowToggle.addEventListener("change", () => {
+				slowAwait = slowToggle.checked;
+				updateStaticCopy();
+			});
+
+			reset();
+			rafId = requestAnimationFrame(loop);
+
+			document.addEventListener(
+				"astro:before-swap",
+				() => {
+					if (rafId !== null) cancelAnimationFrame(rafId);
+					rafId = null;
+				},
+				{ once: true },
+			);
+		});
+	}
+
+	initMutexVsActorSims();
+	document.addEventListener("astro:page-load", initMutexVsActorSims);
+</script>
+
+<style>
+	.enactor-sim {
+		margin-block: 2.25rem;
+		border: 1px solid var(--color-rule);
+		border-radius: 12px;
+		background: var(--theme-code-bg);
+		overflow: hidden;
+	}
+
+	.enactor-sim__header {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: space-between;
+		gap: 0.75rem;
+		padding: 0.9rem 1.1rem;
+		border-bottom: 1px solid var(--color-rule);
+		background: var(--theme-code-tabs);
+	}
+
+	.enactor-sim__eyebrow {
+		display: block;
+		font-family: var(--font-mono);
+		font-size: 0.6875rem;
+		letter-spacing: 0.08em;
+		text-transform: uppercase;
+		color: hsl(var(--theme-accent));
+	}
+
+	.enactor-sim__title {
+		margin: 0.15rem 0 0;
+		font-size: 0.98rem;
+		font-weight: 620;
+		color: hsl(var(--theme-accent-2));
+	}
+
+	.enactor-sim__segmented {
+		display: inline-flex;
+		padding: 3px;
+		border-radius: 8px;
+		border: 1px solid var(--color-rule);
+		background: var(--color-paper);
+		gap: 2px;
+	}
+
+	.enactor-sim__seg-btn {
+		border: 0;
+		background: transparent;
+		color: var(--color-muted);
+		font-family: var(--font-mono);
+		font-size: 0.75rem;
+		padding: 0.35rem 0.65rem;
+		border-radius: 6px;
+		cursor: pointer;
+	}
+
+	.enactor-sim__seg-btn.is-active {
+		background: hsl(var(--theme-accent));
+		color: #ffffff;
+	}
+
+	:global(.dark) .enactor-sim__seg-btn.is-active {
+		color: #111118;
+	}
+
+	.enactor-sim__canvas-wrap {
+		padding: 0.85rem 1rem 0.75rem;
+	}
+
+	.enactor-sim__canvas {
+		display: block;
+		width: 100%;
+		height: 264px;
+		border-radius: 8px;
+		border: 1px solid var(--color-rule);
+	}
+
+	.mva-hint {
+		margin: 0.6rem 0 0;
+		font-size: 0.78rem;
+		line-height: 1.45;
+		color: var(--color-muted);
+	}
+
+	.enactor-sim__controls {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: space-between;
+		gap: 0.75rem;
+		padding: 0.75rem 1.1rem;
+		border-top: 1px solid var(--color-rule);
+		background: var(--color-paper);
+	}
+
+	.enactor-sim__btn-group {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.45rem;
+	}
+
+	.enactor-sim__btn {
+		border: 1px solid var(--color-rule);
+		background: var(--theme-code-bg);
+		color: hsl(var(--theme-text));
+		font-family: var(--font-mono);
+		font-size: 0.74rem;
+		padding: 0.36rem 0.7rem;
+		border-radius: 6px;
+		cursor: pointer;
+	}
+
+	.enactor-sim__btn:hover {
+		border-color: hsl(var(--theme-accent));
+	}
+
+	.enactor-sim__btn--primary {
+		border-color: hsl(var(--theme-accent));
+		color: hsl(var(--theme-accent));
+	}
+
+	.enactor-sim__toggle {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.45rem;
+		font-size: 0.78rem;
+		color: var(--color-muted);
+		cursor: pointer;
+		user-select: none;
+	}
+
+	.enactor-sim__metrics {
+		display: grid;
+		grid-template-columns: repeat(4, 1fr);
+		border-top: 1px solid var(--color-rule);
+		background: var(--theme-code-tabs);
+	}
+
+	@media (max-width: 640px) {
+		.enactor-sim__metrics {
+			grid-template-columns: repeat(2, 1fr);
+		}
+	}
+
+	.enactor-sim__metric {
+		padding: 0.6rem 0.9rem;
+		border-right: 1px solid var(--color-rule);
+	}
+
+	.enactor-sim__metric:last-child {
+		border-right: 0;
+	}
+
+	.enactor-sim__metric-label {
+		display: block;
+		font-family: var(--font-mono);
+		font-size: 0.65rem;
+		text-transform: uppercase;
+		letter-spacing: 0.05em;
+		color: var(--color-muted-soft);
+	}
+
+	.enactor-sim__metric-val {
+		font-family: var(--font-mono);
+		font-size: 0.92rem;
+		color: hsl(var(--theme-accent-2));
+	}
+
+	.enactor-sim__metric-val.is-alert {
+		color: #ef4444;
+	}
+</style>

@@ -1,0 +1,595 @@
+---
+title: "Building a thread-per-core actor framework in Rust"
+description: "An interactive exploration of thread-per-core async runtimes in Rust, and the design decisions behind building enactor on top of Arty."
+publishDate: Dec 18, 2026
+tags:
+  - rust
+  - actors
+  - async
+  - thread-per-core
+  - systems-programming
+ogImage: "/covers/building-enactor.png"
+coverImage:
+  src: "./cover.png"
+  alt: "Enactor, a thread-per-core actor framework in Rust. A crab holds a film clapperboard beside the article title."
+  contain: true
+draft: true
+---
+
+import MutexVsActorSim from "../../../components/blog/enactor/MutexVsActorSim.astro";
+import CoreLayout from "../../../components/blog/enactor/CoreLayout.astro";
+import NumaLocality from "../../../components/blog/enactor/NumaLocality.astro";
+import ThreadPerCoreSim from "../../../components/blog/enactor/ThreadPerCoreSim.astro";
+import RelocationStepper from "../../../components/blog/enactor/RelocationStepper.astro";
+import InboxPlayground from "../../../components/blog/enactor/InboxPlayground.astro";
+
+## What I worked on
+
+> **Hint:** Introduce yourself + the context: working on a large-scale CDC rewrite in Rust at Microsoft, needing a clean way to structure stateful per-partition pipelines (readers, batchers, checkpoint trackers) on top of [`arty`](https://github.com/microsoft/oxidizer/tree/main/crates/arty), and ending up building and open-sourcing [`enactor`](https://github.com/microsoft/oxidizer/tree/main/crates/enactor) in `microsoft/oxidizer`. Keep it personal (what you built, not a corporate announcement).
+
+```rust title="examples/enactor_counter.rs"
+use enactor::{Actor, ActorRef, ActorSystem, Context, Reply};
+
+enum Message {
+    Add(u64),
+    Total(Reply<u64>),
+}
+
+struct Counter {
+    total: u64,
+}
+
+impl Actor for Counter {
+    type Message = Message;
+
+    async fn handle(&mut self, message: Message, _ctx: &mut Context<Message>) {
+        match message {
+            Message::Add(value) => self.total += value,
+            Message::Total(reply) => {
+                // Caller may have timed out or dropped the future.
+                let _ = reply.send(self.total);
+            }
+        }
+    }
+}
+
+#[arty::main]
+async fn main(cx: arty::task::Context) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+    let system = ActorSystem::new(&cx);
+    let counter: ActorRef<Message> = system.spawn(Counter { total: 0 });
+
+    counter.tell(Message::Add(2)).await?;
+    counter.tell(Message::Add(3)).await?;
+    assert_eq!(counter.ask(Message::Total).await?, 5);
+
+    counter.stop().await?;
+    Ok(())
+}
+```
+
+> **Hint:** Quick 2-line hook on what the snippet above is doing (`&mut self`, zero locks, typed enum, `Reply<T>`), and tease why getting this simple surface right on a thread-per-core runtime took way more thought than expected.
+
+## Why the actor model?
+
+> **Hint:** Start from the usual Rust progression: shared state starts as `Arc<Mutex<CheckpointState>>`. Poke fun at what happens once you hold a `std::sync::MutexGuard` across an `.await` (compiler yells about `!Send` or deadlocks the worker), then reach for `tokio::sync::Mutex`, then watch lock contention + tangled ownership creep across a CDC pipeline.
+
+```rust title="the-lock-version.rs"
+use std::sync::Arc;
+use tokio::sync::Mutex;
+
+struct CheckpointState {
+    offset: u64,
+    pending_batch: Vec<Vec<u8>>,
+}
+
+async fn record_and_flush(state: Arc<Mutex<CheckpointState>>, event: Vec<u8>) {
+    let mut guard = state.lock().await;
+    guard.offset += 1;
+    guard.pending_batch.push(event);
+
+    if guard.pending_batch.len() >= 64 {
+        // Holding the lock across I/O stalls every other partition/reader.
+        flush_to_sink(&guard.pending_batch).await;
+        guard.pending_batch.clear();
+    }
+}
+```
+
+> **Hint:** Contrast that with flipping ownership inside out: one task owns `CheckpointState` exclusively (`&mut self`). Nobody touches the fields directly; callers only send typed messages over an `ActorRef<Message>`. Point readers to toggle between both models and turn on the slow `.await` switch below.
+
+<MutexVsActorSim />
+
+```rust title="the-actor-version.rs"
+enum CheckpointMsg {
+    Record(Vec<u8>),
+    Flush,
+    CurrentOffset(Reply<u64>),
+}
+
+struct CheckpointActor {
+    offset: u64,
+    pending_batch: Vec<Vec<u8>>,
+}
+
+impl Actor for CheckpointActor {
+    type Message = CheckpointMsg;
+
+    async fn handle(&mut self, msg: CheckpointMsg, _ctx: &mut Context<CheckpointMsg>) {
+        match msg {
+            CheckpointMsg::Record(event) => {
+                self.offset += 1;
+                self.pending_batch.push(event);
+            }
+            CheckpointMsg::Flush => {
+                let batch = std::mem::take(&mut self.pending_batch);
+                flush_to_sink(&batch).await;
+            }
+            CheckpointMsg::CurrentOffset(reply) => {
+                let _ = reply.send(self.offset);
+            }
+        }
+    }
+}
+```
+
+> **Hint:** Call out the trade-off honestly (actors serialize access to one piece of state, which is great for per-partition CDC state, not a silver bullet for read-heavy shared maps).
+
+## Why build a new one?
+
+> **Hint:** Address the obvious HN/`r/rust` question head-on: why not Actix, Kameo, Ractor, or just `arty::spawn` + a channel?
+> - Existing crates (Kameo, Ractor) are built around Tokio's work-stealing `Send` everywhere world (`Actor: Send`, handler futures `Send`).
+> - Actix brings its own legacy single-threaded runtime (`actix-rt`), not `arty`'s `ThreadAware` relocation, explicit `Context`, `tick` simulated clocks, or `performables` + Seismograph telemetry.
+> - And "just spawn a task with an `mpsc` channel" looks tiny for 10 minutes until reality hits:
+
+```rust title="naive-task-and-channel.rs"
+// Looks innocent enough... until you try to ship it.
+enum Msg {
+    Work(Vec<u8>),
+    Stop,
+}
+
+async fn run_naive(mut rx: mpsc::Receiver<Msg>) {
+    while let Some(msg) = rx.recv().await {
+        match msg {
+            Msg::Work(bytes) => process(bytes).await,
+            Msg::Stop => break, // Good luck getting here if the bounded channel is full!
+        }
+    }
+}
+```
+
+> **Hint:** Riff fasterthanlime-style on every way `run_naive` bites you in production:
+> 1. Bounded channel is full -> `tx.send(Msg::Stop).await` blocks behind 64 unread `Work` items!
+> 2. Want `ask` with a timeout? Now you're hand-wiring oneshots and two separate deadlines (queue wait vs reply wait).
+> 3. Want periodic checkpoint timers? Spawn another task per timer and pray you cancel it cleanly on panic.
+> 4. Hot channel + sync handler? On a thread-per-core runtime, this loop can starve every other task on the same core!
+
+## Thread-per-core runtimes and Arty
+
+Where does an actor run after an `.await`?
+
+Start with one CPU core. As it runs code, it keeps copies of instructions and data in small, fast caches.
+In this example, each core has its own L1 and L2 caches.
+
+<CoreLayout />
+
+Now suppose you have two cores. Worker 1 runs on Core 1 and Worker 2 runs on Core 2.
+Worker 1 has three tasks in its queue. Worker 2 is idle.
+
+Can Worker 2 take a task from the other queue?
+
+<ThreadPerCoreSim />
+
+That is **work stealing**. An idle worker takes a task from another worker’s queue.
+Both workers can now make progress.
+
+What if A had already started on Core 1?
+
+Suppose A read a batch of records into a buffer and then waited for more data.
+When A is ready again, Worker 2 can take it.
+Core 2 has its own caches. If the cores share an L3 cache, Core 2 may find the records there.
+
+What if the workers run on different **NUMA nodes**?
+
+NUMA means *non-uniform memory access*. A core can usually read local memory faster than memory on another node.
+In this example, the buffer stays in memory on Node 1. Choose where A resumes.
+
+<NumaLocality />
+
+Moving A does not move the buffer with it. A remote read can cost extra time if the data must come from memory.
+The diagram shows one L3 group per node. A server can have several such groups in each node.
+
+For my actors, this also raised a Rust question.
+Could I keep an `Rc` alive across an `.await`?
+
+An `Rc` uses a reference count that threads cannot safely update at the same time.
+Rust marks it as `!Send`. If A holds an `Rc` while it waits, the executor cannot safely move A to another thread.
+That is why `tokio::spawn` rejects this kind of future, even if A happens to stay on Core 1.
+
+Arty uses **one worker thread per core** and pins each worker to its core.
+If A starts on Worker 1, it resumes on Core 1 every time.
+
+That lets me keep the same `Rc` on both sides of the delay in this example.
+
+```rust title="non-send-across-await.rs"
+use std::cell::RefCell;
+use std::rc::Rc;
+
+#[arty::main]
+async fn main(cx: arty::task::Context) {
+    let task = cx.scheduler().spawn(|cx| async move {
+        let local_buf = Rc::new(RefCell::new(Vec::<u8>::new()));
+        local_buf.borrow_mut().push(42);
+
+        // Holding an Rc across an .await works because this task never leaves its worker.
+        cx.clock().delay(std::time::Duration::from_millis(10)).await;
+
+        let len = local_buf.borrow().len();
+        len
+    });
+
+    assert_eq!(task.await.unwrap(), 1);
+}
+```
+
+There is a cost. Look at the first arrangement again.
+If I put all three actors on Core 1, Core 2 cannot take one of them to help.
+I have to choose where each actor starts.
+
+The delay above gives the worker time to run another task.
+If I use `std::thread::sleep` instead, I block the worker.
+All three actors have to wait, even with Core 2 idle.
+For blocking work, I use `spawn_blocking`.
+
+So how can I start an actor on another core if Rust will not let me send it there?
+
+## Pinning an actor and `ThreadAware` relocation
+
+> **Hint:** This is the sneakiest, coolest part of building an actor framework on Arty. Notice the `Actor` trait itself has **no `Send` bound** on `Actor` or on `handle`'s future:
+
+```rust title="crates/enactor/src/actor/mod.rs"
+pub trait Actor: 'static {
+    type Message: Message; // Message: Send + 'static (messages can cross cores!)
+
+    // Notice: no `+ Send` on the returned Future!
+    fn handle(
+        &mut self,
+        msg: Self::Message,
+        ctx: &mut Context<Self::Message>,
+    ) -> impl Future<Output = ()>;
+
+    fn on_start(&mut self, _ctx: &mut Context<Self::Message>) {}
+
+    fn on_shutdown(&mut self) -> impl Future<Output = ()> {
+        async {}
+    }
+}
+```
+
+> **Hint:** Now ask the fasterthanlime question: *"Wait, if `Actor` doesn't need `Send`, why does `system.spawn(actor)` ask for `A: Actor + Send`, and how do I actually spawn a `!Send` actor or pin one to Core 2?"*
+> Explain the two paths:
+> 1. `system.spawn(actor)`: you already built `actor` on the caller side, so it moves into the task (`Send`, boxed inside `Unaware` so future layers don't duplicate it).
+> 2. `system.spawn_with(data, make)` / `builder().thread(worker).spawn_with(data, make)`: only `data: ThreadAware + 'static` and a plain function pointer `make: fn(D) -> A` cross the boundary; `make(data)` constructs the `!Send` actor **on the target worker**.
+
+```rust title="non-send-actor-spawn-with.rs"
+use std::cell::RefCell;
+use std::rc::Rc;
+use enactor::{Actor, ActorRef, ActorSystem, Context, Reply};
+
+enum LogMsg {
+    Push(String),
+    Len(Reply<usize>),
+}
+
+// Rc<RefCell<...>> is !Send, so system.spawn() won't accept Log.
+struct Log {
+    lines: Rc<RefCell<Vec<String>>>,
+}
+
+impl Actor for Log {
+    type Message = LogMsg;
+
+    async fn handle(&mut self, msg: LogMsg, _ctx: &mut Context<LogMsg>) {
+        match msg {
+            LogMsg::Push(line) => self.lines.borrow_mut().push(line),
+            LogMsg::Len(reply) => {
+                let _ = reply.send(self.lines.borrow().len());
+            }
+        }
+    }
+}
+
+#[arty::main]
+async fn main(cx: arty::task::Context) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+    let log: ActorRef<LogMsg> = ActorSystem::new(&cx).spawn_with((), |()| Log {
+        lines: Rc::default(),
+    });
+
+    log.tell(LogMsg::Push("pinned to one core".to_owned())).await?;
+    assert_eq!(log.ask(LogMsg::Len).await?, 1);
+    Ok(())
+}
+```
+
+> **Hint:** Now show the cross-core pinning story (`ActorBuilder<'sys, S = NoStream, T = NoThread>` typestate from review feedback in PR `#1097` + why `make` is `fn(D) -> A` and NOT `impl FnOnce(D) -> A`!). Tell readers to step through the diagram below and flip the **"What if `make` were a closure?"** switch.
+
+<RelocationStepper />
+
+```rust title="crates/enactor/src/system.rs"
+// Slot 0 (ActorSystem) and Slot 1 (D) are ThreadAware -> Arty relocates them to the target core.
+// Slot 2 is Unaware -> skipped by relocation, moved as-is.
+pub(crate) type TaskData<M, D, A> = (
+    ActorSystem,
+    D,
+    Unaware<(Inbox<M>, fn(D) -> A, ActorRef<M>, Option<Supervisor>)>,
+);
+
+impl ThreadAware for ActorSystem {
+    fn relocate(&mut self, source: Option<&Thread>, destination: &Thread) {
+        self.cx.relocate(source, destination);
+    }
+}
+```
+
+```rust title="colocating-chatty-actors.rs"
+// Pin an actor to a specific worker, or colocate two chatty actors on the same core
+// so they trade messages without cross-thread wakeups.
+let worker = cx.control().workers().last().expect("at least one worker");
+
+let reader = system
+    .builder()
+    .thread(worker)
+    .spawn_with(cx.clone(), |cx| PartitionReader::open(&cx));
+
+let batcher = system
+    .builder()
+    .thread(reader.thread().clone()) // same core as reader!
+    .spawn_with((), |()| Batcher::new());
+```
+
+## APIs, design decisions, and nuances
+
+> **Hint:** Transition into the internals that actually make `enactor` hold up under load (and the bugs/edge cases caught by code review, Miri, Bolero fuzzing, and Gamma mutation testing).
+
+### 1. Dual-queue inbox: stopping an actor with a full mailbox
+
+> **Hint:** Explain the two-channel split (`bounded_lazy` mailbox default 64 + unbounded control queue for `Signal::Drain` / `Signal::Stop`).
+> - Why `bounded_lazy`? An idle actor doesn't allocate 64 slots up front.
+> - Why does `ActorRef::stop()` / `drain()` queue the `Signal` *before* closing `message_tx`? So when `poll_recv` sees a closed mailbox, it can always read the `Signal` that closed it and tell `Drained` apart from `Stopped`.
+> - Why `after_timer`? Timers beat mailbox messages, *except* right after a timer fires, so a fast interval can't starve the mailbox.
+> - Why `MESSAGES_PER_YIELD = 64` and `REQUESTS_PER_RECEIVE = 64`? Cooperative fairness on a single-threaded worker so neither a hot mailbox nor a flood of remote `drain()` calls can monopolize the core.
+
+<InboxPlayground />
+
+```rust title="crates/enactor/src/actor/actor_ref.rs"
+pub async fn stop(&self) -> Result<(), TellError> {
+    // Queue the signal FIRST, then close the mailbox.
+    self.control_tx.stop().await?;
+    self.message_tx.close();
+    Ok(())
+}
+
+pub async fn drain(&self) -> Result<(), TellError> {
+    self.control_tx.drain().await?;
+    self.message_tx.close();
+    Ok(())
+}
+```
+
+```rust title="crates/enactor/src/inbox/inbox.rs (simplified)"
+const MESSAGES_PER_YIELD: u8 = 64;
+const REQUESTS_PER_RECEIVE: u8 = 64;
+
+pub(crate) async fn recv(&mut self) -> Option<M> {
+    if self.recv_budget == 0 {
+        self.recv_budget = MESSAGES_PER_YIELD;
+        yield_now().await;
+    }
+    self.recv_budget = self.recv_budget.saturating_sub(1);
+
+    poll_fn(|cx| self.poll_recv(cx)).await
+}
+
+fn poll_recv(&mut self, cx: &mut TaskContext<'_>) -> Poll<Option<M>> {
+    loop {
+        let mut budget = REQUESTS_PER_RECEIVE;
+        while budget > 0 {
+            let Poll::Ready(Some(signal)) = self.control_rx.poll_recv(cx) else {
+                break;
+            };
+            budget -= 1;
+            self.request(signal);
+        }
+
+        match self.state() {
+            State::Running => {}
+            State::Draining => return Poll::Ready(self.recv_while_draining()),
+            State::Stopped => return Poll::Ready(None),
+        }
+
+        if let Some(timers) = &mut self.timers {
+            timers.take_changes(cx);
+        }
+        let timers_first = !self.after_timer;
+        if timers_first && let Poll::Ready(msg) = self.poll_timers(cx) {
+            return Poll::Ready(Some(msg));
+        }
+
+        match self.delivery.poll_recv(cx) {
+            Poll::Ready(Some(msg)) => {
+                self.after_timer = false;
+                return Poll::Ready(Some(msg));
+            }
+            Poll::Ready(None) => match self.control_rx.try_recv() {
+                Ok(signal) => self.request(signal),
+                Err(_) => return Poll::Ready(None),
+            },
+            Poll::Pending if timers_first => return Poll::Pending,
+            Poll::Pending => return self.poll_timers(cx).map(Some),
+        }
+    }
+}
+```
+
+### 2. Zero-copy `tell`, `tell_owned`, and single-deadline `ask_timeout`
+
+> **Hint:** Three small Rust API details worth showing off:
+> 1. `tell` returns `impl Future` directly instead of being `async fn`, avoiding storing a second copy of `M` inside an extra compiler-generated state machine.
+> 2. `tell_owned` and `try_tell` give your exact non-`Clone` message back if the mailbox is full or closed while waiting.
+> 3. `ask_timeout` uses **one** deadline across both waiting for mailbox space AND waiting for the `Reply<T>`, checking the `Clock` before admitting the send so an already-expired request never sneaks into the mailbox.
+
+```rust title="crates/enactor/src/actor/actor_ref.rs"
+pub fn tell(&self, message: M) -> impl Future<Output = Result<(), TellError>> {
+    // Forward the channel future instead of awaiting in an `async fn`,
+    // which would keep another copy of `message` in its own state machine.
+    self.message_tx.send(message).map_err(TellError::from)
+}
+
+async fn ask_message_timeout<R>(
+    &self,
+    message: M,
+    answer: channel::OneshotReceiver<R>,
+    clock: &Clock,
+    timeout: Duration,
+) -> Result<R, AskError> {
+    let expires = clock.instant().checked_add(timeout);
+    let deadline = clock.delay(timeout);
+    let send = self.tell(message);
+    futures::pin_mut!(deadline, send, answer);
+
+    let send_in_time = poll_fn(|cx| {
+        if expires.is_some_and(|at| clock.instant() >= at) {
+            return Poll::Ready(None);
+        }
+        send.as_mut().poll(cx).map(Some)
+    });
+
+    match select(deadline.as_mut(), send_in_time).await {
+        Either::Right((Some(result), _)) => result?,
+        Either::Left(((), _)) | Either::Right((None, _)) => {
+            return Err(AskTimeoutError::new(timeout).into());
+        }
+    }
+
+    match select(answer, deadline).await {
+        Either::Left((ans, _)) => ans.map_err(|e| CanceledError::caused_by(e).into()),
+        Either::Right((_, _)) => Err(AskTimeoutError::new(timeout).into()),
+    }
+}
+```
+
+### 3. Zero-task timers and deterministic clocks
+
+> **Hint:** Timers don't spawn background tasks. The inbox owns one `BTreeMap<(Instant, TimerId), Timer<M>>` and holds a single `tick::Delay` for the earliest deadline.
+> - Intervals start their next period only after the handler finishes, so a slow checkpoint flush never causes a backlog of timer ticks.
+> - Dropping `TimerHandle` keeps the timer alive; ending the actor drops all timers automatically.
+> - Tests use `#[arty::test]` + `tick::ClockControl` to jump time forward with zero `sleep()`.
+
+```rust title="deterministic-timer-test.rs"
+use std::time::Duration;
+use enactor::{Actor, ActorSystem, Context};
+use tick::ClockControl;
+
+enum Msg {
+    Tick,
+}
+
+struct Heartbeat {
+    ticks: u32,
+}
+
+impl Actor for Heartbeat {
+    type Message = Msg;
+
+    fn on_start(&mut self, ctx: &mut Context<Msg>) {
+        ctx.start_interval(Duration::from_secs(5), || Msg::Tick);
+    }
+
+    async fn handle(&mut self, _msg: Msg, _ctx: &mut Context<Msg>) {
+        self.ticks += 1;
+    }
+}
+
+#[arty::test]
+async fn heartbeat_ticks_without_real_waiting(cx: arty::task::Context, clock: ClockControl) {
+    let system = ActorSystem::new(&cx);
+    let _actor = system.spawn(Heartbeat { ticks: 0 });
+
+    // Instant deterministic time travel.
+    clock.advance(Duration::from_secs(15));
+}
+```
+
+### 4. Lifecycle, supervision, and `Shared` completion
+
+> **Hint:** Cover the lifecycle guarantees:
+> - `on_start` is intentionally synchronous (if setup needs `.await`, send yourself a message via `try_tell`).
+> - `ActorEvent::Started` is always delivered to a supervisor before `ActorEvent::Ended` (the actor itself awaits `Started` before entering the loop; a separate task awaits the actor's `Completion` before sending `Ended`).
+> - Every `SpawnedActor` clone, `monitor`, and supervisor shares one `futures::future::Shared` wrapped around the Arty `JoinHandle`, so everyone observes the exact same `ActorExit` (`Stopped`, `Drained`, `Panicked`, or `Aborted`).
+> - Bonus detail: `#[track_caller]` all the way through `ActorSystem` and `ActorBuilder` so Arty's `TaskSpawn` hook reports *your* call site instead of an internal line in `enactor`.
+
+```rust title="crates/enactor/src/system.rs (the actor loop)"
+async fn run<A, D, B>(data: TaskData<A::Message, D, B>) -> Unaware<LoopExit>
+where
+    A: Actor,
+    B: BorrowMut<A>,
+{
+    let (system, data, local) = data;
+    let (mut inbox, make, actor_ref, supervisor) = local.into_inner();
+    let mut actor = make(data);
+    let actor: &mut A = actor.borrow_mut();
+    let timers = inbox.timer_starter(system.clock().clone());
+    let mut ctx = Context::new(actor_ref, system, timers);
+
+    actor.on_start(&mut ctx);
+    ctx.apply(&inbox);
+    if let Some(supervisor) = supervisor {
+        supervisor.send(ActorEvent::Started).await;
+    }
+
+    while let Some(message) = inbox.recv().await {
+        actor.handle(message, &mut ctx).await;
+        ctx.apply(&inbox);
+    }
+
+    let exit = inbox.exit();
+    drop(inbox);
+    actor.on_shutdown().await;
+    unaware(exit)
+}
+```
+
+### 5. Waits that never end (footguns you can still build)
+
+> **Hint:** Fasterthanlime-style honest footgun section! Actors eliminate data races, not deadlocks. Show the classic self-ask / full-mailbox self-tell / two-actor mutual full-mailbox deadlock, and why `try_tell` or a timer breaks the cycle.
+
+```rust title="how-to-deadlock-yourself.rs"
+impl Actor for SelfSabotage {
+    type Message = Msg;
+
+    async fn handle(&mut self, msg: Msg, ctx: &mut Context<Msg>) {
+        // 1. Asking yourself: handle() waits for a reply that only the NEXT handle() can send.
+        // let _ = ctx.actor_ref().ask(Msg::Ping).await; // hangs forever!
+
+        // 2. Telling yourself when your own mailbox is full: also hangs forever!
+        // let _ = ctx.actor_ref().tell(Msg::Retry).await;
+
+        // Instead: use try_tell, or schedule a timer (which needs zero mailbox space).
+        if let Err(err) = ctx.actor_ref().try_tell(Msg::Retry) {
+            ctx.start_timer(Duration::from_millis(1), err.into_message());
+        }
+    }
+}
+```
+
+## Wrapping up
+
+> **Hint:** Wrap up with what you learned building `enactor` (going through 100+ review comments, Miri, Bolero fuzzing, Gamma mutation testing, shipping `0.3.0`), link to `enactor` & `arty` on GitHub, and your usual sign-off (`Until next time 👋`).
+
+## References
+
+- [enactor crate in microsoft/oxidizer](https://github.com/microsoft/oxidizer/tree/main/crates/enactor)
+- [enactor implementation notes](https://github.com/microsoft/oxidizer/blob/main/crates/enactor/docs/implementation.md)
+- [Arty runtime design doc](https://github.com/microsoft/oxidizer/blob/main/crates/arty/docs/DESIGN.md)
+- [Alice Ryhl: Actors with Tokio](https://ryhl.io/blog/actors-with-tokio/)
+- [Glommio: Thread-per-core crate for Rust](https://www.datadoghq.com/blog/engineering/introducing-glommio/)

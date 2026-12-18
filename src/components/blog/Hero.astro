@@ -49,7 +49,7 @@ const dateTimeOptions: Intl.DateTimeFormatOptions = {
 				loading="eager"
 				fetchpriority="high"
 				width={800}
-				height={450}
+				height={data.coverImage.contain ? undefined : 450}
 			/>
 		</figure>
 	)

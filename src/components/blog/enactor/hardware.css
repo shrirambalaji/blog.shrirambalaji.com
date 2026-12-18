@@ -1,0 +1,35 @@
+figure.hardware {
+	margin: 2.5rem auto;
+	font: 0.9rem/1.5 var(--font-mono, ui-monospace, monospace);
+	text-align: center;
+	--edge: color-mix(in srgb, currentColor 48%, transparent);
+	--grid: color-mix(in srgb, currentColor 17%, transparent);
+	--paper: hsl(var(--theme-bg));
+	--task: #bc481b;
+}
+.hardware .logic,
+.hardware .memory {
+	border: 1px solid var(--edge);
+	display: grid;
+	place-items: center;
+	text-shadow:
+		0 0 3px var(--paper),
+		1px 1px 2px var(--paper),
+		-1px -1px 2px var(--paper);
+}
+.hardware .logic {
+	background:
+		url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='28' height='24'%3E%3Cpath d='M0 4h11v8h17M4 24v-7h13v-6M21 0v6h7' stroke='%23888' opacity='.4' fill='none'/%3E%3Ccircle cx='11' cy='4' r='1.5' fill='%23888' opacity='.6'/%3E%3C/svg%3E")
+			center,
+		color-mix(in srgb, currentColor 5%, transparent);
+}
+.hardware .memory {
+	background-image:
+		linear-gradient(90deg, var(--grid) 1px, transparent 1px),
+		linear-gradient(var(--grid) 1px, transparent 1px);
+	background-size: 7px 7px;
+}
+.hardware .cache {
+	border-color: #188b81;
+	background-color: #13968724;
+}

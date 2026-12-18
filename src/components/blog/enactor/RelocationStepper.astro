@@ -1,0 +1,612 @@
+---
+// nan.fyi-style step-by-step interactive diagram of cross-core spawn_with + ThreadAware relocation.
+---
+
+<div class="reloc-sim not-prose" data-sim="relocation-stepper">
+	<div class="reloc-sim__header">
+		<div>
+			<span class="reloc-sim__eyebrow">Interactive stepper</span>
+			<h4 class="reloc-sim__title">Pinning to another worker: spawn_with + ThreadAware</h4>
+		</div>
+		<label class="reloc-sim__toggle">
+			<input type="checkbox" data-toggle="closure-bug" />
+			<span>What if <code>make</code> were a closure?</span>
+		</label>
+	</div>
+
+	<div class="reloc-sim__steps" role="tablist" aria-label="Relocation steps" data-step-tabs></div>
+
+	<div class="reloc-sim__stage">
+		<div class="reloc-col" data-core-0>
+			<div class="reloc-col__head">
+				<span class="reloc-core-badge">Core 0 (caller)</span>
+				<span class="reloc-core-sub">spawning task</span>
+			</div>
+			<div class="reloc-col__body" data-core-0-body></div>
+		</div>
+
+		<div class="reloc-bridge" data-bridge>
+			<div class="reloc-bridge__arrow" data-bridge-label>boundary</div>
+		</div>
+
+		<div class="reloc-col" data-core-2>
+			<div class="reloc-col__head">
+				<span class="reloc-core-badge is-target">Core 2 (target)</span>
+				<span class="reloc-core-sub">pinned actor worker</span>
+			</div>
+			<div class="reloc-col__body" data-core-2-body></div>
+		</div>
+	</div>
+
+	<div class="reloc-sim__explain">
+		<div class="reloc-sim__code" data-code-view></div>
+		<p class="reloc-sim__note" data-step-note></p>
+	</div>
+
+	<div class="reloc-sim__footer">
+		<button type="button" class="reloc-btn" data-action="prev">Prev</button>
+		<span class="reloc-counter" data-counter>Step 1 / 5</span>
+		<button type="button" class="reloc-btn reloc-btn--primary" data-action="next">Next</button>
+	</div>
+</div>
+
+<script>
+	function initRelocationSteppers() {
+		document.querySelectorAll<HTMLElement>('[data-sim="relocation-stepper"]').forEach((root) => {
+			if (root.dataset.initialized === "true") return;
+			root.dataset.initialized = "true";
+
+			type StepDef = {
+				short: string;
+				bridge: string;
+				bridgeActive: boolean;
+				core0: string;
+				core2: string;
+				code: string;
+				note: string;
+				bugCore0?: string;
+				bugCore2?: string;
+				bugCode?: string;
+				bugNote?: string;
+				bugBridge?: string;
+			};
+
+			const STEPS: StepDef[] = [
+				{
+					short: "1. Typestate",
+					bridge: "compile time",
+					bridgeActive: false,
+					core0: `
+						<div class="reloc-card is-accent">
+							<div class="reloc-card__tag">ActorBuilder&lt;'_, NoStream, WithThread&gt;</div>
+							<div class="reloc-kv"><code>.thread(core_2)</code> flipped <code>T = NoThread</code> -&gt; <code>WithThread</code></div>
+							<div class="reloc-pill-row">
+								<span class="reloc-pill is-dead">.spawn(actor) removed</span>
+								<span class="reloc-pill is-ok">.spawn_with(data, make) available</span>
+							</div>
+						</div>
+					`,
+					core2: `<div class="reloc-empty">Nothing running yet. Compiler blocks sending a pre-built actor here.</div>`,
+					code: `let worker = cx.control().workers()[2];\nlet handle = system.builder()\n    .thread(worker) // typestate: NoThread -> WithThread\n    // .spawn(actor) <-- DOES NOT COMPILE!`,
+					note: "Calling .thread(worker) changes ActorBuilder's type parameter. You cannot accidentally construct an actor on Core 0 and ship it over with .spawn().",
+				},
+				{
+					short: "2. Pack TaskData",
+					bridge: "3 slots packed",
+					bridgeActive: false,
+					core0: `
+						<div class="reloc-card">
+							<div class="reloc-card__tag">TaskData&lt;M, D, A&gt;</div>
+							<div class="reloc-slot is-reloc"><span>slot 0:</span> <code>ActorSystem</code> <em>(bound: Core 0)</em></div>
+							<div class="reloc-slot is-reloc"><span>slot 1:</span> <code>D = cx.clone()</code> <em>(bound: Core 0)</em></div>
+							<div class="reloc-slot is-unaware"><span>slot 2:</span> <code>Unaware&lt;(Inbox, fn(D)-&gt;A, ActorRef, Sup)&gt;</code></div>
+						</div>
+					`,
+					core2: `<div class="reloc-empty">Waiting on remote queue...</div>`,
+					code: `type TaskData<M, D, A> = (\n    ActorSystem,                                        // ThreadAware\n    D,                                                  // ThreadAware\n    Unaware<(Inbox<M>, fn(D) -> A, ActorRef<M>, Sup)>,  // skipped\n);`,
+					note: "Enactor packs the system, your data D, and an Unaware tuple holding the inbox and function pointer make.",
+					bugCore0: `
+						<div class="reloc-card is-danger">
+							<div class="reloc-card__tag">Hypothetical closure capture (BUG)</div>
+							<div class="reloc-slot is-reloc"><span>slot 0:</span> <code>ActorSystem</code> <em>(bound: Core 0)</em></div>
+							<div class="reloc-slot is-danger"><span>closure env:</span> captured <code>cx</code> <em>(hidden from ThreadAware!)</em></div>
+						</div>
+					`,
+					bugCode: `// If make were impl FnOnce() -> A instead of fn(D) -> A:\nlet leaked_cx = cx.clone(); // bound to Core 0!\nsystem.builder().thread(core_2).spawn_with(move || {\n    WorkerActor::new(&leaked_cx) // Arty cannot inspect closure captures!\n});`,
+					bugNote: "If make accepted a closure, you could capture a Core 0 TaskContext or I/O handle. Arty has no way to walk inside an opaque closure environment to relocate it.",
+				},
+				{
+					short: "3. Cross Core",
+					bridge: "spawn_at(core_2) ->",
+					bridgeActive: true,
+					core0: `
+						<div class="reloc-card is-muted">
+							<div class="reloc-card__tag">Core 0 hands off</div>
+							<div class="reloc-kv"><code>scheduler.spawn_at(&amp;core_2, task_data, run)</code></div>
+							<div class="reloc-kv">Caller immediately gets <code>SpawnedActor&lt;M&gt;</code></div>
+						</div>
+					`,
+					core2: `
+						<div class="reloc-card is-accent">
+							<div class="reloc-card__tag">Arrived on Core 2 queue</div>
+							<div class="reloc-kv"><code>TaskData</code> moved across threads (<code>D: Send + ThreadAware</code>)</div>
+							<div class="reloc-kv">Actor itself does not exist yet!</div>
+						</div>
+					`,
+					code: `// system.rs\nlet completion = if thread == *self.cx.thread() {\n    scheduler.spawn(move |_| run(data))\n} else {\n    scheduler.spawn_at(&thread, data, run)\n};`,
+					note: "Only data D and the plain function pointer fn(D) -> A cross the thread boundary. The actor struct itself has not even been constructed yet.",
+					bugBridge: "leaked capture ->",
+					bugCore2: `
+						<div class="reloc-card is-danger">
+							<div class="reloc-card__tag">Arrived on Core 2 with Core 0 state</div>
+							<div class="reloc-kv">Closure smuggled <code>leaked_cx</code> still pointing at Core 0's scheduler &amp; I/O driver.</div>
+						</div>
+					`,
+					bugCode: `// Closure arrives on Core 2, but its captured fields were never relocated.\n// Every spawn or I/O call using leaked_cx secretly hits Core 0.`,
+					bugNote: "Because fn(D) -> A cannot capture variables, Rust's type system forces everything crossing cores to live explicitly in D.",
+				},
+				{
+					short: "4. Relocate",
+					bridge: "ThreadAware::relocate",
+					bridgeActive: false,
+					core0: `<div class="reloc-empty">Core 0 has already moved on.</div>`,
+					core2: `
+						<div class="reloc-card is-ok">
+							<div class="reloc-card__tag">Arty runs relocate(Core 0 -&gt; Core 2)</div>
+							<div class="reloc-slot is-ok"><span>slot 0:</span> <code>ActorSystem</code> -&gt; rebound to <strong>Core 2</strong></div>
+							<div class="reloc-slot is-ok"><span>slot 1:</span> <code>D = cx</code> -&gt; rebound to <strong>Core 2</strong></div>
+							<div class="reloc-slot is-unaware"><span>slot 2:</span> <code>Unaware&lt;...&gt;</code> -&gt; untouched</div>
+						</div>
+					`,
+					code: `impl ThreadAware for ActorSystem {\n    fn relocate(&mut self, source: Option<&Thread>, dest: &Thread) {\n        self.cx.relocate(source, dest);\n    }\n}`,
+					note: "Before run() executes, Arty relocates ActorSystem and D onto Core 2. Inside the actor, ctx.system() will automatically spawn children on Core 2.",
+					bugCore2: `
+						<div class="reloc-card is-danger">
+							<div class="reloc-card__tag">Relocation skipped hidden capture!</div>
+							<div class="reloc-slot is-ok"><span>slot 0:</span> <code>ActorSystem</code> -&gt; rebound to Core 2</div>
+							<div class="reloc-slot is-danger"><span>closure env:</span> <code>leaked_cx</code> -&gt; STILL bound to <strong>Core 0</strong>!</div>
+						</div>
+					`,
+					bugCode: `// Arty called relocate() on ActorSystem, NOT on leaked_cx inside the closure.\n// Silent cross-thread I/O / wrong-core spawning bug.`,
+					bugNote: "With a closure, relocation looks like it succeeded, while the captured context quietly points back at Core 0.",
+				},
+				{
+					short: "5. Construct !Send",
+					bridge: "pinned for life",
+					bridgeActive: false,
+					core0: `<div class="reloc-empty">Core 0 talks to Core 2 only via <code>ActorRef&lt;M&gt;</code>.</div>`,
+					core2: `
+						<div class="reloc-card is-ok">
+							<div class="reloc-card__tag">make(data) runs ON Core 2</div>
+							<div class="reloc-kv">Constructs <code>WorkerActor { cache: Rc&lt;RefCell&lt;...&gt;&gt;, io: Core2Socket }</code></div>
+							<div class="reloc-pill-row">
+								<span class="reloc-pill is-ok">!Send allowed</span>
+								<span class="reloc-pill is-ok">on_start(&amp;mut ctx)</span>
+								<span class="reloc-pill is-ok">actor loop</span>
+							</div>
+						</div>
+					`,
+					code: `async fn run<A, D, B>(data: TaskData<A::Message, D, B>) -> Unaware<LoopExit> {\n    let (system, data, local) = data;\n    let (mut inbox, make, actor_ref, supervisor) = local.into_inner();\n    let mut actor = make(data); // built directly on Core 2!\n    actor.on_start(&mut ctx);\n    while let Some(msg) = inbox.recv().await { actor.handle(msg, &mut ctx).await; }\n}`,
+					note: "make(data) constructs the actor directly inside the Core 2 task. Rc, RefCell, and Core 2 I/O handles never cross a thread boundary and stay pinned for life.",
+					bugCore2: `
+						<div class="reloc-card is-danger">
+							<div class="reloc-card__tag">WorkerActor built with Core 0 I/O on Core 2!</div>
+							<div class="reloc-kv">Actor runs on Core 2, but opens sockets / spawns tasks on Core 0.</div>
+							<div class="reloc-pill-row">
+								<span class="reloc-pill is-dead">cross-core wakeups</span>
+								<span class="reloc-pill is-dead">broken locality</span>
+							</div>
+						</div>
+					`,
+					bugCode: `// That is the entire reason enactor takes:\npub fn spawn_with<A, D>(self, data: D, make: fn(D) -> A)\n// Plain fn pointer = zero hidden captures.`,
+					bugNote: "Using a plain fn(D) -> A function pointer makes this bug impossible at compile time. Zero-capture closures coerce to fn(D) -> A automatically.",
+				},
+			];
+
+			let currentStep = 0;
+			let showBug = false;
+
+			const tabsEl = root.querySelector<HTMLElement>("[data-step-tabs]")!;
+			const core0El = root.querySelector<HTMLElement>("[data-core-0-body]")!;
+			const core2El = root.querySelector<HTMLElement>("[data-core-2-body]")!;
+			const bridgeEl = root.querySelector<HTMLElement>("[data-bridge]")!;
+			const bridgeLbl = root.querySelector<HTMLElement>("[data-bridge-label]")!;
+			const codeEl = root.querySelector<HTMLElement>("[data-code-view]")!;
+			const noteEl = root.querySelector<HTMLElement>("[data-step-note]")!;
+			const counterEl = root.querySelector<HTMLElement>("[data-counter]")!;
+			const prevBtn = root.querySelector<HTMLButtonElement>('[data-action="prev"]')!;
+			const nextBtn = root.querySelector<HTMLButtonElement>('[data-action="next"]')!;
+			const bugToggle = root.querySelector<HTMLInputElement>('[data-toggle="closure-bug"]')!;
+
+			function render() {
+				const s = STEPS[currentStep]!;
+				tabsEl.innerHTML = STEPS.map(
+					(st, i) =>
+						`<button type="button" class="reloc-tab ${i === currentStep ? "is-active" : ""}" data-step-idx="${i}">${st.short}</button>`,
+				).join("");
+
+				tabsEl.querySelectorAll<HTMLButtonElement>("[data-step-idx]").forEach((btn) => {
+					btn.addEventListener("click", () => {
+						currentStep = Number(btn.dataset.stepIdx);
+						render();
+					});
+				});
+
+				core0El.innerHTML = showBug && s.bugCore0 ? s.bugCore0 : s.core0;
+				core2El.innerHTML = showBug && s.bugCore2 ? s.bugCore2 : s.core2;
+				bridgeLbl.textContent = showBug && s.bugBridge ? s.bugBridge : s.bridge;
+				bridgeEl.classList.toggle("is-active", s.bridgeActive);
+				bridgeEl.classList.toggle("is-danger", showBug && Boolean(s.bugCore2 || s.bugCore0));
+
+				const pre = document.createElement("pre");
+				const code = document.createElement("code");
+				code.textContent = showBug && s.bugCode ? s.bugCode : s.code;
+				pre.appendChild(code);
+				codeEl.innerHTML = "";
+				codeEl.appendChild(pre);
+
+				noteEl.textContent = showBug && s.bugNote ? s.bugNote : s.note;
+				noteEl.classList.toggle("is-danger-note", showBug && Boolean(s.bugNote));
+
+				counterEl.textContent = `Step ${currentStep + 1} / ${STEPS.length}`;
+				prevBtn.disabled = currentStep === 0;
+				nextBtn.disabled = currentStep === STEPS.length - 1;
+			}
+
+			prevBtn.addEventListener("click", () => {
+				if (currentStep > 0) {
+					currentStep -= 1;
+					render();
+				}
+			});
+
+			nextBtn.addEventListener("click", () => {
+				if (currentStep < STEPS.length - 1) {
+					currentStep += 1;
+					render();
+				}
+			});
+
+			bugToggle.addEventListener("change", () => {
+				showBug = bugToggle.checked;
+				if (showBug && currentStep === 0) currentStep = 1;
+				render();
+			});
+
+			render();
+		});
+	}
+
+	initRelocationSteppers();
+	document.addEventListener("astro:page-load", initRelocationSteppers);
+</script>
+
+<style>
+	.reloc-sim {
+		margin-block: 2.25rem;
+		border: 1px solid var(--color-rule);
+		border-radius: 12px;
+		background: var(--theme-code-bg);
+		overflow: hidden;
+	}
+
+	.reloc-sim__header {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: space-between;
+		gap: 0.75rem;
+		padding: 0.9rem 1.1rem;
+		border-bottom: 1px solid var(--color-rule);
+		background: var(--theme-code-tabs);
+	}
+
+	.reloc-sim__eyebrow {
+		display: block;
+		font-family: var(--font-mono);
+		font-size: 0.6875rem;
+		letter-spacing: 0.08em;
+		text-transform: uppercase;
+		color: hsl(var(--theme-accent));
+	}
+
+	.reloc-sim__title {
+		margin: 0.15rem 0 0;
+		font-size: 0.98rem;
+		font-weight: 620;
+		color: hsl(var(--theme-accent-2));
+	}
+
+	.reloc-sim__toggle {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.45rem;
+		font-size: 0.78rem;
+		color: #d97706;
+		cursor: pointer;
+		user-select: none;
+	}
+
+	.reloc-sim__toggle code {
+		font-family: var(--font-mono);
+		font-size: 0.74rem;
+	}
+
+	.reloc-sim__steps {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.35rem;
+		padding: 0.65rem 1.1rem;
+		border-bottom: 1px solid var(--color-rule);
+		background: var(--color-paper);
+	}
+
+	.reloc-sim :global(.reloc-tab) {
+		border: 1px solid var(--color-rule);
+		background: var(--theme-code-bg);
+		color: var(--color-muted);
+		font-family: var(--font-mono);
+		font-size: 0.72rem;
+		padding: 0.3rem 0.6rem;
+		border-radius: 6px;
+		cursor: pointer;
+	}
+
+	.reloc-sim :global(.reloc-tab.is-active) {
+		border-color: hsl(var(--theme-accent));
+		background: hsl(var(--theme-accent));
+		color: #ffffff;
+	}
+
+	:global(.dark) .reloc-sim :global(.reloc-tab.is-active) {
+		color: #111118;
+	}
+
+	.reloc-sim__stage {
+		display: grid;
+		grid-template-columns: 1fr auto 1fr;
+		gap: 0.75rem;
+		padding: 1rem 1.1rem;
+		align-items: stretch;
+	}
+
+	@media (max-width: 680px) {
+		.reloc-sim__stage {
+			grid-template-columns: 1fr;
+		}
+	}
+
+	.reloc-col {
+		border: 1px solid var(--color-rule);
+		border-radius: 10px;
+		padding: 0.75rem;
+		background: var(--color-paper);
+		display: flex;
+		flex-direction: column;
+		gap: 0.6rem;
+	}
+
+	.reloc-col__head {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 0.5rem;
+	}
+
+	.reloc-core-badge {
+		font-family: var(--font-mono);
+		font-size: 0.74rem;
+		font-weight: 650;
+		color: hsl(var(--theme-accent-2));
+	}
+
+	.reloc-core-badge.is-target {
+		color: hsl(var(--theme-accent));
+	}
+
+	.reloc-core-sub {
+		font-family: var(--font-mono);
+		font-size: 0.66rem;
+		color: var(--color-muted-soft);
+	}
+
+	.reloc-bridge {
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		padding: 0.4rem 0.6rem;
+	}
+
+	.reloc-bridge__arrow {
+		font-family: var(--font-mono);
+		font-size: 0.68rem;
+		padding: 0.28rem 0.55rem;
+		border-radius: 999px;
+		border: 1px dashed var(--color-rule);
+		color: var(--color-muted);
+		white-space: nowrap;
+	}
+
+	.reloc-bridge.is-active .reloc-bridge__arrow {
+		border-style: solid;
+		border-color: hsl(var(--theme-accent));
+		color: hsl(var(--theme-accent));
+	}
+
+	.reloc-bridge.is-danger .reloc-bridge__arrow {
+		border-style: solid;
+		border-color: #ef4444;
+		color: #ef4444;
+		background: rgba(239, 68, 68, 0.1);
+	}
+
+	.reloc-sim :global(.reloc-card) {
+		border: 1px solid var(--color-rule);
+		border-radius: 8px;
+		padding: 0.65rem;
+		background: var(--theme-code-bg);
+		display: flex;
+		flex-direction: column;
+		gap: 0.4rem;
+	}
+
+	.reloc-sim :global(.reloc-card.is-accent) {
+		border-color: hsl(var(--theme-accent));
+	}
+
+	.reloc-sim :global(.reloc-card.is-ok) {
+		border-color: rgba(16, 185, 129, 0.55);
+	}
+
+	.reloc-sim :global(.reloc-card.is-danger) {
+		border-color: rgba(239, 68, 68, 0.65);
+		background: rgba(239, 68, 68, 0.06);
+	}
+
+	.reloc-sim :global(.reloc-card__tag) {
+		font-family: var(--font-mono);
+		font-size: 0.72rem;
+		font-weight: 600;
+		color: hsl(var(--theme-accent-2));
+	}
+
+	.reloc-sim :global(.reloc-kv) {
+		font-size: 0.76rem;
+		line-height: 1.45;
+		color: var(--color-muted);
+	}
+
+	.reloc-sim :global(.reloc-kv code),
+	.reloc-sim :global(.reloc-slot code),
+	.reloc-sim :global(.reloc-empty code) {
+		font-family: var(--font-mono);
+		font-size: 0.71rem;
+		color: hsl(var(--theme-text));
+	}
+
+	.reloc-sim :global(.reloc-slot) {
+		font-size: 0.72rem;
+		padding: 0.32rem 0.48rem;
+		border-radius: 6px;
+		border: 1px solid var(--color-rule);
+		background: var(--color-paper);
+		color: var(--color-muted);
+	}
+
+	.reloc-sim :global(.reloc-slot.is-reloc) {
+		border-left: 3px solid hsl(var(--theme-accent));
+	}
+
+	.reloc-sim :global(.reloc-slot.is-ok) {
+		border-left: 3px solid #10b981;
+	}
+
+	.reloc-sim :global(.reloc-slot.is-unaware) {
+		border-left: 3px solid var(--color-muted-soft);
+		opacity: 0.85;
+	}
+
+	.reloc-sim :global(.reloc-slot.is-danger) {
+		border-left: 3px solid #ef4444;
+		background: rgba(239, 68, 68, 0.08);
+	}
+
+	.reloc-sim :global(.reloc-pill-row) {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.3rem;
+		margin-top: 0.15rem;
+	}
+
+	.reloc-sim :global(.reloc-pill) {
+		font-family: var(--font-mono);
+		font-size: 0.65rem;
+		padding: 0.16rem 0.42rem;
+		border-radius: 5px;
+	}
+
+	.reloc-sim :global(.reloc-pill.is-ok) {
+		background: rgba(16, 185, 129, 0.14);
+		color: #10b981;
+	}
+
+	.reloc-sim :global(.reloc-pill.is-dead) {
+		background: rgba(239, 68, 68, 0.14);
+		color: #ef4444;
+		text-decoration: line-through;
+	}
+
+	.reloc-sim :global(.reloc-empty) {
+		font-size: 0.76rem;
+		color: var(--color-muted-soft);
+		padding: 1rem 0.4rem;
+		text-align: center;
+	}
+
+	.reloc-sim__explain {
+		padding: 0 1.1rem 1rem;
+		display: flex;
+		flex-direction: column;
+		gap: 0.6rem;
+	}
+
+	.reloc-sim__code :global(pre) {
+		margin: 0;
+		padding: 0.75rem 0.9rem;
+		border-radius: 8px;
+		border: 1px solid var(--color-rule);
+		background: var(--color-paper);
+		overflow-x: auto;
+		font-family: var(--font-mono);
+		font-size: 0.74rem;
+		line-height: 1.55;
+		color: hsl(var(--theme-text));
+	}
+
+	.reloc-sim__note {
+		margin: 0;
+		font-size: 0.82rem;
+		line-height: 1.55;
+		color: var(--color-muted);
+	}
+
+	.reloc-sim__note.is-danger-note {
+		color: #ef4444;
+	}
+
+	.reloc-sim__footer {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		padding: 0.7rem 1.1rem;
+		border-top: 1px solid var(--color-rule);
+		background: var(--theme-code-tabs);
+	}
+
+	.reloc-counter {
+		font-family: var(--font-mono);
+		font-size: 0.74rem;
+		color: var(--color-muted);
+	}
+
+	.reloc-btn {
+		border: 1px solid var(--color-rule);
+		background: var(--color-paper);
+		color: hsl(var(--theme-text));
+		font-family: var(--font-mono);
+		font-size: 0.74rem;
+		padding: 0.36rem 0.8rem;
+		border-radius: 6px;
+		cursor: pointer;
+	}
+
+	.reloc-btn--primary {
+		border-color: hsl(var(--theme-accent));
+		color: hsl(var(--theme-accent));
+	}
+
+	.reloc-btn:disabled {
+		opacity: 0.4;
+		cursor: not-allowed;
+	}
+</style>

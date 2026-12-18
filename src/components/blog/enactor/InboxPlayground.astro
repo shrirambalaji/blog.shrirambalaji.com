@@ -1,0 +1,674 @@
+---
+// Live interactive playground for Enactor's dual-queue Inbox::poll_recv priority & fairness rules.
+---
+
+<div class="inbox-sim not-prose" data-sim="inbox-playground">
+	<div class="inbox-sim__header">
+		<div>
+			<span class="inbox-sim__eyebrow">Interactive playground</span>
+			<h4 class="inbox-sim__title">Inside Inbox::poll_recv()</h4>
+		</div>
+		<div class="inbox-sim__state-pills">
+			<span class="inbox-pill" data-state-pill>State: Running</span>
+			<span class="inbox-pill" data-after-timer-pill>after_timer: false</span>
+			<span class="inbox-pill" data-budget-pill>recv_budget: 64</span>
+		</div>
+	</div>
+
+	<div class="inbox-sim__toolbar">
+		<button type="button" class="inbox-btn" data-act="tell">+ tell(msg)</button>
+		<button type="button" class="inbox-btn" data-act="timer">+ Timer due</button>
+		<button type="button" class="inbox-btn" data-act="stream">+ Stream item</button>
+		<button type="button" class="inbox-btn inbox-btn--warn" data-act="drain">actor_ref.drain()</button>
+		<button type="button" class="inbox-btn inbox-btn--danger" data-act="stop">actor_ref.stop()</button>
+		<button type="button" class="inbox-btn inbox-btn--primary" data-act="step">Step poll_recv()</button>
+		<button type="button" class="inbox-btn" data-act="reset">Reset</button>
+	</div>
+
+	<div class="inbox-sim__body">
+		<div class="inbox-lanes">
+			<div class="inbox-lane" data-lane="control">
+				<div class="inbox-lane__head">
+					<span>1. Control Queue (unbounded)</span>
+					<span class="inbox-lane__sub">cap: 64 / receive</span>
+				</div>
+				<div class="inbox-lane__items" data-items="control"></div>
+			</div>
+
+			<div class="inbox-lane" data-lane="timers">
+				<div class="inbox-lane__head">
+					<span>2. Timers (BTreeMap, 1 Delay)</span>
+					<span class="inbox-lane__sub" data-timer-priority>goes before mailbox</span>
+				</div>
+				<div class="inbox-lane__items" data-items="timers"></div>
+			</div>
+
+			<div class="inbox-lane" data-lane="mailbox">
+				<div class="inbox-lane__head">
+					<span>3. Bounded Mailbox (4 slots, lazy alloc)</span>
+					<span class="inbox-lane__sub" data-mailbox-status>open</span>
+				</div>
+				<div class="inbox-slots" data-items="mailbox"></div>
+				<div class="inbox-waiters" data-waiters></div>
+			</div>
+
+			<div class="inbox-lane" data-lane="stream">
+				<div class="inbox-lane__head">
+					<span>4. Attached Stream (optional)</span>
+					<span class="inbox-lane__sub">only when mailbox empty</span>
+				</div>
+				<div class="inbox-lane__items" data-items="stream"></div>
+			</div>
+		</div>
+
+		<div class="inbox-inspector">
+			<div class="inbox-code">
+				<div class="inbox-code__line" data-line="control">1. drain control_rx (up to 64) -&gt; apply Signal</div>
+				<div class="inbox-code__line" data-line="stopped">2. if State::Stopped =&gt; return Ready(None)</div>
+				<div class="inbox-code__line" data-line="draining">3. if State::Draining =&gt; return Ready(try_recv().ok())</div>
+				<div class="inbox-code__line" data-line="timer-first">4. if !after_timer &amp;&amp; timer due =&gt; after_timer=true; Ready</div>
+				<div class="inbox-code__line" data-line="mailbox">5. poll mailbox -&gt; Ready(msg) =&gt; after_timer=false; Ready</div>
+				<div class="inbox-code__line" data-line="stream">6. else poll stream -&gt; Ready(item) =&gt; after_timer=false</div>
+				<div class="inbox-code__line" data-line="timer-second">7. else if after_timer &amp;&amp; timer due =&gt; Ready(timer)</div>
+				<div class="inbox-code__line" data-line="pending">8. else =&gt; Poll::Pending (park task, zero alloc)</div>
+			</div>
+
+			<div class="inbox-log-wrap">
+				<div class="inbox-log__title">Last poll_recv() outcome</div>
+				<div class="inbox-log" data-log>
+					Click "+ tell(msg)" a few times (try filling all 4 slots!), then hit "actor_ref.stop()" or "Step poll_recv()".
+				</div>
+			</div>
+		</div>
+	</div>
+</div>
+
+<script>
+	function initInboxPlaygrounds() {
+		document.querySelectorAll<HTMLElement>('[data-sim="inbox-playground"]').forEach((root) => {
+			if (root.dataset.initialized === "true") return;
+			root.dataset.initialized = "true";
+
+			const CAP = 4;
+
+			let state: "Running" | "Draining" | "Stopped" = "Running";
+			let mailboxClosed = false;
+			let afterTimer = false;
+			let recvBudget = 64;
+			let nextId = 1;
+			let nextTimerId = 1;
+			let nextStreamId = 1;
+			let activeLine = "";
+
+			let controlQ: Array<"Drain" | "Stop"> = [];
+			let timersQ: string[] = [];
+			let mailboxQ: string[] = [];
+			let waitingSenders: string[] = [];
+			let streamQ: string[] = [];
+
+			const statePill = root.querySelector<HTMLElement>("[data-state-pill]")!;
+			const afterTimerPill = root.querySelector<HTMLElement>("[data-after-timer-pill]")!;
+			const budgetPill = root.querySelector<HTMLElement>("[data-budget-pill]")!;
+			const timerPriorityEl = root.querySelector<HTMLElement>("[data-timer-priority]")!;
+			const mailboxStatusEl = root.querySelector<HTMLElement>("[data-mailbox-status]")!;
+			const controlItemsEl = root.querySelector<HTMLElement>('[data-items="control"]')!;
+			const timerItemsEl = root.querySelector<HTMLElement>('[data-items="timers"]')!;
+			const mailboxItemsEl = root.querySelector<HTMLElement>('[data-items="mailbox"]')!;
+			const waitersEl = root.querySelector<HTMLElement>("[data-waiters]")!;
+			const streamItemsEl = root.querySelector<HTMLElement>('[data-items="stream"]')!;
+			const logEl = root.querySelector<HTMLElement>("[data-log]")!;
+			const codeLines = root.querySelectorAll<HTMLElement>("[data-line]");
+
+			function setLog(msg: string, lineKey = "") {
+				logEl.textContent = msg;
+				activeLine = lineKey;
+				render();
+			}
+
+			function reset() {
+				state = "Running";
+				mailboxClosed = false;
+				afterTimer = false;
+				recvBudget = 64;
+				nextId = 1;
+				nextTimerId = 1;
+				nextStreamId = 1;
+				controlQ = [];
+				timersQ = [];
+				mailboxQ = ["Msg #1", "Msg #2"];
+				nextId = 3;
+				waitingSenders = [];
+				streamQ = [];
+				activeLine = "";
+				setLog("Mailbox has 2 messages queued. Fill it up, fire a timer, send stop/drain, or step poll_recv().");
+			}
+
+			function render() {
+				statePill.textContent = `State: ${state}`;
+				statePill.className = `inbox-pill ${
+					state === "Stopped" ? "is-danger" : state === "Draining" ? "is-warn" : "is-ok"
+				}`;
+				afterTimerPill.textContent = `after_timer: ${afterTimer}`;
+				afterTimerPill.className = `inbox-pill ${afterTimer ? "is-warn" : ""}`;
+				budgetPill.textContent = `recv_budget: ${recvBudget}`;
+
+				timerPriorityEl.textContent = afterTimer ? "deferred (mailbox goes first!)" : "goes before mailbox";
+				mailboxStatusEl.textContent = mailboxClosed ? "CLOSED" : `open (${mailboxQ.length}/${CAP})`;
+				mailboxStatusEl.classList.toggle("is-closed-txt", mailboxClosed);
+
+				controlItemsEl.innerHTML =
+					controlQ.length === 0
+						? `<span class="inbox-empty">empty</span>`
+						: controlQ
+								.map(
+									(sig) =>
+										`<span class="inbox-chip ${sig === "Stop" ? "is-danger" : "is-warn"}">Signal::${sig}</span>`,
+								)
+								.join("");
+
+				timerItemsEl.innerHTML =
+					timersQ.length === 0
+						? `<span class="inbox-empty">none due</span>`
+						: timersQ.map((t) => `<span class="inbox-chip is-accent">${t}</span>`).join("");
+
+				mailboxItemsEl.innerHTML = Array.from({ length: CAP }, (_, i) => {
+					const m = mailboxQ[i];
+					return m
+						? `<div class="inbox-slot is-filled">${m}</div>`
+						: `<div class="inbox-slot is-empty">${mailboxClosed ? "closed" : `slot ${i}`}</div>`;
+				}).join("");
+
+				waitersEl.innerHTML =
+					waitingSenders.length === 0
+						? ""
+						: `<div class="inbox-wait-strip">Backpressured senders waiting for space: ${waitingSenders
+								.map((w) => `<code>${w}</code>`)
+								.join(", ")}</div>`;
+
+				streamItemsEl.innerHTML =
+					streamQ.length === 0
+						? `<span class="inbox-empty">empty</span>`
+						: streamQ.map((s) => `<span class="inbox-chip">${s}</span>`).join("");
+
+				codeLines.forEach((el) => {
+					el.classList.toggle("is-hit", el.dataset.line === activeLine);
+				});
+			}
+
+			function stepPollRecv() {
+				if (state === "Stopped" && controlQ.length === 0) {
+					setLog("Actor loop already exited with LoopExit::Stopped. Hit Reset to play again.", "stopped");
+					return;
+				}
+
+				if (recvBudget === 0) {
+					recvBudget = 64;
+					setLog("recv_budget hit 0: actor called yield_now().await so sibling tasks on this core get a turn!", "pending");
+					return;
+				}
+				recvBudget = Math.max(0, recvBudget - 1);
+
+				// 1. Control queue always runs first
+				if (controlQ.length > 0) {
+					const applied: string[] = [];
+					while (controlQ.length > 0) {
+						const sig = controlQ.shift()!;
+						applied.push(`Signal::${sig}`);
+						mailboxClosed = true;
+						if (waitingSenders.length > 0) {
+							waitingSenders = [];
+						}
+						if (state === "Stopped" || sig === "Stop") {
+							state = "Stopped";
+						} else {
+							state = "Draining";
+						}
+					}
+
+					if (state === "Stopped") {
+						const dropped = mailboxQ.length;
+						mailboxQ = [];
+						setLog(
+							`Read ${applied.join(", ")} from control_rx! Mailbox closed, ${dropped} buffered msg(s) dropped. Returned Poll::Ready(None) -> LoopExit::Stopped -> on_shutdown().`,
+							"stopped",
+						);
+						return;
+					}
+
+					if (state === "Draining") {
+						const next = mailboxQ.shift();
+						if (next) {
+							setLog(
+								`Read ${applied.join(", ")} -> State::Draining. Delivered buffered ${next} without waiting (timers & stream ignored).`,
+								"draining",
+							);
+						} else {
+							setLog(
+								`Read ${applied.join(", ")} -> State::Draining, mailbox empty. Returned Poll::Ready(None) -> LoopExit::Drained -> on_shutdown().`,
+								"draining",
+							);
+						}
+						return;
+					}
+				}
+
+				// 2. Already draining on subsequent calls
+				if (state === "Draining") {
+					const next = mailboxQ.shift();
+					if (next) {
+						setLog(`State::Draining -> delivered remaining buffered ${next}. (${mailboxQ.length} left)`, "draining");
+					} else {
+						state = "Stopped";
+						setLog("State::Draining -> mailbox exhausted! Returned Poll::Ready(None) -> LoopExit::Drained.", "draining");
+					}
+					return;
+				}
+
+				// 3. Timers first when !after_timer
+				const timersFirst = !afterTimer;
+				if (timersFirst && timersQ.length > 0) {
+					const t = timersQ.shift()!;
+					afterTimer = true;
+					setLog(
+						`Delivered ${t} from Timers! Flipped after_timer = true so the next poll lets a waiting mailbox message go first.`,
+						"timer-first",
+					);
+					return;
+				}
+
+				// 4. Mailbox (and wake one backpressured sender if space opened!)
+				if (mailboxQ.length > 0) {
+					const m = mailboxQ.shift()!;
+					afterTimer = false;
+					let wokeNote = "";
+					if (waitingSenders.length > 0 && !mailboxClosed) {
+						const woken = waitingSenders.shift()!;
+						mailboxQ.push(woken);
+						wokeNote = ` Space opened -> woke waiting sender (${woken})!`;
+					}
+					setLog(`Delivered ${m} from bounded mailbox (after_timer reset to false).${wokeNote}`, "mailbox");
+					return;
+				}
+
+				// 5. Optional stream
+				if (streamQ.length > 0) {
+					const s = streamQ.shift()!;
+					afterTimer = false;
+					setLog(`Mailbox was empty, so delivered ${s} from attached Stream.`, "stream");
+					return;
+				}
+
+				// 6. Second chance for timers if after_timer was true and mailbox/stream were empty
+				if (!timersFirst && timersQ.length > 0) {
+					const t = timersQ.shift()!;
+					afterTimer = true;
+					setLog(`Mailbox was empty, so delivered ${t} on the second timer check.`, "timer-second");
+					return;
+				}
+
+				setLog("Nothing ready in control, timers, mailbox, or stream -> Poll::Pending (task parks with zero allocations).", "pending");
+			}
+
+			root.querySelector('[data-act="tell"]')?.addEventListener("click", () => {
+				const label = `Msg #${nextId++}`;
+				if (mailboxClosed) {
+					setLog(`tell(${label}) -> Err(TellError): mailbox is closed! (tell_owned() gives ${label} back to you.)`);
+					return;
+				}
+				if (mailboxQ.length < CAP) {
+					mailboxQ.push(label);
+					setLog(`tell(${label}) -> Ok(()) admitted into slot ${mailboxQ.length - 1}.`);
+				} else {
+					waitingSenders.push(label);
+					setLog(`Mailbox FULL (${CAP}/${CAP})! Sender with ${label} is now awaiting space (backpressure).`);
+				}
+			});
+
+			root.querySelector('[data-act="timer"]')?.addEventListener("click", () => {
+				const t = `Tick #${nextTimerId++}`;
+				timersQ.push(t);
+				setLog(`${t} expired in BTreeMap! Uses zero mailbox slots.`);
+			});
+
+			root.querySelector('[data-act="stream"]')?.addEventListener("click", () => {
+				const s = `Stream #${nextStreamId++}`;
+				streamQ.push(s);
+				setLog(`${s} ready on attached stream (yields only when mailbox is empty).`);
+			});
+
+			root.querySelector('[data-act="drain"]')?.addEventListener("click", () => {
+				if (state === "Stopped") {
+					setLog("actor_ref.drain() -> Err(TellError): actor already left its message loop.");
+					return;
+				}
+				controlQ.push("Drain");
+				mailboxClosed = true;
+				const bounced = waitingSenders.length;
+				waitingSenders = [];
+				setLog(
+					`actor_ref.drain(): queued Signal::Drain on control_tx FIRST, then closed message_tx.${
+						bounced > 0 ? ` Woke & rejected ${bounced} waiting sender(s).` : ""
+					} Buffered messages will still drain!`,
+					"control",
+				);
+			});
+
+			root.querySelector('[data-act="stop"]')?.addEventListener("click", () => {
+				if (state === "Stopped") {
+					setLog("actor_ref.stop() -> Err(TellError): actor already left its message loop.");
+					return;
+				}
+				controlQ.push("Stop");
+				mailboxClosed = true;
+				const bounced = waitingSenders.length;
+				waitingSenders = [];
+				setLog(
+					`actor_ref.stop(): queued Signal::Stop on unbounded control_tx (bypassed full mailbox!), then closed message_tx.${
+						bounced > 0 ? ` Woke ${bounced} waiting sender(s).` : ""
+					} Step poll_recv() to watch it jump the line.`,
+					"control",
+				);
+			});
+
+			root.querySelector('[data-act="step"]')?.addEventListener("click", stepPollRecv);
+			root.querySelector('[data-act="reset"]')?.addEventListener("click", reset);
+
+			reset();
+		});
+	}
+
+	initInboxPlaygrounds();
+	document.addEventListener("astro:page-load", initInboxPlaygrounds);
+</script>
+
+<style>
+	.inbox-sim {
+		margin-block: 2.25rem;
+		border: 1px solid var(--color-rule);
+		border-radius: 12px;
+		background: var(--theme-code-bg);
+		overflow: hidden;
+	}
+
+	.inbox-sim__header {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: space-between;
+		gap: 0.75rem;
+		padding: 0.9rem 1.1rem;
+		border-bottom: 1px solid var(--color-rule);
+		background: var(--theme-code-tabs);
+	}
+
+	.inbox-sim__eyebrow {
+		display: block;
+		font-family: var(--font-mono);
+		font-size: 0.6875rem;
+		letter-spacing: 0.08em;
+		text-transform: uppercase;
+		color: hsl(var(--theme-accent));
+	}
+
+	.inbox-sim__title {
+		margin: 0.15rem 0 0;
+		font-size: 0.98rem;
+		font-weight: 620;
+		color: hsl(var(--theme-accent-2));
+	}
+
+	.inbox-sim__state-pills {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.35rem;
+	}
+
+	.inbox-sim :global(.inbox-pill) {
+		font-family: var(--font-mono);
+		font-size: 0.68rem;
+		padding: 0.2rem 0.5rem;
+		border-radius: 6px;
+		border: 1px solid var(--color-rule);
+		background: var(--color-paper);
+		color: var(--color-muted);
+	}
+
+	.inbox-sim :global(.inbox-pill.is-ok) {
+		border-color: rgba(16, 185, 129, 0.45);
+		color: #10b981;
+	}
+
+	.inbox-sim :global(.inbox-pill.is-warn) {
+		border-color: rgba(245, 158, 11, 0.5);
+		color: #d97706;
+	}
+
+	.inbox-sim :global(.inbox-pill.is-danger) {
+		border-color: rgba(239, 68, 68, 0.55);
+		color: #ef4444;
+	}
+
+	.inbox-sim__toolbar {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.4rem;
+		padding: 0.7rem 1.1rem;
+		border-bottom: 1px solid var(--color-rule);
+		background: var(--color-paper);
+	}
+
+	.inbox-btn {
+		border: 1px solid var(--color-rule);
+		background: var(--theme-code-bg);
+		color: hsl(var(--theme-text));
+		font-family: var(--font-mono);
+		font-size: 0.7rem;
+		padding: 0.32rem 0.54rem;
+		border-radius: 6px;
+		cursor: pointer;
+	}
+
+	.inbox-btn:hover {
+		border-color: hsl(var(--theme-accent));
+	}
+
+	.inbox-btn--primary {
+		background: hsl(var(--theme-accent));
+		border-color: hsl(var(--theme-accent));
+		color: #ffffff;
+	}
+
+	:global(.dark) .inbox-btn--primary {
+		color: #111118;
+	}
+
+	.inbox-btn--warn {
+		border-color: rgba(245, 158, 11, 0.55);
+		color: #d97706;
+	}
+
+	.inbox-btn--danger {
+		border-color: rgba(239, 68, 68, 0.55);
+		color: #ef4444;
+	}
+
+	.inbox-sim__body {
+		display: grid;
+		grid-template-columns: 1.05fr 1fr;
+		gap: 0.9rem;
+		padding: 1rem 1.1rem;
+	}
+
+	@media (max-width: 620px) {
+		.inbox-sim__body {
+			grid-template-columns: 1fr;
+		}
+	}
+
+	.inbox-lanes {
+		display: flex;
+		flex-direction: column;
+		gap: 0.6rem;
+	}
+
+	.inbox-lane {
+		border: 1px solid var(--color-rule);
+		border-radius: 8px;
+		padding: 0.55rem 0.65rem;
+		background: var(--color-paper);
+	}
+
+	.inbox-lane__head {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 0.5rem;
+		font-family: var(--font-mono);
+		font-size: 0.7rem;
+		font-weight: 600;
+		color: hsl(var(--theme-accent-2));
+		margin-bottom: 0.4rem;
+	}
+
+	.inbox-lane__sub {
+		font-weight: 400;
+		font-size: 0.65rem;
+		color: var(--color-muted-soft);
+	}
+
+	.inbox-lane__sub.is-closed-txt {
+		color: #ef4444;
+		font-weight: 600;
+	}
+
+	.inbox-lane__items {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.3rem;
+		min-height: 24px;
+		align-items: center;
+	}
+
+	.inbox-sim :global(.inbox-chip) {
+		font-family: var(--font-mono);
+		font-size: 0.68rem;
+		padding: 0.16rem 0.45rem;
+		border-radius: 5px;
+		border: 1px solid var(--color-rule);
+		background: var(--theme-code-bg);
+		color: hsl(var(--theme-text));
+	}
+
+	.inbox-sim :global(.inbox-chip.is-accent) {
+		border-color: hsl(var(--theme-accent));
+		color: hsl(var(--theme-accent));
+	}
+
+	.inbox-sim :global(.inbox-chip.is-warn) {
+		border-color: rgba(245, 158, 11, 0.6);
+		background: rgba(245, 158, 11, 0.12);
+		color: #d97706;
+	}
+
+	.inbox-sim :global(.inbox-chip.is-danger) {
+		border-color: rgba(239, 68, 68, 0.6);
+		background: rgba(239, 68, 68, 0.12);
+		color: #ef4444;
+	}
+
+	.inbox-sim :global(.inbox-empty) {
+		font-family: var(--font-mono);
+		font-size: 0.68rem;
+		color: var(--color-muted-soft);
+		opacity: 0.7;
+	}
+
+	.inbox-slots {
+		display: grid;
+		grid-template-columns: repeat(4, 1fr);
+		gap: 0.35rem;
+	}
+
+	.inbox-sim :global(.inbox-slot) {
+		font-family: var(--font-mono);
+		font-size: 0.68rem;
+		padding: 0.35rem 0.3rem;
+		border-radius: 6px;
+		text-align: center;
+		border: 1px solid var(--color-rule);
+	}
+
+	.inbox-sim :global(.inbox-slot.is-empty) {
+		color: var(--color-muted-soft);
+		opacity: 0.65;
+	}
+
+	.inbox-sim :global(.inbox-slot.is-filled) {
+		border-color: hsl(var(--theme-accent));
+		background: color-mix(in srgb, hsl(var(--theme-accent)) 14%, transparent);
+		color: hsl(var(--theme-text));
+		font-weight: 550;
+	}
+
+	.inbox-sim :global(.inbox-wait-strip) {
+		margin-top: 0.45rem;
+		padding: 0.35rem 0.5rem;
+		border-radius: 6px;
+		background: rgba(245, 158, 11, 0.12);
+		border: 1px solid rgba(245, 158, 11, 0.4);
+		font-size: 0.71rem;
+		color: #d97706;
+	}
+
+	.inbox-inspector {
+		display: flex;
+		flex-direction: column;
+		gap: 0.65rem;
+	}
+
+	.inbox-code {
+		border: 1px solid var(--color-rule);
+		border-radius: 8px;
+		padding: 0.5rem;
+		background: var(--color-paper);
+		font-family: var(--font-mono);
+		font-size: 0.7rem;
+		line-height: 1.55;
+	}
+
+	.inbox-code__line {
+		padding: 0.16rem 0.4rem;
+		border-radius: 4px;
+		color: var(--color-muted);
+		transition: background 140ms ease, color 140ms ease;
+	}
+
+	.inbox-code__line.is-hit {
+		background: color-mix(in srgb, hsl(var(--theme-accent)) 18%, transparent);
+		color: hsl(var(--theme-accent-2));
+		font-weight: 600;
+	}
+
+	.inbox-log-wrap {
+		flex: 1;
+		border: 1px solid var(--color-rule);
+		border-radius: 8px;
+		padding: 0.65rem 0.75rem;
+		background: var(--theme-code-tabs);
+	}
+
+	.inbox-log__title {
+		font-family: var(--font-mono);
+		font-size: 0.65rem;
+		text-transform: uppercase;
+		letter-spacing: 0.06em;
+		color: var(--color-muted-soft);
+		margin-bottom: 0.3rem;
+	}
+
+	.inbox-log {
+		font-size: 0.78rem;
+		line-height: 1.5;
+		color: hsl(var(--theme-text));
+	}
+</style>
