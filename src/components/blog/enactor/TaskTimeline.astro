@@ -1,0 +1,353 @@
+---
+import Reload from "@coolicons/svg/line/round/reload.svg";
+
+const polls = [
+	{ start: 6, task: 1, result: "Pending" },
+	{ start: 36, task: 2, result: "Pending" },
+	{ start: 70, task: 1, result: "Ready", wake: true },
+];
+const duration = 22;
+const executor = 216;
+const intervals = [
+	{ start: 0, end: polls[0].start },
+	...polls.map(({ start }, i) => ({
+		start: start + duration,
+		end: polls[i + 1]?.start ?? 94,
+	})),
+];
+---
+
+<figure class="task-timeline not-prose">
+	<task-playback>
+		<div
+			class="timeline"
+			role="img"
+			aria-label="Two tasks share one worker thread. The executor polls Task 1, then Task 2. Both return Pending. Data wakes Task 1. The executor polls it again and gets Ready."
+		>
+			<div class="names" aria-hidden="true">
+				<span class="second">Task 2</span>
+				<span class="first">Task 1</span>
+				<span>Executor</span>
+			</div>
+			<svg width="100%" height="296" aria-hidden="true">
+				{[24, 120, executor].map((y) => <line class="guide" x2="100%" y1={y} y2={y} />)}
+				{
+					intervals.map(({ start, end }) => (
+						<svg x={`${start}%`} width={`${end - start}%`}>
+							{["base", "highlight"].map((layer) => (
+								<rect
+									class:list={["worker", layer, { initial: !start }]}
+									y={executor - 15}
+									height="30"
+									rx="5"
+								/>
+							))}
+						</svg>
+					))
+				}
+				{
+					polls.map(({ start, task, result, wake }) => {
+						const y = task === 1 ? 120 : 24;
+						const color = task === 1 ? "first" : "second";
+						const travel = executor - y - 45;
+						return (
+							<svg class="turn" data-wake={wake} x={`${start}%`} width={`${duration}%`}>
+								<g class={color}>
+									<rect class="poll" y={y - 21} height="42" rx="7" />
+									<rect class="poll highlight" y={y - 21} height="42" rx="7" />
+									<text class="call" x="50%" y={y + 5}>
+										poll()
+									</text>
+								</g>
+								<text x="50%" y={y + 53}>
+									<tspan class="full">{`Poll::${result}`}</tspan>
+									<tspan class="short">{result}</tspan>
+								</text>
+								<g class="up">
+									<path d={`M0 ${executor - 19}V${y + 26}m-5 5 5-5 5 5`} />
+									<circle class={color} cy={executor - 19} r="5" data-travel={-travel} />
+								</g>
+								<svg class="down" x="100%">
+									<path d={`M0 ${y + 25}V${executor - 20}m-5-5 5 5 5-5`} />
+									<circle class={color} cy={y + 25} r="5" data-travel={travel} />
+								</svg>
+							</svg>
+						);
+					})
+				}
+				<svg x="64%">
+					<path d="M0 265V236m-5 5 5-5 5 5"></path>
+					<circle class="wake first" cy="265" r="5" data-travel="-29"></circle>
+					<text y="286">Data wakes Task 1</text>
+				</svg>
+				<svg x="100%">
+					<path d="M-2 216H11m-5-5 5 5-5 5"></path>
+					<text x="11" y="250" class="time">Time</text>
+				</svg>
+			</svg>
+		</div>
+		<button type="button" hidden><Reload width="16" height="16" aria-hidden="true" />Replay</button>
+	</task-playback>
+</figure>
+
+<style>
+	.task-timeline {
+		container-type: inline-size;
+		margin: 2rem 0;
+	}
+	task-playback {
+		position: relative;
+		display: block;
+	}
+	.highlight,
+	circle {
+		opacity: 0;
+		fill: currentColor;
+	}
+	circle {
+		stroke: var(--color-paper-strong);
+		stroke-width: 3;
+		paint-order: stroke;
+	}
+	button:not([hidden]) {
+		position: absolute;
+		bottom: -0.5rem;
+		left: 0;
+		display: inline-flex;
+		align-items: center;
+		gap: 0.25rem;
+		min-height: 44px;
+		font: 450 0.8125rem/1 var(--font-sans);
+		color: color-mix(in srgb, currentColor 80%, transparent);
+		cursor: pointer;
+	}
+	button:focus-visible {
+		outline: 2px solid currentColor;
+		outline-offset: 2px;
+	}
+	@media (hover: hover) and (pointer: fine) {
+		button:hover {
+			text-decoration: underline;
+			text-underline-offset: 0.2em;
+		}
+	}
+	.timeline {
+		display: grid;
+		grid-template-columns: auto minmax(0, 1fr);
+		gap: 1rem;
+		padding-right: 12px;
+		font: 450 0.9375rem/1.3 var(--font-sans);
+		font-variant-numeric: tabular-nums;
+	}
+	.names {
+		display: grid;
+		grid-template-rows: repeat(3, 48px);
+		gap: 48px;
+		align-items: center;
+	}
+	.first {
+		color: light-dark(#0064c8, #69b4ff);
+	}
+	.second {
+		color: light-dark(#934b00, #ffbb76);
+	}
+	svg {
+		overflow: visible;
+	}
+	.guide {
+		stroke: currentColor;
+		stroke-dasharray: 3 5;
+		stroke-linecap: round;
+		opacity: 0.32;
+	}
+	path {
+		fill: none;
+		stroke: currentColor;
+		stroke-width: 1.25;
+		stroke-linejoin: round;
+		stroke-linecap: round;
+	}
+	rect.base,
+	.poll:not(.highlight) {
+		fill: color-mix(in srgb, currentColor 10%, var(--color-paper-strong));
+		stroke: currentColor;
+	}
+	/* Keep the arrows clear of the corners as the diagram gets narrower. */
+	.poll {
+		--inset: clamp(10px, 3cqi, 19px);
+		x: calc(-1 * var(--inset));
+		width: calc(100% + 2 * var(--inset));
+	}
+	.worker {
+		--inset: clamp(9px, 2.5cqi, 15px);
+		x: calc(-1 * var(--inset));
+		width: calc(100% + 2 * var(--inset));
+		stroke: color-mix(in srgb, currentColor 65%, transparent);
+	}
+	.worker.initial {
+		x: 0;
+		width: calc(100% + var(--inset));
+	}
+	text {
+		text-anchor: middle;
+		fill: currentColor;
+		font-size: 0.875rem;
+	}
+	.time {
+		text-anchor: end;
+	}
+	.call {
+		font-weight: 550;
+	}
+	.short {
+		display: none;
+	}
+	@container (width < 32rem) {
+		.timeline {
+			gap: 0.5rem;
+			font-size: 0.8125rem;
+		}
+		text {
+			font-size: 0.75rem;
+		}
+		.short {
+			display: inline;
+		}
+		.full {
+			display: none;
+		}
+	}
+	/* Leave space for the dot on each side of the result. */
+	@container (width < 19rem) {
+		.up {
+			transform: translateX(-5px);
+		}
+		.down {
+			transform: translateX(5px);
+		}
+	}
+	@container (width < 23rem) {
+		.timeline {
+			position: relative;
+			display: block;
+		}
+		.names {
+			position: absolute;
+			display: block;
+			inset: 0;
+		}
+		.names span {
+			position: absolute;
+			top: 240px;
+		}
+		.names .first {
+			top: 68px;
+			left: 6%;
+		}
+		.names .second {
+			top: 15px;
+			background: var(--color-paper-strong);
+			padding-right: 0.5rem;
+			z-index: 1;
+		}
+	}
+</style>
+
+<script>
+	class TaskPlayback extends HTMLElement {
+		private observer = new IntersectionObserver(
+			([entry]) => {
+				if (entry.intersectionRatio >= 0.8) this.play();
+			},
+			{ threshold: 0.8 },
+		);
+		private reduced = matchMedia("(prefers-reduced-motion: reduce)");
+		private events?: AbortController;
+
+		connectedCallback() {
+			this.events = new AbortController();
+			const { signal } = this.events;
+			const button = this.querySelector("button")!;
+			button.hidden = false;
+			button.addEventListener("click", this.play, { signal });
+			this.closest("details")?.addEventListener("toggle", this.onToggle, { signal });
+			this.reduced.addEventListener("change", this.stop, { signal });
+			this.onToggle();
+		}
+
+		disconnectedCallback() {
+			this.events?.abort();
+			this.observer.disconnect();
+			this.stop();
+		}
+
+		private onToggle = () => {
+			this.observer.disconnect();
+			this.stop();
+			if (this.closest("details")?.open !== false) this.observer.observe(this);
+		};
+
+		private stop = () => {
+			for (const animation of this.getAnimations({ subtree: true })) animation.cancel();
+		};
+
+		private play = () => {
+			this.observer.disconnect();
+			this.stop();
+			const reduced = this.reduced.matches;
+			const ease = getComputedStyle(this).getPropertyValue("--ease-out-ui").trim();
+			const workers = this.querySelectorAll(".worker.highlight");
+			let delay = 0;
+
+			// Schedule the entire sequence on the document clock so replay can cancel it at once.
+			const highlight = (box: Element, hold: number) => {
+				const fade = reduced ? 100 : 160;
+				const duration = fade * 2 + hold;
+				box.animate(
+					[
+						{ opacity: 0, easing: ease },
+						{ opacity: 0.25, offset: fade / duration },
+						{ opacity: 0.25, offset: 1 - fade / duration, easing: ease },
+						{ opacity: 0 },
+					],
+					{ delay, duration },
+				);
+				delay += duration - fade;
+			};
+			const move = (dot: SVGCircleElement, duration: number) => {
+				if (reduced) {
+					const midpoint = `translateY(${Number(dot.dataset.travel) / 2}px)`;
+					dot.animate(
+						{ transform: [midpoint, midpoint], opacity: [0, 1, 1, 0] },
+						{ delay, duration: 300 },
+					);
+					delay += 300;
+					return;
+				}
+				dot.animate(
+					[
+						{ transform: "translateY(0)", opacity: 1 },
+						{ transform: `translateY(${dot.dataset.travel}px)`, opacity: 1 },
+					],
+					{ delay, duration, easing: "linear" },
+				);
+				delay += duration;
+			};
+
+			this.querySelectorAll(".turn").forEach((turn, index) => {
+				const [up, down] = turn.querySelectorAll("circle");
+				if (turn.hasAttribute("data-wake")) {
+					move(this.querySelector<SVGCircleElement>(".wake")!, 400);
+				}
+				highlight(workers[index], 300);
+				const travel = Math.abs(Number(up.dataset.travel)) > 100 ? 580 : 480;
+				move(up, travel);
+				highlight(turn.querySelector(".highlight")!, 600);
+				move(down, travel);
+			});
+			highlight(workers[workers.length - 1], 300);
+		};
+	}
+
+	customElements.define("task-playback", TaskPlayback);
+</script>

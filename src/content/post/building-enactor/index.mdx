@@ -17,6 +17,7 @@ draft: true
 ---
 
 import ActorInbox from "../../../components/blog/enactor/ActorInbox.astro";
+import TaskTimeline from "../../../components/blog/enactor/TaskTimeline.astro";
 
 ## Why actors?
 
@@ -30,9 +31,9 @@ What if only one component could update that state and everyone else just sent i
 >
 > [Microsoft Orleans Paper ∙ 2014](https://www.microsoft.com/en-us/research/wp-content/uploads/2016/02/Orleans-MSR-TR-2014-41.pdf#page=1)
 
-Let's take a look at this, with an interactive example. Alice adds a copy of [_Dune_](<https://en.wikipedia.org/wiki/Dune_(novel)>) to her cart. Before the cart finishes adding it, she changes her mind and removes it. What happens to the two requests?
+Let's take a look at this, with an interactive example of a shopping cart. Alice adds a copy of [_Dune_](<https://en.wikipedia.org/wiki/Dune_(novel)>) to her cart. Before the cart finishes adding it, she changes her mind and removes it. What happens to the two requests?
 
-The [Orleans shopping cart example](https://learn.microsoft.com/en-us/dotnet/orleans/deployment/deploy-to-azure-app-service#inside-the-shopping-cart-app) uses one **Actor** per cart. Each request from Alice is a **Message**. The actor’s **Inbox** holds the messages until the actor can process them. Its **State** records how many copies of each book are in the cart.
+Each request from Alice is a **Message**. The actor’s **Inbox** holds the messages until the actor can process them. Its **State** records how many copies of each book are in the cart.
 
 ```rust
 enum Message {
@@ -55,17 +56,51 @@ Only the cart actor can change its state. It handles one message at a time, so `
 
 ## Why yet another actor framework?
 
-In async Rust, we can run each actor as a task. When the inbox is empty, the task can `.await` the next message. The async runtime can run other tasks on the same thread while the actor waits. So most actor implementations are dependent on the underlying async runtime.
+In async Rust, we can run each actor as a **task**. The **async runtime** decides when and where each task runs.
 
-We wanted our actors to run directly on [Arty](https://github.com/microsoft/oxidizer/tree/main/crates/arty), Microsoft's thread-per-core async runtime built as part of the [Oxidizer project](https://github.com/microsoft/oxidizer). At the time, Kameo and Actix used Tokio, and Ractor supported both Tokio and async-std.
+> [!TIP]
+>
+> <details class="tip-disclosure">
+>
+> <summary>How Rust runs async tasks?</summary>
+>
+> A **task** is a unit of work that the async runtime can schedule.
+>
+> In Rust, async work is _lazy_. When you call an `async fn`, you get a **Future**. It’s a state machine that does nothing until you poll it.
+>
+> So you need an engine that polls this async work to check “Are we there yet?”. That’s the **executor**.
+>
+> In async Rust, a task is a top-level (or root) future that has been handed over to an executor (like Tokio or async-std) to be driven to completion.
+>
+> <TaskTimeline />
+>
+> Task 1 needs more data, so its future returns `Pending`. The executor can run Task 2 on the same thread. When the data arrives, the runtime wakes Task 1. On the next poll, its future returns `Ready` and Task 1 finishes.
+>
+> </details>
 
-[xtra](https://github.com/Restioson/xtra) [runs on Arty](https://github.com/microsoft/oxidizer/blob/92128a2199caa0ed7d829d6f4c5e7d9f11b34a23/crates/enactor_benches/benches/enactor_frameworks.rs#L282-L295), but it requires both [actors](https://docs.rs/xtra/0.6.0/xtra/trait.Actor.html) and [handler futures](https://docs.rs/xtra/0.6.0/xtra/trait.Handler.html) to implement `Send`.
+We wanted our actors to run on [Arty](https://github.com/microsoft/oxidizer/tree/main/crates/arty), Microsoft's thread-per-core async runtime built as part of the [Oxidizer project](https://github.com/microsoft/oxidizer). At the time, Kameo and Actix used Tokio, and Ractor supported both Tokio and async-std.
+
+[xtra](https://github.com/Restioson/xtra) can run on arty as it is runtime agnostic, but it requires both [actors](https://docs.rs/xtra/0.6.0/xtra/trait.Actor.html) and [handler futures](https://docs.rs/xtra/0.6.0/xtra/trait.Handler.html) to implement `Send`.
 
 Say one actor reads events and sends each one to another actor that groups them into batches. We wanted to put both actors on the same worker thread. That way, the reader could send an event without waking another thread to process it.
 
 Arty keeps each task on the same worker for its entire lifetime. [Enactor](https://github.com/microsoft/oxidizer/blob/3371e0b472a3b9d5a32b09790c990e949cfd84c8/crates/enactor/docs/design.md#why-build-on-arty) lets us choose that worker and create the actor there.
 
 ## What is a thread-per-core runtime?
+
+A **thread-per-core runtime** runs one worker thread pinned to one CPU core. Each worker can run many async tasks, one at a time.
+
+Say we give [Arty’s default thread pool](https://github.com/microsoft/oxidizer/blob/main/crates/arty/docs/DESIGN.md#threads) two cores. It pins Worker 1 to Core 1 and Worker 2 to Core 2.
+
+Let’s put the reader and the batcher on Worker 1. The reader sends an event to the batcher, then waits for the next event with `read_event().await`. If there’s no data yet, the reader yields. Worker 1 can now run the batcher.
+
+What happens if the next event arrives while the batcher is still running and Worker 2 is idle?
+
+With [Tokio’s multithreaded scheduler](https://docs.rs/tokio/latest/tokio/runtime/index.html#multi-threaded-runtime-behavior-at-the-time-of-writing), an idle worker can take a ready task from another worker’s queue. This is called **work stealing**.
+
+[Arty keeps the reader on Worker 1](https://github.com/microsoft/oxidizer/blob/main/crates/arty/docs/DESIGN.md#worker-model). The reader has to wait until the batcher yields or finishes. Worker 2 can sit idle the whole time.
+
+That’s the trade-off we make when we put both actors on the same worker. We avoid waking another thread for each event, but a long batch can delay the next read.
 
 ## Building Enactor
 

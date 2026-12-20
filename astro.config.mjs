@@ -10,9 +10,14 @@ import rehypeExternalLinks from "rehype-external-links";
 import remarkUnwrapImages from "remark-unwrap-images";
 import remarkParse from "remark-parse";
 import { remarkReadingTime } from "./src/utils/remark-reading-time.mjs";
+import { remarkGithubAlerts } from "./src/utils/remark-github-alerts.mjs";
 import remarkDirective from "remark-directive";
 import remarkCalloutDirectives from "@microflash/remark-callout-directives";
 import githubCalloutOptions from "@microflash/remark-callout-directives/config/github";
+
+const tipIcon = fs
+	.readFileSync(new URL(import.meta.resolve("@coolicons/svg/line/round/bulb.svg")), "utf8")
+	.replace("<svg ", '<svg aria-hidden="true" ');
 
 const AnchorLinkIcon = h(
 	"svg",
@@ -98,10 +103,20 @@ export default defineConfig({
 		],
 		remarkPlugins: [
 			remarkParse,
+			remarkGithubAlerts,
 			remarkUnwrapImages,
 			remarkReadingTime,
 			remarkDirective,
-			[remarkCalloutDirectives, { ...githubCalloutOptions }],
+			[
+				remarkCalloutDirectives,
+				{
+					...githubCalloutOptions,
+					callouts: {
+						...githubCalloutOptions.callouts,
+						commend: { ...githubCalloutOptions.callouts.commend, hint: tipIcon },
+					},
+				},
+			],
 		],
 		remarkRehype: {
 			footnoteLabelProperties: {
