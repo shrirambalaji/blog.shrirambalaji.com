@@ -127,17 +127,17 @@ A CPU core keeps copies of recently used data in small, fast areas of memory cal
 >
 > <summary>What is a NUMA node?</summary>
 >
-> What if Task 1 needs to read its data from main memory? On some machines, a core can read some parts of memory faster than others. We call this [non-uniform memory access (NUMA)](https://docs.kernel.org/mm/numa.html).
+> What if Task 1 can’t find its data in the CPU caches? It has to get the data from main memory.
 >
-> A **NUMA node** typically groups CPU cores with the memory closest to them. We call that memory **local** to those cores. Memory on another node is **remote**.
+> On some machines, a group of CPU cores and the memory closest to them form a **NUMA node**. A core can usually read its own node’s memory faster than memory on another node. We call this [non-uniform memory access (NUMA)](https://docs.kernel.org/mm/numa.html).
 >
-> In this example, each node has two cores that share an **L3 cache**. Task 1 last ran on Core 1. Its data is in Node 1’s memory.
+> Say we configure Arty with two workers, each pinned to a core on a different node. The data Task 1 needs is in Node 1’s memory.
 >
-> Select **Core 2**, then **Core 3**. Which core can read the data from local memory?
+> Try starting Task 1 on each worker. The arrow shows how the data gets to the worker.
 >
 > <NumaLocality />
 >
-> A read from Node 1’s memory is local for Core 2 and remote for Core 3. Choosing a worker on Node 1 to keep those reads local is one example of **NUMA awareness**.
+> Arty uses the Rust crate [`many_cpus`](https://docs.rs/many_cpus/latest/many_cpus/) to [record each pinned worker’s NUMA node](https://github.com/microsoft/oxidizer/blob/1e8e79766f8a52ecfb44bb5981d495ba5ad05f01/crates/arty/src/runtime/thread/attach.rs#L256-L269). If we know where the data is, we can start Task 1 on a worker on the same node. That’s one way to make a Rust application **NUMA-aware**.
 >
 > </details>
 
