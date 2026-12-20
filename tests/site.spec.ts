@@ -199,8 +199,22 @@ test("the cart processes messages in arrival order", async ({ page }) => {
 	await remove.click();
 	await expect(remove).toBeDisabled();
 	await expect(slots).toHaveText(['+Add("Dune", 1)', '−Remove("Dune", 1)', "", ""]);
+	const dot = actor.locator(".transfer");
+	await dot.evaluate((element) => {
+		const [flight] = element.getAnimations();
+		flight.pause();
+		const { delay = 0, duration } = flight.effect!.getTiming();
+		flight.currentTime = delay + Number(duration) * 0.75;
+	});
+	const arrow = (await actor.locator(".arrow").boundingBox())!;
+	const marker = (await dot.boundingBox())!;
+	expect(marker.x + marker.width / 2).toBeGreaterThan(arrow.x);
+	expect(marker.x + marker.width / 2).toBeLessThan(arrow.x + arrow.width);
+	expect(Math.abs(marker.y + marker.height / 2 - arrow.y - arrow.height / 2)).toBeLessThan(1);
 	await expect(cart).toHaveText("Empty");
-	await expect(cart).toHaveText("Dune × 1");
+	await dot.evaluate((element) => element.getAnimations()[0].play());
+	await expect(cart).toHaveText("Dune 1 copy");
+	expect(await cart.innerText()).toBe("Dune\n1 copy");
 	await expect(slots).toHaveText(['−Remove("Dune", 1)', "", "", ""]);
 	await expect(cart).toHaveText("Empty");
 	await expect(slots).toHaveText(["", "", "", ""]);
@@ -216,7 +230,7 @@ test("the cart processes messages in arrival order", async ({ page }) => {
 	await expect(slots).toHaveText(["", "", "", ""]);
 	await expect(remove).toBeDisabled();
 	await add.click();
-	await expect(cart).toHaveText("Dune × 1");
+	await expect(cart).toHaveText("Dune 1 copy");
 	await expect(slots).toHaveText(["", "", "", ""]);
 });
 
@@ -234,11 +248,11 @@ test("the cart accepts keyboard input with reduced motion", async ({ page }) => 
 	expect(Math.abs(inbox!.y - state!.y)).toBeLessThan(1);
 	expect(await demo.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
 	await add.press("Enter");
-	await expect(demo.locator(".state")).toHaveText("Dune × 1");
+	await expect(demo.locator(".state")).toHaveText("Dune 1 copy");
 	await add.press("Enter");
-	await expect(demo.locator(".state")).toHaveText("Dune × 2");
+	await expect(demo.locator(".state")).toHaveText("Dune 2 copies");
 	await remove.press("Space");
-	await expect(demo.locator(".state")).toHaveText("Dune × 1");
+	await expect(demo.locator(".state")).toHaveText("Dune 1 copy");
 	await remove.press("Space");
 	await expect(demo.locator(".state")).toHaveText("Empty");
 	await expect(remove).toBeDisabled();

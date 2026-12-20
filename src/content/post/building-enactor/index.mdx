@@ -1,7 +1,7 @@
 ---
 title: "Building a thread-per-core actor framework in Rust"
 description: "An interactive exploration of thread-per-core async runtimes in Rust, and the design decisions behind building enactor on top of Arty."
-publishDate: Dec 18, 2026
+publishDate: Dec 21, 2026
 tags:
   - rust
   - actors
@@ -26,17 +26,15 @@ Now, we already had a stream processing engine that did most of this for a long 
 
 Say I wanted to change how one of these components of the processing engine updated a piece of state. I'd first have to go figure out who else was updating it and when.
 
-What if only one component could update that state and everyone else just sent it a message?
-
-That's what we liked about the [actor model](https://www.brianstorti.com/the-actor-model/). Each actor owns its state, and only one message runs against it at a time.
+What if only one component could update that state and everyone else just sent it a message? That's the **[actor model](https://www.brianstorti.com/the-actor-model/)**.
 
 > Actors allow building a stateful middle tier that has the performance benefits of a cache with data locality and the semantic and consistency benefits of encapsulated entities via application-specific operations.
 >
-> [Microsoft Orleans paper](https://www.microsoft.com/en-us/research/wp-content/uploads/2016/02/Orleans-MSR-TR-2014-41.pdf#page=1)
+> [Microsoft Orleans Paper ∙ 2014](https://www.microsoft.com/en-us/research/wp-content/uploads/2016/02/Orleans-MSR-TR-2014-41.pdf#page=1)
 
-Alice opens her shopping cart on her phone and laptop. If both devices send an update at the same time, which one changes the cart first?
+Alice adds a copy of [_Dune_](<https://en.wikipedia.org/wiki/Dune_(novel)>) to her cart. Before the cart finishes adding it, she changes her mind and removes it. What happens to the two requests?
 
-The [Orleans shopping cart example](https://learn.microsoft.com/en-us/dotnet/orleans/deployment/deploy-to-azure-app-service#inside-the-shopping-cart-app) uses one **actor** per user’s cart. Both of Alice’s devices send **messages** to the same actor. Its **inbox** holds those messages in a queue. Its **state** records how many copies of each book are in the cart.
+The [Orleans shopping cart example](https://learn.microsoft.com/en-us/dotnet/orleans/deployment/deploy-to-azure-app-service#inside-the-shopping-cart-app) uses one **actor** per cart. Each request from Alice is a **message**. The actor’s **inbox** holds the messages until the actor can process them. Its **State** records how many copies of each book are in the cart.
 
 ```rust
 enum Message {
@@ -45,11 +43,11 @@ enum Message {
 }
 ```
 
-Each click sends a request to add or remove one copy of *Dune*. Select **Add 1**, then **Remove 1** before the first update finishes. Each inbox slot holds one message. The oldest message is on the right.
+Select **Add 1**, then **Remove 1** before the first update finishes. Each inbox slot holds one message. The oldest message is on the right.
 
 <ActorInbox />
 
-Only the actor can change the quantities. It finishes one update before it starts the next. In this example, the actor processes messages in the order they arrive. The first message adds a copy of *Dune*. The second removes it. Both devices can send requests, but neither device can change the cart directly.
+Only the actor can change the cart’s state. In this example, it processes one message at a time, in the order the messages arrive. The cart goes from empty to one copy of _Dune_, then back to empty.
 
 ## What even is a thread-per-core runtime?
 
