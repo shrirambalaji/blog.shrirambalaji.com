@@ -116,7 +116,7 @@ test("article content uses the shared editorial system", async ({ page }) => {
 	await expect(
 		article.getByRole("heading", { level: 1, name: "Resolving Rust Symbols" }),
 	).toBeVisible();
-	await expect(article.locator(".article-cover")).toHaveCSS("border-width", "0px");
+	await expect(article.locator(".article-cover")).toHaveCSS("border-width", "1px");
 	await expect(article.locator(".article-tags")).toContainText("rust");
 	await expect(article.locator(".article-prose p").first()).toHaveCSS("font-size", "15px");
 	await expect(article.locator(".article-prose p").first()).toHaveCSS("line-height", "27px");
@@ -151,8 +151,8 @@ test("article content uses the shared editorial system", async ({ page }) => {
 			name: "Learnings from Contributing to the Rust Project",
 		}),
 	).toHaveCSS("width", "712px");
-	await expect(page.locator(".article-cover")).toHaveCSS("width", "544px");
-	await expect(page.locator(".article-cover__image")).toHaveCSS("width", "544px");
+	await expect(page.locator(".article-cover")).toHaveCSS("width", "712px");
+	await expect(page.locator(".article-cover__image")).toHaveCSS("width", "710px");
 	await expect(page.locator(".expressive-code pre code").first()).toHaveCSS("font-size", "13px");
 	await expect(page.locator(".themed-image-frame").first()).toHaveCSS("width", "712px");
 	await expect(page.locator(".themed-image").first()).toHaveCSS("width", "512px");
@@ -166,4 +166,83 @@ test("article content uses the shared editorial system", async ({ page }) => {
 	await expect(seriesNav).toBeVisible();
 	await expect(seriesNav.getByRole("link", { name: "Previous", exact: false })).toBeVisible();
 	await expect(seriesNav.getByRole("link", { name: "Next", exact: false })).toBeVisible();
+});
+
+test("the cart processes messages in arrival order", async ({ page }) => {
+	await page.emulateMedia({ reducedMotion: "no-preference" });
+	await page.goto("/writing/posts/building-enactor");
+
+	const demo = page.locator("actor-inbox");
+	const actor = demo.getByRole("group", { name: "Alice’s cart actor" });
+	const slots = actor.getByRole("listitem");
+	const cart = actor.locator(".state");
+	const add = demo.getByRole("button", { name: "Add 1" });
+	const remove = demo.getByRole("button", { name: "Remove 1" });
+	const reset = demo.getByRole("button", { name: "Reset" });
+
+	const snippet = await page
+		.locator(".expressive-code pre")
+		.filter({ hasText: "enum Message" })
+		.boundingBox();
+	expect(snippet).toBeTruthy();
+	for (const element of [page.locator(".article-prose > p").first(), demo, page.locator(".article-cover")]) {
+		const bounds = await element.boundingBox();
+		expect(bounds?.x).toBe(snippet!.x);
+		expect(bounds?.width).toBe(snippet!.width);
+	}
+	await expect(slots).toHaveText(["", "", "", ""]);
+	await expect(cart).toHaveText("Empty");
+	await expect(remove).toBeDisabled();
+	await demo.scrollIntoViewIfNeeded();
+	await add.click();
+	await expect(remove).toBeEnabled();
+	await remove.click();
+	await expect(remove).toBeDisabled();
+	await expect(slots).toHaveText(['+Add("Dune", 1)', '−Remove("Dune", 1)', "", ""]);
+	await expect(cart).toHaveText("Empty");
+	await expect(cart).toHaveText("Dune × 1");
+	await expect(slots).toHaveText(['−Remove("Dune", 1)', "", "", ""]);
+	await expect(cart).toHaveText("Empty");
+	await expect(slots).toHaveText(["", "", "", ""]);
+
+	await add.click();
+	await add.click();
+	await remove.click();
+	await remove.click();
+	await expect(add).toBeDisabled();
+	await expect(remove).toBeDisabled();
+	await reset.click();
+	await expect(cart).toHaveText("Empty");
+	await expect(slots).toHaveText(["", "", "", ""]);
+	await expect(remove).toBeDisabled();
+	await add.click();
+	await expect(cart).toHaveText("Dune × 1");
+	await expect(slots).toHaveText(["", "", "", ""]);
+});
+
+test("the cart accepts keyboard input with reduced motion", async ({ page }) => {
+	await page.setViewportSize({ width: 320, height: 720 });
+	await page.emulateMedia({ reducedMotion: "reduce" });
+	await page.goto("/writing/posts/building-enactor");
+	const demo = page.locator("actor-inbox");
+	const add = demo.getByRole("button", { name: "Add 1" });
+	const remove = demo.getByRole("button", { name: "Remove 1" });
+	await expect(add).toBeEnabled();
+	const inbox = await demo.getByRole("list").boundingBox();
+	const state = await demo.locator(".state").boundingBox();
+	expect(inbox!.x + inbox!.width).toBeLessThan(state!.x);
+	expect(Math.abs(inbox!.y - state!.y)).toBeLessThan(1);
+	expect(await demo.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+	await add.press("Enter");
+	await expect(demo.locator(".state")).toHaveText("Dune × 1");
+	await add.press("Enter");
+	await expect(demo.locator(".state")).toHaveText("Dune × 2");
+	await remove.press("Space");
+	await expect(demo.locator(".state")).toHaveText("Dune × 1");
+	await remove.press("Space");
+	await expect(demo.locator(".state")).toHaveText("Empty");
+	await expect(remove).toBeDisabled();
+	await expect(add).toBeFocused();
+	await demo.getByRole("button", { name: "Reset" }).press("Enter");
+	await expect(add).toBeFocused();
 });

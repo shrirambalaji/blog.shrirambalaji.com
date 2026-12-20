@@ -34,7 +34,15 @@ const dateTimeOptions: Intl.DateTimeFormatOptions = {
 </div>
 {
 	data.coverImage && (
-		<figure class:list={["article-cover", { "article-cover--contained": data.coverImage.contain }]}>
+		<figure
+			class:list={[
+				"article-cover",
+				{
+					"article-cover--contained": data.coverImage.contain,
+					"article-cover--bordered": data.coverImage.border,
+				},
+			]}
+		>
 			<Image
 				src={data.coverImage.src}
 				alt={data.coverImage.alt}
@@ -48,8 +56,9 @@ const dateTimeOptions: Intl.DateTimeFormatOptions = {
 				]}
 				loading="eager"
 				fetchpriority="high"
-				width={800}
-				height={data.coverImage.contain ? undefined : 450}
+				width={Math.min(data.coverImage.src.width, 800)}
+				densities={[1, 2]}
+				quality={95}
 			/>
 		</figure>
 	)

@@ -1,0 +1,275 @@
+actor-inbox {
+	display: block;
+	margin: 2.5rem 0;
+	text-align: left;
+	--edge: color-mix(in srgb, currentColor 30%, transparent);
+	--paper: hsl(var(--theme-bg));
+	container-type: inline-size;
+
+	figure,
+	ol,
+	figcaption {
+		margin: 0;
+		padding: 0;
+	}
+	figure {
+		font: 450 0.9375rem/1.4 var(--font-sans, system-ui, sans-serif);
+		font-variant-numeric: tabular-nums;
+	}
+	.lane {
+		text-align: center;
+		--height: 4rem;
+		--entry: clamp(0.75rem, 2.5cqi, 1rem);
+		--exit: clamp(0.375rem, 1.4cqi, 0.5625rem);
+		--crossing: 0.75rem;
+		--box-radius: 0.5625rem;
+		--inset: clamp(0.5rem, 2.8cqi, 1.25rem);
+		display: grid;
+		grid-template-columns: auto 8% 1fr;
+		align-items: center;
+		padding-top: 0.5rem;
+	}
+	.senders {
+		display: grid;
+		grid-template-rows: 1.25rem 1.25rem;
+		gap: 2.25rem;
+		padding-right: 0.5rem;
+	}
+	.senders > span,
+	.title,
+	.label {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.3rem;
+		line-height: 1.25;
+		white-space: nowrap;
+	}
+	.actor {
+		position: relative;
+		display: grid;
+		grid-template-columns: 4fr 0.5fr 1.05fr;
+		align-items: center;
+		min-width: 0;
+		padding: 3.25rem var(--inset);
+		border: 1px dashed color-mix(in srgb, currentColor 50%, transparent);
+		border-radius: 1rem;
+	}
+	.title {
+		position: absolute;
+		top: 1rem;
+		left: var(--inset);
+		font-weight: 550;
+	}
+	.title span {
+		font-weight: 400;
+		color: color-mix(in srgb, currentColor 72%, transparent);
+	}
+	.queue,
+	.cart {
+		position: relative;
+		min-width: 0;
+	}
+	.label {
+		position: absolute;
+		top: calc(100% + 0.55rem);
+		left: 0;
+	}
+	.lane path,
+	.reset path {
+		stroke-width: 1.4;
+		vector-effect: non-scaling-stroke;
+		stroke-linecap: round;
+		stroke-linejoin: round;
+	}
+	ol {
+		list-style: none;
+		display: flex;
+		flex-direction: row-reverse;
+		height: var(--height);
+		/* Reserve the arrow ends outside the four equal message areas. */
+		padding-inline: var(--entry) var(--exit);
+		border: 1px solid currentColor;
+		border-radius: var(--box-radius);
+	}
+	li {
+		display: grid;
+		place-items: center;
+		flex: 1 1 25%;
+		min-width: 0;
+	}
+	li + li {
+		border-right: 1px solid color-mix(in srgb, currentColor 55%, transparent);
+	}
+	.msg {
+		position: relative;
+		background-color: var(--paper);
+		line-height: 1.25;
+		font-size: clamp(0.75rem, 1.975cqi, 0.8125rem);
+		text-wrap: balance;
+	}
+	.add,
+	.remove {
+		display: inline-block;
+		margin-right: 0.18em;
+		font-size: 1.15em;
+		font-weight: 700;
+		line-height: 1;
+		vertical-align: -0.04em;
+	}
+	.add {
+		color: light-dark(#10763b, #59d78b);
+	}
+	.remove {
+		color: light-dark(#c22a36, #ff777e);
+	}
+	li:first-child .msg {
+		z-index: 2;
+	}
+	.entry,
+	.arrow {
+		fill: none;
+		stroke: currentColor;
+	}
+	.incoming {
+		fill: none;
+		stroke: currentColor;
+		width: 100%;
+		height: calc(3.5rem + 2px);
+	}
+	.entry,
+	.arrow {
+		/* Open a gap where the arrow crosses an outline. */
+		z-index: 1;
+		height: 1rem;
+		background: linear-gradient(var(--paper), var(--paper)) center / 100% var(--crossing) no-repeat;
+	}
+	.entry {
+		position: absolute;
+		left: -4px;
+		width: calc(var(--inset) + var(--entry) + 4px);
+	}
+	.arrow {
+		width: calc(100% + var(--entry) + var(--exit));
+		margin-left: calc(-1 * var(--exit));
+	}
+	.cart {
+		--cart-color: light-dark(#0066d6, #65adff);
+		color: var(--cart-color);
+	}
+	.cart.empty {
+		--cart-color: light-dark(#686870, #a1a1ab);
+	}
+	.state {
+		display: grid;
+		place-items: center;
+		height: var(--height);
+		border: 1px solid currentColor;
+		border-radius: var(--box-radius);
+		padding-left: var(--entry);
+		text-wrap: balance;
+		line-height: 1.25;
+		font-weight: 500;
+	}
+	@container (max-width: 38rem) {
+		.lane {
+			font-size: clamp(0.75rem, 2.7cqi, 0.875rem);
+			grid-template-columns: auto 7% 1fr;
+		}
+		.senders > span > span {
+			position: absolute;
+			clip-path: inset(50%);
+		}
+		.actor {
+			grid-template-columns: 4fr 0.48fr minmax(4.6em, 1fr);
+			padding-block: 2.75rem;
+		}
+	}
+	@container (max-width: 30rem) {
+		.lane {
+			--height: 5rem;
+			--inset: 0.625rem;
+			--crossing: 0.625rem;
+			grid-template-columns: auto max(1.625rem, 8%) 1fr;
+		}
+		.entry,
+		.arrow {
+			height: 0.75rem;
+		}
+		.senders {
+			padding-right: 0.15rem;
+		}
+		.actor {
+			grid-template-columns: 1fr 7% 4.75em;
+		}
+	}
+	@container (max-width: 32rem) {
+		.msg {
+			font-size: 0.8rem;
+		}
+		.msg > :is(.add, .remove) {
+			margin: 0;
+		}
+		.msg .variant {
+			position: absolute;
+			clip-path: inset(50%);
+			white-space: nowrap;
+			width: 1px;
+			overflow: hidden;
+		}
+		.msg::after {
+			content: "Dune";
+			display: block;
+			font-size: 0.6875rem;
+		}
+	}
+	figcaption {
+		margin: 1rem 0 0.5rem;
+		min-height: 3em;
+		align-content: center;
+		text-wrap: balance;
+	}
+	.controls {
+		display: flex;
+		gap: 0.5rem;
+	}
+	button {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		gap: 0.55rem;
+		min-width: 44px;
+		min-height: 44px;
+		padding: 0;
+		font: inherit;
+		color: inherit;
+		background: transparent;
+		border: 1px solid var(--edge);
+		border-radius: 0.5625rem;
+		cursor: pointer;
+	}
+	button[value] {
+		padding: 0 clamp(0.55rem, 2.5cqi, 1rem);
+		gap: 0.25rem;
+	}
+	button:disabled {
+		opacity: 0.45;
+		cursor: default;
+	}
+	button:focus-visible {
+		outline: 2px solid currentColor;
+		outline-offset: 3px;
+	}
+	@media (hover: hover) and (pointer: fine) {
+		button:enabled:hover {
+			background: color-mix(in srgb, currentColor 5%, transparent);
+		}
+	}
+	@media (prefers-reduced-motion: no-preference) {
+		button {
+			transition: transform 140ms var(--ease-out-ui);
+		}
+		button:enabled:active:not(:focus-visible) {
+			transform: scale(0.97);
+		}
+	}
+}

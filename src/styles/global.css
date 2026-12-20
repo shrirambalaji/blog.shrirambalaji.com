@@ -576,7 +576,7 @@
 .article-cover {
 	position: relative;
 	display: flex;
-	width: min(100%, 34rem);
+	width: 100%;
 	align-items: center;
 	justify-content: flex-start;
 	margin: 1.45rem 0 0.85rem;
@@ -597,6 +597,12 @@
 .article-cover--contained .article-cover__image {
 	padding: 0.65rem;
 	background: rgba(255, 255, 255, 0.02);
+}
+
+.article-cover--bordered {
+	border: 1px solid var(--theme-code-border);
+	border-radius: 0.5rem;
+	overflow: hidden;
 }
 
 .article-cover__image--invert {
@@ -676,7 +682,6 @@
 }
 
 .article-prose :where(p, li):not(:where([class~="not-prose"] *)) {
-	max-width: 70ch;
 	font-size: 0.9375rem;
 	line-height: 1.8;
 	letter-spacing: -0.00563rem;
