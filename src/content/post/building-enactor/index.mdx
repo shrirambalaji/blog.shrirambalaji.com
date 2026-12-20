@@ -116,15 +116,25 @@ Task 1 is now **ready to run**. Worker 1 can run it again once Task 2 yields or 
 
 ### Why stay on the same core?
 
-A CPU core keeps copies of recently used data in small, fast areas of memory called **caches**. When Task 1 resumes on Core 1, some of its data may still be in the **L1 data cache** or **L2 cache**.
+**Cache Locality**: A CPU core keeps copies of recently used data in small, fast areas of memory called **caches**. When Task 1 resumes on Core 1, some of its data may still be in the **L1 data cache** or **L2 cache**.
 
 <CoreLayout />
 
-Now let’s look at four cores. In this example, each pair of cores shares an **L3 cache** and has its own local memory. We call each group a **NUMA node**.
-
-Task 1 last used its data on Core 1. Select a core to see which caches it shares with Core 1.
-
-<NumaLocality />
+> [!TIP]
+>
+> <details class="tip-disclosure">
+>
+> <summary>Why can one core read the same data faster?</summary>
+>
+> On some machines, the time it takes a core to read data depends on where the data sits in memory. This is called [non-uniform memory access (NUMA)](https://docs.kernel.org/mm/numa.html).
+>
+> In this example, each **NUMA node** has two cores and its own local memory. A core can usually read its local memory faster than the other node’s memory. The two cores on each node also share an **L3 cache**.
+>
+> Task 1 last ran on Core 1. Its data is in Node 1’s memory. Select a core to see where it can find the data.
+>
+> <NumaLocality />
+>
+> </details>
 
 ### What if one worker gets most of the work?
 
