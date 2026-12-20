@@ -16,7 +16,10 @@ coverImage:
 draft: true
 ---
 
+import SourceQuote from "../../../components/blog/SourceQuote.astro";
 import ActorInbox from "../../../components/blog/enactor/ActorInbox.astro";
+import CoreLayout from "../../../components/blog/enactor/CoreLayout.astro";
+import NumaLocality from "../../../components/blog/enactor/NumaLocality.astro";
 import TaskTimeline from "../../../components/blog/enactor/TaskTimeline.astro";
 
 ## Why actors?
@@ -27,9 +30,11 @@ Now, we already had a stream processing engine that did most of this for a long 
 
 What if only one component could update that state and everyone else just sent it a message? That's the **[actor model](https://www.brianstorti.com/the-actor-model/)**.
 
-> Actors allow building a stateful middle tier that has the performance benefits of a cache with data locality and the semantic and consistency benefits of encapsulated entities via application-specific operations.
->
-> [Microsoft Orleans Paper ∙ 2014](https://www.microsoft.com/en-us/research/wp-content/uploads/2016/02/Orleans-MSR-TR-2014-41.pdf#page=1)
+<SourceQuote
+  author="Microsoft Research, 2014"
+  title="Orleans: Distributed Virtual Actors for Programmability and Scalability"
+  href="https://www.microsoft.com/en-us/research/wp-content/uploads/2016/02/Orleans-MSR-TR-2014-41.pdf#page=1"
+>Actors allow building a stateful middle tier that has the performance benefits of a cache with data locality and the semantic and consistency benefits of encapsulated entities via application-specific operations.</SourceQuote>
 
 Let's take a look at this, with an interactive example of a shopping cart. Alice adds a copy of [_Dune_](<https://en.wikipedia.org/wiki/Dune_(novel)>) to her cart. Before the cart finishes adding it, she changes her mind and removes it. What happens to the two requests?
 
@@ -48,9 +53,11 @@ You can click **Add 1**, then **Remove 1** before the first update finishes. Eac
 
 Alice can send `Remove` before the cart finishes processing `Add`. That’s what **asynchronous message passing** means. The sender can continue without waiting for the actor to finish handling the message.
 
-> Actors are asynchronous, autonomous objects which interact by message-passing.
->
-> Gul Agha and WooYoung Kim, [Parallel Programming and Complexity Analysis using Actors](https://osl.cs.illinois.edu/media/papers/kim-1998-parallel_programming_and_complexity_analysis_using_actors.pdf#page=1)
+<SourceQuote
+  author="Gul Agha and WooYoung Kim"
+  title="Parallel Programming and Complexity Analysis using Actors"
+  href="https://osl.cs.illinois.edu/media/papers/kim-1998-parallel_programming_and_complexity_analysis_using_actors.pdf#page=1"
+>Actors are asynchronous, autonomous objects which interact by message-passing.</SourceQuote>
 
 Only the cart actor can change its state. It handles one message at a time, so `Remove` waits in the inbox until `Add` finishes.
 
@@ -62,7 +69,7 @@ In async Rust, we can run each actor as a **task**. The **async runtime** decide
 >
 > <details class="tip-disclosure">
 >
-> <summary>How Rust runs async tasks?</summary>
+> <summary>How does Rust run async tasks?</summary>
 >
 > A **task** is a unit of work that the async runtime can schedule.
 >
@@ -101,6 +108,18 @@ With [Tokio’s multithreaded scheduler](https://docs.rs/tokio/latest/tokio/runt
 [Arty keeps the reader on Worker 1](https://github.com/microsoft/oxidizer/blob/main/crates/arty/docs/DESIGN.md#worker-model). The reader has to wait until the batcher yields or finishes. Worker 2 can sit idle the whole time.
 
 That’s the trade-off we make when we put both actors on the same worker. We avoid waking another thread for each event, but a long batch can delay the next read.
+
+### Why stay on the same core?
+
+The reader uses the same buffer for each read. When it runs again on Core 1, some of that data may still be in the core’s **L1 data cache** or **L2 cache**.
+
+<CoreLayout />
+
+What if the reader could move to another core? In this example, each pair of cores shares an **L3 cache**. Each pair also has local memory. We call each group a **NUMA node**.
+
+The reader last ran on Core 1. Choose where it runs next.
+
+<NumaLocality />
 
 ## Building Enactor
 

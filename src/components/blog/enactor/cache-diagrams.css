@@ -1,0 +1,50 @@
+.cache-diagram {
+	--edge: color-mix(in srgb, currentColor 48%, transparent);
+	--blue: light-dark(#0064c8, #69b4ff);
+	margin: 2rem 0;
+	container-type: inline-size;
+	font: 0.9375rem/1.4 var(--font-sans);
+	font-variant-numeric: tabular-nums;
+	text-align: center;
+}
+.cache-diagram svg {
+	fill: none;
+	stroke: currentColor;
+	stroke-linecap: round;
+	stroke-linejoin: round;
+	stroke-width: 1.5;
+}
+.cache-diagram .core-label {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: 0.3em;
+	vertical-align: middle;
+	white-space: nowrap;
+}
+.cache-diagram .core-label svg {
+	width: 1.15em;
+	height: 1.15em;
+	flex: none;
+}
+.cache-diagram .layer {
+	display: grid;
+	place-items: center;
+	min-height: 2.75rem;
+	padding: 0.4rem;
+	border: 1px solid color-mix(in srgb, currentColor 72%, transparent);
+	border-radius: 0.4rem;
+	background: color-mix(in srgb, currentColor 6%, transparent);
+	text-wrap: balance;
+}
+.cache-diagram .shared {
+	grid-column: 1 / -1;
+}
+@container (max-width: 30rem) {
+	.cache-diagram > * {
+		font-size: 0.8125rem;
+	}
+	.locality .core-label {
+		gap: 0.15em;
+	}
+}

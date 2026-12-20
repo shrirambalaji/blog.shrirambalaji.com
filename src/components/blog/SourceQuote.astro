@@ -1,0 +1,77 @@
+---
+import ArrowUpRight from "@coolicons/svg/line/round/arrow-up-right.svg";
+
+interface Props {
+	author: string;
+	title: string;
+	href: string;
+}
+
+const { author, title, href } = Astro.props;
+---
+
+<figure class="source-quote not-prose">
+	<blockquote cite={href}>“<slot />”</blockquote>
+	<figcaption>
+		<span>{author}</span>
+		<cite><a href={href}>{title}<ArrowUpRight aria-hidden="true" /></a></cite>
+	</figcaption>
+</figure>
+
+<style>
+	.source-quote {
+		margin: 1.75rem 0;
+		border-left: 1px solid var(--nav-active-underline);
+		padding-left: 1.25rem;
+		container-type: inline-size;
+	}
+	blockquote {
+		margin: 0;
+		text-indent: -0.45em;
+		font-size: 1rem;
+		line-height: 1.65;
+		letter-spacing: -0.01em;
+		text-wrap: pretty;
+	}
+	figcaption {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: baseline;
+		margin-top: 0.5rem;
+		color: color-mix(in srgb, currentColor 75%, transparent);
+		font-size: 0.8125rem;
+		line-height: 1.6;
+	}
+	cite {
+		font-style: normal;
+		text-wrap: balance;
+	}
+	a {
+		color: inherit;
+		text-decoration: underline;
+		text-decoration-color: var(--link-underline);
+		text-underline-offset: 0.2em;
+	}
+	a:is(:hover, :focus-visible) {
+		color: var(--color-link);
+		text-decoration-color: currentColor;
+	}
+	svg {
+		display: inline-block;
+		width: 1.125em;
+		height: 1.125em;
+		margin-left: 0.1em;
+		vertical-align: -0.23em;
+	}
+	@container (min-width: 41rem) {
+		span::after {
+			content: "·";
+			margin-inline: 0.5rem;
+		}
+	}
+	@container (width < 41rem) {
+		span {
+			width: 100%;
+		}
+	}
+</style>
