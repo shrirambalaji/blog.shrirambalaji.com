@@ -3,19 +3,19 @@ import Cpu from "@coolicons/svg/line/round/cpu.svg";
 import "./cache-diagrams.css";
 
 const locations = [
-	["Same core", "Core 1 may still have the reader’s data in its L1 or L2 cache."],
+	["Same core", "Core 1 may still have Task 1’s data in its L1 or L2 cache."],
 	["Same L3", "Core 2 has its own L1 and L2 caches. It shares the L3 cache with Core 1."],
 	[
 		"Other node",
-		"Core 3 is on Node 2. If it needs the buffer from main memory, it must read it from Node 1.",
+		"Core 3 is on Node 2. If it needs the data from main memory, it must read it from Node 1.",
 	],
 ];
 ---
 
 <figure class="cache-diagram locality not-prose">
 	<div class="machine" aria-hidden="true">
-		<span class="reader">
-			Reader
+		<span class="access">
+			Read
 			<svg width="14" height="23" viewBox="0 0 14 23">
 				<path d="M7 1v21m-6-6 6 6 6-6"></path>
 			</svg>
@@ -35,7 +35,7 @@ const locations = [
 					<div class="layer shared">Shared L3</div>
 					<div class="layer shared memory">
 						Memory
-						{node === 1 && <span>Reader’s buffer</span>}
+						{node === 1 && <span>Task 1’s data</span>}
 					</div>
 					<div class="shared">NUMA node {node}</div>
 				</div>
@@ -43,11 +43,11 @@ const locations = [
 		}
 	</div>
 	<fieldset>
-		<legend class="sr-only">Where does the reader resume?</legend>
+		<legend class="sr-only">Which core reads the data?</legend>
 		{
 			locations.map(([name], index) => (
 				<label>
-					<input type="radio" name="resume-location" value={index} checked={index === 0} />
+					<input type="radio" name="reading-core" value={index} checked={index === 0} />
 					{name}
 				</label>
 			))
@@ -107,7 +107,7 @@ const locations = [
 	.memory span {
 		color: var(--blue);
 	}
-	.reader {
+	.access {
 		display: grid;
 		justify-items: center;
 		margin-bottom: 0.5rem;
@@ -123,46 +123,11 @@ const locations = [
 		--position: 2;
 	}
 	@media (prefers-reduced-motion: no-preference) {
-		.reader {
+		.access {
 			transition: transform 320ms var(--ease-out-ui);
 		}
 	}
-	fieldset {
-		display: flex;
-		justify-content: center;
-		margin: 1rem 0 0.75rem;
-	}
-	label {
-		display: grid;
-		place-items: center;
-		position: relative;
-		padding-inline: clamp(0.5rem, 3cqi, 1.25rem);
-		min-height: 44px;
-		border-bottom: 1px solid var(--edge);
-	}
-	input {
-		position: absolute;
-		inset: 0;
-		width: 100%;
-		height: 100%;
-		opacity: 0;
-		cursor: pointer;
-	}
-	label:has(:focus-visible) {
-		outline: 2px solid currentColor;
-	}
-	label:has(:checked) {
-		color: var(--blue);
-		border-color: currentColor;
-		box-shadow: inset 0 -1px currentColor;
-	}
-	figcaption {
-		display: grid;
-		text-wrap: balance;
-		line-height: 1.6;
-	}
 	figcaption span {
-		grid-area: 1 / 1;
 		visibility: hidden;
 	}
 	.locality:has([value="0"]:checked) figcaption span:first-child,

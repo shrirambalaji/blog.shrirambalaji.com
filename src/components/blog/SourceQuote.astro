@@ -33,6 +33,10 @@ const { author, title, href } = Astro.props;
 		letter-spacing: -0.01em;
 		text-wrap: pretty;
 	}
+	/* MDX wraps multiline quotes in a paragraph between the two quotation marks. */
+	blockquote > :global(p:only-child) {
+		display: inline;
+	}
 	figcaption {
 		display: flex;
 		flex-wrap: wrap;

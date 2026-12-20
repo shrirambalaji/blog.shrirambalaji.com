@@ -1,0 +1,111 @@
+---
+import Cpu from "@coolicons/svg/line/round/cpu.svg";
+import Pin from "@coolicons/svg/line/round/pin.svg";
+import "./cache-diagrams.css";
+---
+
+<figure class="cache-diagram thread-pool not-prose">
+	<div class="pool">
+		Arty’s thread pool
+		<div class="worker">
+			<div class="name">Worker 1 <span>(OS thread)</span></div>
+			<div class="task">
+				Ready to run
+				<span class="layer ready">Task 1</span>
+			</div>
+			<div class="task">
+				Running
+				<span class="layer running">Task 2</span>
+			</div>
+		</div>
+	</div>
+	<div class="pin" title="Worker 1 is pinned to Core 1">
+		<Pin width="18" height="18" aria-hidden="true" />
+		<span class="sr-only">Worker 1 is pinned to</span>
+	</div>
+	<div class="core-label"><Cpu aria-hidden="true" /> Core 1</div>
+</figure>
+
+<style>
+	.thread-pool {
+		--inset: clamp(0.75rem, 3cqi, 1.25rem);
+		display: grid;
+		grid-template-columns: 1fr clamp(5rem, 16%, 8rem) auto;
+		align-items: center;
+	}
+	.pool {
+		padding: var(--inset);
+		border: 1px dashed var(--edge);
+		border-radius: 1rem;
+		text-align: left;
+		font-weight: 550;
+	}
+	.worker {
+		display: grid;
+		grid-template-columns: 1fr 1fr;
+		gap: var(--inset);
+		margin-top: 0.75rem;
+		padding: var(--inset);
+		outline: 1px solid var(--edge);
+		outline-offset: -1px;
+		border-radius: 0.625rem;
+	}
+	.name {
+		grid-column: span 2;
+	}
+	.name span,
+	.task {
+		font-weight: 400;
+		color: var(--color-muted);
+	}
+	.task {
+		text-align: center;
+		font-size: 0.9em;
+	}
+	.task .layer {
+		font-size: 1.111em;
+		margin-top: 0.375rem;
+	}
+	.ready {
+		color: var(--blue);
+		border-style: dashed;
+		background: none;
+	}
+	.running {
+		color: light-dark(#934b00, #ffbb76);
+		background: color-mix(in srgb, currentColor 12%, transparent);
+		font-weight: 550;
+	}
+	.pin {
+		display: grid;
+		grid-template-columns: 1fr auto 1fr;
+		align-items: center;
+		gap: 0.375rem;
+		margin-left: calc(-1 * var(--inset) - 1px);
+		margin-right: 0.5rem;
+		color: var(--color-muted);
+	}
+	.pin::before,
+	.pin::after {
+		content: "";
+		border-top: 1px solid var(--edge);
+	}
+	@media (max-width: 38rem) {
+		.thread-pool {
+			grid-template-columns: 1fr;
+		}
+		.pin {
+			grid-template-columns: auto;
+			grid-template-rows: 1fr auto 1fr;
+			justify-items: center;
+			align-items: stretch;
+			height: calc(3.5rem + var(--inset));
+			margin: calc(-1 * var(--inset) - 1px) auto 0.375rem;
+		}
+		.pin::before,
+		.pin::after {
+			border-top: 0;
+			border-left: 1px solid var(--edge);
+		}
+	}
+</style>

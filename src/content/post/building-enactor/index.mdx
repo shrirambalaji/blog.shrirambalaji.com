@@ -20,6 +20,7 @@ import SourceQuote from "../../../components/blog/SourceQuote.astro";
 import ActorInbox from "../../../components/blog/enactor/ActorInbox.astro";
 import CoreLayout from "../../../components/blog/enactor/CoreLayout.astro";
 import NumaLocality from "../../../components/blog/enactor/NumaLocality.astro";
+import ThreadPool from "../../../components/blog/enactor/ThreadPool.astro";
 import TaskTimeline from "../../../components/blog/enactor/TaskTimeline.astro";
 
 ## Why actors?
@@ -31,10 +32,14 @@ Now, we already had a stream processing engine that did most of this for a long 
 What if only one component could update that state and everyone else just sent it a message? That's the **[actor model](https://www.brianstorti.com/the-actor-model/)**.
 
 <SourceQuote
-  author="Microsoft Research, 2014"
-  title="Orleans: Distributed Virtual Actors for Programmability and Scalability"
-  href="https://www.microsoft.com/en-us/research/wp-content/uploads/2016/02/Orleans-MSR-TR-2014-41.pdf#page=1"
->Actors allow building a stateful middle tier that has the performance benefits of a cache with data locality and the semantic and consistency benefits of encapsulated entities via application-specific operations.</SourceQuote>
+	author="Microsoft Research, 2014"
+	title="Orleans: Distributed Virtual Actors for Programmability and Scalability"
+	href="https://www.microsoft.com/en-us/research/wp-content/uploads/2016/02/Orleans-MSR-TR-2014-41.pdf#page=1"
+>
+	Actors allow building a stateful middle tier that has the performance benefits of a cache with
+	data locality and the semantic and consistency benefits of encapsulated entities via
+	application-specific operations.
+</SourceQuote>
 
 Let's take a look at this, with an interactive example of a shopping cart. Alice adds a copy of [_Dune_](<https://en.wikipedia.org/wiki/Dune_(novel)>) to her cart. Before the cart finishes adding it, she changes her mind and removes it. What happens to the two requests?
 
@@ -54,24 +59,26 @@ You can click **Add 1**, then **Remove 1** before the first update finishes. Eac
 Alice can send `Remove` before the cart finishes processing `Add`. That’s what **asynchronous message passing** means. The sender can continue without waiting for the actor to finish handling the message.
 
 <SourceQuote
-  author="Gul Agha and WooYoung Kim"
-  title="Parallel Programming and Complexity Analysis using Actors"
-  href="https://osl.cs.illinois.edu/media/papers/kim-1998-parallel_programming_and_complexity_analysis_using_actors.pdf#page=1"
->Actors are asynchronous, autonomous objects which interact by message-passing.</SourceQuote>
+	author="Gul Agha and WooYoung Kim"
+	title="Parallel Programming and Complexity Analysis using Actors"
+	href="https://osl.cs.illinois.edu/media/papers/kim-1998-parallel_programming_and_complexity_analysis_using_actors.pdf#page=1"
+>
+	Actors are asynchronous, autonomous objects which interact by message-passing.
+</SourceQuote>
 
 Only the cart actor can change its state. It handles one message at a time, so `Remove` waits in the inbox until `Add` finishes.
 
 ## Why yet another actor framework?
 
-In async Rust, we can run each actor as a **task**. The **async runtime** decides when and where each task runs.
+In async Rust, we can run each actor as a **task**. A task is a unit of work. The **async runtime** decides when and where each task runs.
+
+A **worker** is just an OS thread that runs these tasks. When a task needs to wait for data, it can give up the thread so another task can run. We call this **yielding**.
 
 > [!TIP]
 >
 > <details class="tip-disclosure">
 >
 > <summary>How does Rust run async tasks?</summary>
->
-> A **task** is a unit of work that the async runtime can schedule.
 >
 > In Rust, async work is _lazy_. When you call an `async fn`, you get a **Future**. It’s a state machine that does nothing until you poll it.
 >
@@ -87,39 +94,45 @@ In async Rust, we can run each actor as a **task**. The **async runtime** decide
 
 We wanted our actors to run on [Arty](https://github.com/microsoft/oxidizer/tree/main/crates/arty), Microsoft's thread-per-core async runtime built as part of the [Oxidizer project](https://github.com/microsoft/oxidizer). At the time, Kameo and Actix used Tokio, and Ractor supported both Tokio and async-std.
 
-[xtra](https://github.com/Restioson/xtra) can run on arty as it is runtime agnostic, but it requires both [actors](https://docs.rs/xtra/0.6.0/xtra/trait.Actor.html) and [handler futures](https://docs.rs/xtra/0.6.0/xtra/trait.Handler.html) to implement `Send`.
+[xtra](https://github.com/Restioson/xtra) can run on Arty, but it requires both [actors](https://docs.rs/xtra/0.6.0/xtra/trait.Actor.html) and [handler futures](https://docs.rs/xtra/0.6.0/xtra/trait.Handler.html) to implement `Send`. That means they must be safe to move between threads.
 
-Say one actor reads events and sends each one to another actor that groups them into batches. We wanted to put both actors on the same worker thread. That way, the reader could send an event without waking another thread to process it.
-
-Arty keeps each task on the same worker for its entire lifetime. [Enactor](https://github.com/microsoft/oxidizer/blob/3371e0b472a3b9d5a32b09790c990e949cfd84c8/crates/enactor/docs/design.md#why-build-on-arty) lets us choose that worker and create the actor there.
+We wanted to [choose a worker for each actor](https://github.com/microsoft/oxidizer/blob/3371e0b472a3b9d5a32b09790c990e949cfd84c8/crates/enactor/docs/design.md#why-build-on-arty) and let the actor keep state that can only be used on that thread. Hence, I built enactor.
 
 ## What is a thread-per-core runtime?
 
-A **thread-per-core runtime** runs one worker thread pinned to one CPU core. Each worker can run many async tasks, one at a time.
+Where do the workers come from? Arty uses a [thread pool](https://github.com/microsoft/oxidizer/blob/1e8e79766f8a52ecfb44bb5981d495ba5ad05f01/crates/arty/docs/DESIGN.md#threads) to create them.
 
-Say we give [Arty’s default thread pool](https://github.com/microsoft/oxidizer/blob/main/crates/arty/docs/DESIGN.md#threads) two cores. It pins Worker 1 to Core 1 and Worker 2 to Core 2.
+A **thread pool** is a set of worker threads that the runtime reuses. Each worker can run many tasks, one at a time.
 
-Let’s put the reader and the batcher on Worker 1. The reader sends an event to the batcher, then waits for the next event with `read_event().await`. If there’s no data yet, the reader yields. Worker 1 can now run the batcher.
+In a **thread-per-core** setup, each worker runs on a specific CPU core. We call this **pinning**. The OS can still run other threads on that core.
 
-What happens if the next event arrives while the batcher is still running and Worker 2 is idle?
+Arty [starts with one async worker by default](https://github.com/microsoft/oxidizer/blob/1e8e79766f8a52ecfb44bb5981d495ba5ad05f01/crates/arty/src/lib.rs#L94-L97). Its built-in pool [pins that worker to one processor](https://github.com/microsoft/oxidizer/blob/1e8e79766f8a52ecfb44bb5981d495ba5ad05f01/crates/arty/src/runtime/thread_pool.rs#L142-L165). For this example, assume the OS sees one processor per core.
 
-With [Tokio’s multithreaded scheduler](https://docs.rs/tokio/latest/tokio/runtime/index.html#multi-threaded-runtime-behavior-at-the-time-of-writing), an idle worker can take a ready task from another worker’s queue. This is called **work stealing**.
+Say Task 1 needs more data. It yields, and Worker 1 starts running Task 2. What happens if the data arrives while Task 2 is still running?
 
-[Arty keeps the reader on Worker 1](https://github.com/microsoft/oxidizer/blob/main/crates/arty/docs/DESIGN.md#worker-model). The reader has to wait until the batcher yields or finishes. Worker 2 can sit idle the whole time.
+<ThreadPool />
 
-That’s the trade-off we make when we put both actors on the same worker. We avoid waking another thread for each event, but a long batch can delay the next read.
+Task 1 is now **ready to run**. Worker 1 can run it again once Task 2 yields or finishes.
 
 ### Why stay on the same core?
 
-The reader uses the same buffer for each read. When it runs again on Core 1, some of that data may still be in the core’s **L1 data cache** or **L2 cache**.
+A CPU core keeps copies of recently used data in small, fast areas of memory called **caches**. When Task 1 resumes on Core 1, some of its data may still be in the **L1 data cache** or **L2 cache**.
 
 <CoreLayout />
 
-What if the reader could move to another core? In this example, each pair of cores shares an **L3 cache**. Each pair also has local memory. We call each group a **NUMA node**.
+Now let’s look at four cores. In this example, each pair of cores shares an **L3 cache** and has its own local memory. We call each group a **NUMA node**.
 
-The reader last ran on Core 1. Choose where it runs next.
+Task 1 last used its data on Core 1. Select a core to see which caches it shares with Core 1.
 
 <NumaLocality />
+
+### What if one worker gets most of the work?
+
+We can [configure Arty to start more workers](https://github.com/microsoft/oxidizer/blob/1e8e79766f8a52ecfb44bb5981d495ba5ad05f01/crates/arty/src/lib.rs#L94-L97). If we add a second worker at startup, can it pick up Task 1 while Worker 1 is busy?
+
+No. [Arty keeps each task on the worker where it started](https://github.com/microsoft/oxidizer/blob/1e8e79766f8a52ecfb44bb5981d495ba5ad05f01/crates/arty/docs/DESIGN.md#worker-model). We can start Task 2 on Worker 2, but once both tasks have started on Worker 1, Arty won’t move either of them to balance the load.
+
+Justin Jaffray describes this trade-off in [The Death of Thread Per Core](https://buttondown.com/jaffray/archive/the-death-of-thread-per-core/).
 
 ## Building Enactor
 
