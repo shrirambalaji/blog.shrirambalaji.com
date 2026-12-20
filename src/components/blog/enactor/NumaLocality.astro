@@ -1,68 +1,83 @@
 ---
-import Cpu from "@coolicons/svg/line/round/cpu.svg";
 import "./cache-diagrams.css";
 
-const locations = [
-	["Same core", "Core 1 may still have Task 1’s data in its L1 or L2 cache."],
-	["Same L3", "Core 2 has its own L1 and L2 caches. It shares the L3 cache with Core 1."],
-	[
-		"Other node",
-		"Core 3 is on Node 2. If it needs the data from main memory, it must read it from Node 1.",
-	],
+const coresByNode = [
+	[1, 2],
+	[3, 4],
 ];
+
+function describeRead(core: number) {
+	if (core === 1) return "Core 1 may still have Task 1’s data in its L1 or L2 cache.";
+	if (core === 2) return "Core 2 has its own L1 and L2 caches. It shares the L3 cache with Core 1.";
+	return `Core ${core} is on Node 2. If it needs the data from main memory, it must read it from Node 1.`;
+}
 ---
 
 <figure class="cache-diagram locality not-prose">
-	<div class="machine" aria-hidden="true">
-		<span class="access">
+	<fieldset class="machine">
+		<legend class="sr-only">Which core reads the data?</legend>
+		<span class="access" aria-hidden="true">
 			Read
 			<svg width="14" height="23" viewBox="0 0 14 23">
 				<path d="M7 1v21m-6-6 6 6 6-6"></path>
 			</svg>
 		</span>
 		{
-			[1, 2].map((node) => (
+			coresByNode.map((cores, index) => (
 				<div class="node">
-					{[1, 2].map((index) => (
-						<div class="core">
+					{cores.map((core) => (
+						<label class="core">
 							<span class="core-label">
-								<Cpu aria-hidden="true" /> Core {(node - 1) * 2 + index}
+								<input type="radio" name="reading-core" value={core} checked={core === 1} />
+								Core {core}
 							</span>
-							<div class="layer">L1</div>
-							<div class="layer">L2</div>
-						</div>
+							<span class="layer" aria-hidden="true">
+								L1
+							</span>
+							<span class="layer" aria-hidden="true">
+								L2
+							</span>
+						</label>
 					))}
 					<div class="layer shared">Shared L3</div>
 					<div class="layer shared memory">
 						Memory
-						{node === 1 && <span>Task 1’s data</span>}
+						{index === 0 && <span>Task 1’s data</span>}
 					</div>
-					<div class="shared">NUMA node {node}</div>
+					<div class="shared">NUMA node {index + 1}</div>
 				</div>
 			))
 		}
-	</div>
-	<fieldset>
-		<legend class="sr-only">Which core reads the data?</legend>
-		{
-			locations.map(([name], index) => (
-				<label>
-					<input type="radio" name="reading-core" value={index} checked={index === 0} />
-					{name}
-				</label>
-			))
-		}
 	</fieldset>
-	<figcaption aria-live="polite">
-		{locations.map(([, description]) => <span>{description}</span>)}
+	<figcaption aria-live="polite" aria-atomic="true">
+		{coresByNode.flat().map((core) => <span>{describeRead(core)}</span>)}
 	</figcaption>
 </figure>
+
+<script>
+	import { play } from "cuelume";
+
+	document.addEventListener("astro:page-load", () => {
+		for (const machine of document.querySelectorAll<HTMLFieldSetElement>(".locality .machine")) {
+			let previous = Number(machine.querySelector<HTMLInputElement>(":checked")?.value);
+			machine.onchange = ({ target }) => {
+				if (!(target instanceof HTMLInputElement)) return;
+				const core = Number(target.value);
+				const direction = core > previous ? "forward" : "back";
+				previous = core;
+				const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+				play(reduced ? "select" : "navigate", { direction, volume: 0.32 });
+			};
+		}
+	});
+</script>
 
 <style>
 	.machine {
 		--gap: clamp(0.375rem, 2cqi, 0.875rem);
 		display: grid;
-		grid-template-columns: repeat(4, 1fr);
+		grid-template-columns: repeat(4, minmax(0, 1fr));
+		min-inline-size: 0;
 		column-gap: var(--gap);
 	}
 	.node {
@@ -83,6 +98,31 @@ const locations = [
 	.core {
 		display: grid;
 		gap: 0.5rem;
+		cursor: pointer;
+		border-radius: 0.5rem;
+	}
+	.core-label {
+		min-height: 2rem;
+	}
+	.core input {
+		width: 1em;
+		height: 1em;
+		flex: none;
+		accent-color: var(--blue);
+		scroll-margin-top: 8rem;
+		cursor: pointer;
+	}
+	.core:has(:focus-visible) {
+		outline: 2px solid var(--blue);
+		outline-offset: -1px;
+	}
+	.core:has(:focus-visible) input {
+		outline: none;
+	}
+	@media (hover: hover) {
+		.core:hover {
+			background: color-mix(in srgb, var(--blue) 7%, transparent);
+		}
 	}
 	.layer {
 		min-height: 2.25rem;
@@ -101,9 +141,10 @@ const locations = [
 		height: calc(1rem + var(--gap));
 		border-left: 1px solid var(--edge);
 	}
-	.locality:has([value="0"]:checked) .node:first-of-type .core:first-child .layer,
-	.locality:has([value="1"]:checked) .node:first-of-type .layer.shared:not(.memory),
-	.locality:has([value="2"]:checked) .node:first-of-type .memory,
+	.core:has(:checked) .core-label,
+	.core:has([value="1"]:checked) .layer,
+	.node:has([value="2"]:checked) > .layer:not(.memory),
+	.machine:has(.node:last-child :checked) .node:first-of-type .memory,
 	.memory span {
 		color: var(--blue);
 	}
@@ -116,23 +157,34 @@ const locations = [
 		font-weight: 550;
 		transform: translateX(calc((100% + var(--gap)) * var(--position, 0)));
 	}
-	.locality:has([value="1"]:checked) {
+	.machine:has([value="2"]:checked) {
 		--position: 1;
 	}
-	.locality:has([value="2"]:checked) {
+	.machine:has([value="3"]:checked) {
 		--position: 2;
+	}
+	.machine:has([value="4"]:checked) {
+		--position: 3;
 	}
 	@media (prefers-reduced-motion: no-preference) {
 		.access {
 			transition: transform 320ms var(--ease-out-ui);
 		}
 	}
+	figcaption {
+		display: grid;
+		margin-top: 1rem;
+		text-wrap: balance;
+		line-height: 1.6;
+	}
 	figcaption span {
+		grid-area: 1 / 1;
 		visibility: hidden;
 	}
-	.locality:has([value="0"]:checked) figcaption span:first-child,
-	.locality:has([value="1"]:checked) figcaption span:nth-child(2),
-	.locality:has([value="2"]:checked) figcaption span:last-child {
+	.locality:has([value="1"]:checked) figcaption span:nth-child(1),
+	.locality:has([value="2"]:checked) figcaption span:nth-child(2),
+	.locality:has([value="3"]:checked) figcaption span:nth-child(3),
+	.locality:has([value="4"]:checked) figcaption span:nth-child(4) {
 		visibility: visible;
 	}
 </style>

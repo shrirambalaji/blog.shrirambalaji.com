@@ -1,6 +1,6 @@
 ---
 title: "Building a thread-per-core actor framework in Rust"
-description: "An interactive exploration of thread-per-core async runtimes in Rust, and the design decisions behind building enactor on top of Arty."
+description: "An interactive exploration of thread-per-core async runtimes in Rust, and the design decisions behind building Enactor on top of Arty."
 publishDate: Dec 21, 2026
 tags:
   - rust
@@ -96,7 +96,8 @@ We wanted our actors to run on [Arty](https://github.com/microsoft/oxidizer/tree
 
 [xtra](https://github.com/Restioson/xtra) can run on Arty, but it requires both [actors](https://docs.rs/xtra/0.6.0/xtra/trait.Actor.html) and [handler futures](https://docs.rs/xtra/0.6.0/xtra/trait.Handler.html) to implement `Send`. That means they must be safe to move between threads.
 
-We wanted to [choose a worker for each actor](https://github.com/microsoft/oxidizer/blob/3371e0b472a3b9d5a32b09790c990e949cfd84c8/crates/enactor/docs/design.md#why-build-on-arty) and let the actor keep state that can only be used on that thread. Hence, I built enactor.
+{/* After microsoft/oxidizer#1202 merges, link to the merged design document. */}
+We wanted to [choose a worker for each actor](https://github.com/microsoft/oxidizer/blob/3371e0b472a3b9d5a32b09790c990e949cfd84c8/crates/enactor/docs/design.md#why-build-on-arty) and let the actor keep state that can only be used on that thread. Hence, I built Enactor.
 
 ## What is a thread-per-core runtime?
 
@@ -116,7 +117,7 @@ Task 1 is now **ready to run**. Worker 1 can run it again once Task 2 yields or 
 
 ### Why stay on the same core?
 
-**Cache Locality**: A CPU core keeps copies of recently used data in small, fast areas of memory called **caches**. When Task 1 resumes on Core 1, some of its data may still be in the **L1 data cache** or **L2 cache**.
+A CPU core keeps copies of recently used data in small, fast areas of memory called **caches**. When Task 1 resumes on Core 1, some of its data may still be in the **L1 data cache** or **L2 cache**. Reusing that data on the same core improves **cache locality**.
 
 <CoreLayout />
 
@@ -124,15 +125,19 @@ Task 1 is now **ready to run**. Worker 1 can run it again once Task 2 yields or 
 >
 > <details class="tip-disclosure">
 >
-> <summary>Why can one core read the same data faster?</summary>
+> <summary>What is a NUMA node?</summary>
 >
-> On some machines, the time it takes a core to read data depends on where the data sits in memory. This is called [non-uniform memory access (NUMA)](https://docs.kernel.org/mm/numa.html).
+> What if Task 1 needs to read its data from main memory? On some machines, a core can read some parts of memory faster than others. We call this [non-uniform memory access (NUMA)](https://docs.kernel.org/mm/numa.html).
 >
-> In this example, each **NUMA node** has two cores and its own local memory. A core can usually read its local memory faster than the other node’s memory. The two cores on each node also share an **L3 cache**.
+> A **NUMA node** typically groups CPU cores with the memory closest to them. We call that memory **local** to those cores. Memory on another node is **remote**.
 >
-> Task 1 last ran on Core 1. Its data is in Node 1’s memory. Select a core to see where it can find the data.
+> In this example, each node has two cores that share an **L3 cache**. Task 1 last ran on Core 1. Its data is in Node 1’s memory.
+>
+> Select **Core 2**, then **Core 3**. Which core can read the data from local memory?
 >
 > <NumaLocality />
+>
+> A read from Node 1’s memory is local for Core 2 and remote for Core 3. Choosing a worker on Node 1 to keep those reads local is one example of **NUMA awareness**.
 >
 > </details>
 
@@ -140,7 +145,9 @@ Task 1 is now **ready to run**. Worker 1 can run it again once Task 2 yields or 
 
 We can [configure Arty to start more workers](https://github.com/microsoft/oxidizer/blob/1e8e79766f8a52ecfb44bb5981d495ba5ad05f01/crates/arty/src/lib.rs#L94-L97). If we add a second worker at startup, can it pick up Task 1 while Worker 1 is busy?
 
-No. [Arty keeps each task on the worker where it started](https://github.com/microsoft/oxidizer/blob/1e8e79766f8a52ecfb44bb5981d495ba5ad05f01/crates/arty/docs/DESIGN.md#worker-model). We can start Task 2 on Worker 2, but once both tasks have started on Worker 1, Arty won’t move either of them to balance the load.
+No. [Arty keeps each task on the worker where it started](https://github.com/microsoft/oxidizer/blob/1e8e79766f8a52ecfb44bb5981d495ba5ad05f01/crates/arty/docs/DESIGN.md#worker-model). If we want Task 2 to run on Worker 2, we have to start it there.
+
+[Tokio’s multithreaded scheduler](https://docs.rs/tokio/latest/tokio/runtime/index.html#multi-thread-scheduler) uses **work stealing**. An idle worker can take a ready task from another worker’s queue. Arty won’t move either task to balance the load.
 
 Justin Jaffray describes this trade-off in [The Death of Thread Per Core](https://buttondown.com/jaffray/archive/the-death-of-thread-per-core/).
 

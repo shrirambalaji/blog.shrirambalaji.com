@@ -44,44 +44,4 @@
 	.cache-diagram > * {
 		font-size: 0.8125rem;
 	}
-	.locality .core-label {
-		gap: 0.15em;
-	}
-}
-.cache-diagram fieldset {
-	display: flex;
-	justify-content: center;
-	margin: 1rem 0 0.75rem;
-}
-.cache-diagram label {
-	display: grid;
-	place-items: center;
-	position: relative;
-	padding-inline: clamp(0.5rem, 3cqi, 1.25rem);
-	min-height: 44px;
-	border-bottom: 1px solid var(--edge);
-}
-.cache-diagram input {
-	position: absolute;
-	inset: 0;
-	width: 100%;
-	height: 100%;
-	opacity: 0;
-	cursor: pointer;
-}
-.cache-diagram label:has(:focus-visible) {
-	outline: 2px solid currentColor;
-}
-.cache-diagram label:has(:checked) {
-	color: var(--blue);
-	border-color: currentColor;
-	box-shadow: inset 0 -1px currentColor;
-}
-.cache-diagram fieldset + figcaption {
-	display: grid;
-	text-wrap: balance;
-	line-height: 1.6;
-}
-.cache-diagram fieldset + figcaption span {
-	grid-area: 1 / 1;
 }
