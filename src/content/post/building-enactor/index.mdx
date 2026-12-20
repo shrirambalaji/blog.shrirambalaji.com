@@ -20,11 +20,9 @@ import ActorInbox from "../../../components/blog/enactor/ActorInbox.astro";
 
 ## Why actors?
 
-I worked on Microsoft 365, building large-scale event processing infrastructure in Rust. We had to process a continuous stream of events concurrently, while preserving the order-of-events.
+I worked on Microsoft 365, building large-scale event processing infrastructure in Rust. We had to process a continuous stream of events concurrently, while preserving the order of events.
 
 Now, we already had a stream processing engine that did most of this for a long time. There was a lot of shared mutable state, and over time the different components of the engine had become too tightly coupled.
-
-Say I wanted to change how one of these components of the processing engine updated a piece of state. I'd first have to go figure out who else was updating it and when.
 
 What if only one component could update that state and everyone else just sent it a message? That's the **[actor model](https://www.brianstorti.com/the-actor-model/)**.
 
@@ -34,7 +32,7 @@ What if only one component could update that state and everyone else just sent i
 
 Alice adds a copy of [_Dune_](<https://en.wikipedia.org/wiki/Dune_(novel)>) to her cart. Before the cart finishes adding it, she changes her mind and removes it. What happens to the two requests?
 
-The [Orleans shopping cart example](https://learn.microsoft.com/en-us/dotnet/orleans/deployment/deploy-to-azure-app-service#inside-the-shopping-cart-app) uses one **actor** per cart. Each request from Alice is a **message**. The actor’s **inbox** holds the messages until the actor can process them. Its **State** records how many copies of each book are in the cart.
+The [Orleans shopping cart example](https://learn.microsoft.com/en-us/dotnet/orleans/deployment/deploy-to-azure-app-service#inside-the-shopping-cart-app) uses one **Actor** per cart. Each request from Alice is a **Message**. The actor’s **Inbox** holds the messages until the actor can process them. Its **State** records how many copies of each book are in the cart.
 
 ```rust
 enum Message {
