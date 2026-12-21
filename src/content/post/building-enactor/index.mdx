@@ -18,6 +18,7 @@ draft: true
 
 import SourceQuote from "../../../components/blog/SourceQuote.astro";
 import ActorInbox from "../../../components/blog/enactor/ActorInbox.astro";
+import CacheCoherence from "../../../components/blog/enactor/CacheCoherence.astro";
 import CoreLayout from "../../../components/blog/enactor/CoreLayout.astro";
 import NumaLocality from "../../../components/blog/enactor/NumaLocality.astro";
 import ThreadPool from "../../../components/blog/enactor/ThreadPool.astro";
@@ -120,6 +121,20 @@ Task 1 is now **ready to run**. Worker 1 can run it again once Task 2 yields or 
 A CPU core keeps copies of recently used data in small, fast areas of memory called **caches**. When Task 1 resumes on Core 1, some of its data may still be in the **L1 data cache** or **L2 cache**. Reusing that data on the same core improves **cache locality**.
 
 <CoreLayout />
+
+### What if two cores cache the same data?
+
+Alice has one copy of _Dune_ in her cart. Suppose two threads on different cores read the count from the same variable. Both cores can cache the small block of memory that holds the count. We call that block a **cache line**.
+
+Alice adds another copy of _Dune_. What stops Core 2 from reading the old count after Core 1 writes 2?
+
+<CacheCoherence />
+
+The hardware keeps cached copies of the same memory location consistent. We call this **cache coherence**.
+
+In this example, Core 1 needs [exclusive access to the cache line](https://www.gem5.org/documentation/general_docs/ruby/MESI_Two_Level/) before it can write. The hardware marks Core 2’s copy as **invalid**. The next time Core 2 reads the count, it has to get a fresh copy of the line.
+
+If the two cores take turns updating the count, ownership of the cache line can move back and forth between them. With Enactor, only the cart actor updates the count. Keeping that actor on one core can reduce this traffic.
 
 > [!TIP]
 >

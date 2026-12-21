@@ -1,0 +1,280 @@
+---
+import Cpu from "@coolicons/svg/line/round/cpu.svg";
+import Reload from "@coolicons/svg/line/round/reload.svg";
+import "./cache-diagrams.css";
+---
+
+<cache-coherence class="not-prose">
+	<figure class="cache-diagram coherence">
+		<div class="cores" aria-hidden="true">
+			{
+				[1, 2].map((id) => (
+					<div class="cache">
+						<span class="core-label">
+							<Cpu aria-hidden="true" /> Core {id}
+						</span>
+						<div class="layer">
+							<span>Cache line</span>
+							<strong>count = 1</strong>
+						</div>
+					</div>
+				))
+			}
+			<div class="signal" hidden>
+				<span></span>
+				<svg width="14" height="14" viewBox="0 0 14 14">
+					<path d="M1 7H13M7 1l6 6-6 6"></path>
+				</svg>
+				<div class="pulse"></div>
+			</div>
+		</div>
+		<div class="controls" hidden>
+			<button type="button" value="write">Add 1 on Core 1</button>
+			<button type="button" value="read" disabled>Read on Core 2</button>
+			<button type="button" value="reset" aria-label="Reset" title="Reset" disabled>
+				<Reload width="16" height="16" aria-hidden="true" />
+			</button>
+		</div>
+		<figcaption aria-live="polite" aria-atomic="true">
+			Both cores have a cached count of 1.
+		</figcaption>
+	</figure>
+</cache-coherence>
+
+<script>
+	import { play } from "cuelume";
+
+	class CacheCoherence extends HTMLElement {
+		private flight?: Animation;
+
+		connectedCallback() {
+			const controls = this.querySelector<HTMLElement>(".controls")!;
+			const [write, read, reset] = this.querySelectorAll("button");
+			const [left, right] = this.querySelectorAll<HTMLElement>(".layer");
+			const signal = this.querySelector<HTMLElement>(".signal")!;
+			const pulse = this.querySelector<HTMLElement>(".pulse")!;
+			const caption = this.querySelector("figcaption")!;
+
+			const show = (step: "start" | "invalid" | "fresh") => {
+				write.disabled = step !== "start";
+				read.disabled = step !== "invalid";
+				reset.disabled = step === "start";
+				signal.hidden = step === "start";
+				left.classList.toggle("updated", step !== "start");
+				right.classList.toggle("invalid", step === "invalid");
+				right.classList.toggle("updated", step === "fresh");
+				left.querySelector("strong")!.textContent = step === "start" ? "count = 1" : "count = 2";
+				right.querySelector("strong")!.textContent = step === "fresh" ? "count = 2" : "count = 1";
+				right.querySelector("span")!.textContent = step === "invalid" ? "Invalid" : "Cache line";
+				caption.textContent = {
+					start: "Both cores have a cached count of 1.",
+					invalid: "Core 1 writes 2. Core 2 can no longer use its copy.",
+					fresh: "Core 2 gets a fresh copy and reads 2.",
+				}[step];
+			};
+
+			const transfer = (event: MouseEvent, writing: boolean) => {
+				play("select", { volume: 0.32 });
+				write.disabled = true;
+				read.disabled = true;
+				reset.disabled = false;
+				signal.hidden = false;
+				signal.classList.toggle("invalidate", writing);
+				signal.querySelector("span")!.textContent = writing ? "Invalidate" : "New copy";
+				const finish = () => {
+					show(writing ? "invalid" : "fresh");
+					if (!event.detail) (writing ? read : reset).focus({ preventScroll: true });
+				};
+				if (!event.detail || matchMedia("(prefers-reduced-motion: reduce)").matches) {
+					finish();
+					return;
+				}
+
+				caption.textContent = writing
+					? "The hardware tells Core 2 to discard its copy."
+					: "The hardware sends the new cache line to Core 2.";
+				const flight = pulse.animate(
+					[
+						{ transform: "translateX(0%)", opacity: 0 },
+						{ opacity: 1, offset: 0.06 },
+						{ opacity: 1, offset: 0.94 },
+						{ transform: "translateX(100%)", opacity: 0 },
+					],
+					{ duration: 1000, easing: "linear" },
+				);
+				this.flight = flight;
+				flight.onfinish = () => {
+					if (this.flight !== flight) return;
+					this.flight = undefined;
+					finish();
+				};
+			};
+
+			write.onclick = (event) => transfer(event, true);
+			read.onclick = (event) => transfer(event, false);
+			reset.onclick = (event) => {
+				play("select", { volume: 0.32 });
+				this.flight?.cancel();
+				this.flight = undefined;
+				show("start");
+				if (!event.detail) write.focus({ preventScroll: true });
+			};
+			show("start");
+			controls.hidden = false;
+		}
+
+		disconnectedCallback() {
+			this.flight?.cancel();
+			this.flight = undefined;
+		}
+	}
+
+	customElements.define("cache-coherence", CacheCoherence);
+</script>
+
+<style>
+	cache-coherence {
+		display: block;
+	}
+	.cores {
+		--inset: clamp(0.5rem, 2.25cqi, 1rem);
+		display: grid;
+		grid-template-columns: 1fr 28% 1fr;
+		grid-template-rows: auto auto 0;
+		row-gap: var(--inset);
+	}
+	.cache {
+		grid-column: 1;
+		grid-row: 1 / -1;
+		display: grid;
+		grid-template-rows: subgrid;
+		padding: var(--inset) var(--inset) 0;
+		outline: 1px dashed var(--edge);
+		outline-offset: -1px;
+		border-radius: 1rem;
+	}
+	.cache:nth-child(2) {
+		grid-column: 3;
+	}
+	.core-label,
+	strong {
+		font-weight: 550;
+	}
+	.cache .layer {
+		min-height: 4.5rem;
+		align-content: center;
+		gap: 0.2rem;
+	}
+	.layer span,
+	.signal span {
+		font-size: 0.9em;
+	}
+	.updated,
+	.signal {
+		color: var(--blue);
+	}
+	.invalid,
+	.invalidate {
+		color: light-dark(#954700, #ffbb76);
+	}
+	.invalid {
+		background: none;
+		border-style: dashed;
+	}
+	.invalid strong {
+		text-decoration: line-through;
+		color: var(--color-muted);
+	}
+	.signal:not([hidden]) {
+		grid-column: 2;
+		grid-row: 2;
+		align-self: center;
+		position: relative;
+		display: flex;
+		align-items: center;
+		margin-inline: calc(5px - var(--inset));
+		height: 12px;
+		background: hsl(var(--theme-bg));
+	}
+	.signal::before {
+		content: "";
+		border-top: 1.5px solid;
+		flex: 1;
+	}
+	.signal span {
+		position: absolute;
+		inset: auto 0 calc(100% + 3px);
+	}
+	.pulse {
+		position: absolute;
+		inset: 0;
+		opacity: 0;
+		pointer-events: none;
+	}
+	.pulse::before {
+		content: "";
+		position: absolute;
+		top: 50%;
+		transform: translate(-50%, -50%);
+		left: 0;
+		width: 10px;
+		height: 10px;
+		background: currentColor;
+		border-radius: 50%;
+	}
+	figcaption {
+		margin: 1rem 0 0.5rem;
+		min-height: 3em;
+		align-content: center;
+		text-wrap: balance;
+	}
+	.coherence {
+		display: flex;
+		flex-direction: column;
+	}
+	.controls:not([hidden]) {
+		order: 1;
+		display: flex;
+		justify-content: center;
+		gap: 0.5rem;
+	}
+	button {
+		display: inline-grid;
+		place-items: center;
+		min-width: 44px;
+		min-height: 44px;
+		padding: 0 clamp(0.375rem, 2cqi, 1rem);
+		border: 1px solid var(--edge);
+		border-radius: 0.5625rem;
+		background: transparent;
+		font: inherit;
+		color: inherit;
+		text-wrap: balance;
+		cursor: pointer;
+	}
+	button[value="reset"] {
+		padding: 0;
+	}
+	button:disabled {
+		opacity: 0.45;
+		cursor: default;
+	}
+	button:focus-visible {
+		outline: 2px solid currentColor;
+		outline-offset: 3px;
+	}
+	@media (hover: hover) and (pointer: fine) {
+		button:enabled:hover {
+			background: color-mix(in srgb, currentColor 5%, transparent);
+		}
+	}
+	@media (prefers-reduced-motion: no-preference) {
+		button {
+			transition: transform 100ms var(--ease-out-ui);
+		}
+		button:enabled:active:not(:focus-visible) {
+			transition-duration: 140ms;
+			transform: scale(0.97);
+		}
+	}
+</style>
