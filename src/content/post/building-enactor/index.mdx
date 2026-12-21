@@ -143,13 +143,11 @@ A CPU core keeps copies of recently used data in small, fast areas of memory cal
 
 ### What if one worker gets most of the work?
 
-We can [configure Arty to start more workers](https://github.com/microsoft/oxidizer/blob/1e8e79766f8a52ecfb44bb5981d495ba5ad05f01/crates/arty/src/lib.rs#L94-L97). If we add a second worker at startup, can it pick up Task 1 while Worker 1 is busy?
+We can [configure Arty to start more workers](https://github.com/microsoft/oxidizer/blob/1e8e79766f8a52ecfb44bb5981d495ba5ad05f01/crates/arty/src/lib.rs#L94-L97). If we add a second worker at startup, can it pick up Task 1 while Worker 1 is busy? [No. Arty keeps each task on the worker where it started](https://github.com/microsoft/oxidizer/blob/1e8e79766f8a52ecfb44bb5981d495ba5ad05f01/crates/arty/docs/DESIGN.md#worker-model). If we want Task 2 to run on Worker 2, we have to start it there.
 
-No. [Arty keeps each task on the worker where it started](https://github.com/microsoft/oxidizer/blob/1e8e79766f8a52ecfb44bb5981d495ba5ad05f01/crates/arty/docs/DESIGN.md#worker-model). If we want Task 2 to run on Worker 2, we have to start it there.
+On the contrary, [Tokio’s scheduler](https://docs.rs/tokio/latest/tokio/runtime/index.html#multi-thread-scheduler) uses something called **work stealing**. An idle worker can take a ready task from another worker’s queue. **Arty won’t move either task to balance the load automatically.**
 
-[Tokio’s multithreaded scheduler](https://docs.rs/tokio/latest/tokio/runtime/index.html#multi-thread-scheduler) uses **work stealing**. An idle worker can take a ready task from another worker’s queue. Arty won’t move either task to balance the load.
-
-Justin Jaffray describes this trade-off in [The Death of Thread Per Core](https://buttondown.com/jaffray/archive/the-death-of-thread-per-core/).
+Justin Jaffray describes this trade-off in [detail](https://buttondown.com/jaffray/archive/the-death-of-thread-per-core/).
 
 ## Building Enactor
 

@@ -67,16 +67,23 @@ const remotePath = "M125 0V26Q125 44 143 44H357Q375 44 375 62V88";
 		for (const figure of document.querySelectorAll<HTMLElement>(".locality")) {
 			const options = figure.querySelector<HTMLElement>(".choices")!;
 			const pulses = figure.querySelectorAll<SVGCircleElement>(".pulse");
+			let flight: Animation | undefined;
 			options.onchange = ({ target }) => {
 				if (!(target instanceof HTMLInputElement)) return;
 				const remote = target.value === "2";
 				const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
 				play("select", { volume: 0.32 });
+				flight?.cancel();
 				if (reduced) return;
 				const pulse = pulses[remote ? 1 : 0];
-				pulse.animate(
-					{ offsetDistance: ["0%", "100%"], opacity: [0, 1, 1, 1, 0] },
-					{ duration: 480, easing: "ease-in-out" },
+				flight = pulse.animate(
+					[
+						{ offsetDistance: "0%", opacity: 0 },
+						{ opacity: 1, offset: 0.08 },
+						{ opacity: 1, offset: 0.92 },
+						{ offsetDistance: "100%", opacity: 0 },
+					],
+					{ duration: remote ? 1400 : 900, easing: "linear" },
 				);
 			};
 		}
