@@ -99,7 +99,7 @@ We wanted our actors to run on [Arty](https://github.com/microsoft/oxidizer/tree
 [xtra](https://github.com/Restioson/xtra) can run on Arty, but it requires both [actors](https://docs.rs/xtra/0.6.0/xtra/trait.Actor.html) and [handler futures](https://docs.rs/xtra/0.6.0/xtra/trait.Handler.html) to implement `Send`. That means they must be safe to move between threads.
 
 {/* After microsoft/oxidizer#1202 merges, link to the merged design document. */}
-We wanted to [pin each core to an each actor](https://github.com/microsoft/oxidizer/blob/3371e0b472a3b9d5a32b09790c990e949cfd84c8/crates/enactor/docs/design.md#why-build-on-arty) and let the actor keep state that can only be used on that thread.
+We wanted to [pin each actor to a core](https://github.com/microsoft/oxidizer/blob/3371e0b472a3b9d5a32b09790c990e949cfd84c8/crates/enactor/docs/design.md#why-build-on-arty) and let the actor keep state that can only be used on that thread.
 
 Hence, I built Enactor.
 
@@ -107,7 +107,7 @@ Hence, I built Enactor.
 
 Arty uses a [thread pool](https://github.com/microsoft/oxidizer/blob/main/crates/arty/docs/DESIGN.md#threads) to create the workers we talked about earlier.
 
-A **thread pool** is a set of worker threads that the runtime can reuse. Each worker can run many tasks, _usually_ one at a time.
+A **thread pool** is a set of worker threads that the runtime can reuse. Each worker can run many tasks, one at a time.
 
 Lets go back to our book store analogy. Think of each worker as a bookseller, and each task is a customer who needs help. A bookseller helps one customer, then calls the next person in line. The thread pool is all the booksellers on shift.
 
