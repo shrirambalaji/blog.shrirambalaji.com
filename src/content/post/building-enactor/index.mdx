@@ -109,19 +109,27 @@ Arty uses a [thread pool](https://github.com/microsoft/oxidizer/blob/main/crates
 
 A **thread pool** is a set of worker threads that the runtime can reuse. Each worker can run many tasks, _usually_ one at a time.
 
+Picture a busy bookstore. Each worker is a bookseller, and each task is a customer who needs help. A bookseller helps one customer, then calls the next person in line. The thread pool is all the booksellers on shift.
+
 <TaskQueue />
 
 In a **thread-per-core** setup, each worker runs on a specific CPU core. We call this **pinning**. The OS can still run other threads on that core.
 
+In our bookstore, the core is a counter. A pinned bookseller works at the same counter for the whole shift.
+
 Arty [starts with one async worker by default](https://github.com/microsoft/oxidizer/blob/1e8e79766f8a52ecfb44bb5981d495ba5ad05f01/crates/arty/src/lib.rs#L94-L97). Its built-in pool [pins that worker to one processor](https://github.com/microsoft/oxidizer/blob/1e8e79766f8a52ecfb44bb5981d495ba5ad05f01/crates/arty/src/runtime/thread_pool.rs#L142-L165). For this example, assume the OS sees one processor per core.
 
-Say Task 1 needs more data. It yields, and Worker 1 starts running Task 2. What happens if the data arrives while Task 2 is still running?
+Now Alice is at the counter, but she needs a minute to find her card. The bookseller helps Bob while she looks. If Alice finds it before Bob is done, she has to wait for her turn.
+
+Tasks work the same way. Say Task 1 needs more data. It yields, and Worker 1 starts running Task 2. What happens if the data arrives while Task 2 is still running?
 
 <ThreadPool />
 
 Task 1 is now **ready to run**. Worker 1 can run it again once Task 2 yields or finishes.
 
 ### Why stay on the same core?
+
+When Alice gets back to the same counter, her books may still be there. At another counter, a bookseller would have to fetch them again.
 
 A CPU core keeps copies of recently used data in small, fast areas of memory called **caches**. When Task 1 resumes on Core 1, some of its data may still be in the **L1 data cache** or **L2 cache**. Reusing that data on the same core improves **cache locality**.
 

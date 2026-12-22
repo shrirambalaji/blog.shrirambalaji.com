@@ -1,5 +1,6 @@
 {
   "accentColor": "#756bff",
   "cssTheme": "Minimal",
-  "showRibbon": true
+  "showRibbon": true,
+  "textFontFamily": "Ioskeley Mono,JetBrains Mono"
 }
