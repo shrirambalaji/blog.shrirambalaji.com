@@ -9,8 +9,17 @@ import ShoppingCart from "@coolicons/svg/line/round/shopping-cart.svg";
 		<div class="lane">
 			<span>Alice</span>
 			<div class="actor" role="group" aria-label="Alice’s cart actor">
-				<span class="title"><ShoppingCart width="16" height="16" aria-hidden="true" /> Alice’s cart <span>(actor)</span></span>
-				<svg class="entry" viewBox="0 0 160 16" preserveAspectRatio="xMaxYMid slice" aria-hidden="true">
+				<span class="title"
+					><ShoppingCart width="16" height="16" aria-hidden="true" /> Alice’s cart <span
+						>(actor)</span
+					></span
+				>
+				<svg
+					class="entry"
+					viewBox="0 0 160 16"
+					preserveAspectRatio="xMaxYMid slice"
+					aria-hidden="true"
+				>
 					<path d="M0 8H158M152 2l6 6-6 6"></path>
 				</svg>
 				<div class="queue">
@@ -22,29 +31,50 @@ import ShoppingCart from "@coolicons/svg/line/round/shopping-cart.svg";
 						<li></li>
 					</ol>
 				</div>
-				<svg class="arrow" viewBox="0 0 160 16" preserveAspectRatio="xMaxYMid slice" aria-hidden="true">
+				<svg
+					class="arrow"
+					viewBox="0 0 160 16"
+					preserveAspectRatio="xMaxYMid slice"
+					aria-hidden="true"
+				>
 					<path d="M0 8H158M152 2l6 6-6 6"></path>
 				</svg>
 				<div class="cart empty">
 					<span class="transfer" aria-hidden="true"></span>
 					<span class="label">State</span>
-					<strong class="state"><span class="book">Empty</span> <span class="quantity"></span></strong>
+					<strong class="state"
+						><span class="book">Empty</span> <span class="quantity"></span></strong
+					>
 				</div>
 			</div>
 		</div>
-		<figcaption aria-live="polite" aria-atomic="true">What happens if Alice adds one copy of Dune, then removes it?</figcaption>
+		<figcaption aria-live="polite" aria-atomic="true">
+			What happens if Alice adds one copy of Dune, then removes it?
+		</figcaption>
 		<div class="controls">
-			<button type="button" value="add" disabled><span class="add" aria-hidden="true">+</span> Add 1</button>
-			<button type="button" value="remove" disabled><span class="remove" aria-hidden="true">−</span> Remove 1</button>
+			<button type="button" value="add" disabled
+				><span class="add" aria-hidden="true">+</span> Add 1</button
+			>
+			<button type="button" value="remove" disabled
+				><span class="remove" aria-hidden="true">−</span> Remove 1</button
+			>
 			<button class="reset" type="button" aria-label="Reset" title="Reset" disabled>
 				<Reload width="16" height="16" aria-hidden="true" />
 			</button>
 		</div>
 		<template data-action="add">
-			<span class="msg"><span class="add" aria-hidden="true">+</span><span class="variant">Add<wbr />("Dune", </span>1<span class="variant">)</span></span>
+			<span class="msg"
+				><span class="add" aria-hidden="true">+</span><span class="variant"
+					>Add<wbr />("Dune",
+				</span><span class="variant">)</span></span
+			>
 		</template>
 		<template data-action="remove">
-			<span class="msg"><span class="remove" aria-hidden="true">−</span><span class="variant">Remove<wbr />("Dune", </span>1<span class="variant">)</span></span>
+			<span class="msg"
+				><span class="remove" aria-hidden="true">−</span><span class="variant"
+					>Remove<wbr />("Dune",
+				</span><span class="variant">)</span></span
+			>
 		</template>
 	</figure>
 </actor-inbox>
@@ -84,7 +114,8 @@ import ShoppingCart from "@coolicons/svg/line/round/shopping-cart.svg";
 				// A queued removal already reserves one copy.
 				const available = inbox.reduce((total, message) => total + message.delta, copies);
 				actions.forEach((button) => {
-					button.disabled = inbox.length === slots.length || (button.value === "remove" && available === 0);
+					button.disabled =
+						inbox.length === slots.length || (button.value === "remove" && available === 0);
 				});
 			};
 
@@ -99,7 +130,10 @@ import ShoppingCart from "@coolicons/svg/line/round/shopping-cart.svg";
 						const start = `translateX(${slot.left + slot.width / 2 - tip.left - tip.width / 2}px)`;
 						transfer.dataset.action = delta > 0 ? "add" : "remove";
 						element.animate(
-							[{ transform: "scale(1)", opacity: 1 }, { transform: "scale(0.25)", opacity: 0 }],
+							[
+								{ transform: "scale(1)", opacity: 1 },
+								{ transform: "scale(0.25)", opacity: 0 },
+							],
 							{ delay: READ_TIME, duration: FORM_TIME, fill: "forwards" },
 						);
 						const flight = transfer.animate(
@@ -119,14 +153,15 @@ import ShoppingCart from "@coolicons/svg/line/round/shopping-cart.svg";
 
 					inbox.shift();
 					element.remove();
-					const step = slots[0].getBoundingClientRect().left - slots[1].getBoundingClientRect().left;
+					const step =
+						slots[0].getBoundingClientRect().left - slots[1].getBoundingClientRect().left;
 					inbox.forEach((message, index) => {
 						slots[index].append(message.element);
 						if (animate && !message.keyboard) {
-							message.element.animate(
-								[{ translate: `-${step}px` }, { translate: "0px" }],
-								{ duration: 180, easing: OUT },
-							);
+							message.element.animate([{ translate: `-${step}px` }, { translate: "0px" }], {
+								duration: 180,
+								easing: OUT,
+							});
 						}
 					});
 					copies += delta;
@@ -141,7 +176,10 @@ import ShoppingCart from "@coolicons/svg/line/round/shopping-cart.svg";
 						const changed = copies ? quantity : book;
 						changed.animate(
 							animate
-								? [{ opacity: 0, transform: "translateY(4px)" }, { opacity: 1, transform: "none" }]
+								? [
+										{ opacity: 0, transform: "translateY(4px)" },
+										{ opacity: 1, transform: "none" },
+									]
 								: [{ opacity: 0.6 }, { opacity: 1 }],
 							{ duration: animate ? 180 : 100, easing: OUT },
 						);
@@ -150,7 +188,9 @@ import ShoppingCart from "@coolicons/svg/line/round/shopping-cart.svg";
 			};
 
 			actions.forEach((button) => {
-				const template = this.querySelector<HTMLTemplateElement>(`template[data-action="${button.value}"]`)!;
+				const template = this.querySelector<HTMLTemplateElement>(
+					`template[data-action="${button.value}"]`,
+				)!;
 				button.onclick = (event) => {
 					const keyboard = event.detail === 0;
 					const delta = button.value === "add" ? 1 : -1;
@@ -159,16 +199,20 @@ import ShoppingCart from "@coolicons/svg/line/round/shopping-cart.svg";
 					if (!keyboard && !reduced.matches) {
 						play("tap", buttonSound);
 						element.animate(
-							[{ translate: "-8px", opacity: 0 }, { translate: "0px", opacity: 1 }],
+							[
+								{ translate: "-8px", opacity: 0 },
+								{ translate: "0px", opacity: 1 },
+							],
 							{ duration: 140, easing: OUT },
 						);
 					}
 					inbox.push({ delta, element, keyboard });
 					reset.disabled = false;
 					updateButtons();
-					caption.textContent = inbox.length === slots.length
-						? "The inbox is full. The actor reads from the right."
-						: "The cart reads one message at a time, starting on the right.";
+					caption.textContent =
+						inbox.length === slots.length
+							? "The inbox is full. The actor reads from the right."
+							: "The cart reads one message at a time, starting on the right.";
 					if (inbox.length === 1) void processMessages();
 					if (keyboard && button.disabled) {
 						(actions[0].disabled ? reset : actions[0]).focus({ preventScroll: true });
@@ -178,7 +222,9 @@ import ShoppingCart from "@coolicons/svg/line/round/shopping-cart.svg";
 
 			reset.onclick = (event) => {
 				play("tap", buttonSound);
-				this.querySelector(".actor")!.getAnimations({ subtree: true }).forEach((animation) => animation.cancel());
+				this.querySelector(".actor")!
+					.getAnimations({ subtree: true })
+					.forEach((animation) => animation.cancel());
 				inbox.length = 0;
 				slots.forEach((slot) => slot.replaceChildren());
 				copies = 0;

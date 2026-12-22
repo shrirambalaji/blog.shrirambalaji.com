@@ -54,7 +54,7 @@ enum Message {
 }
 ```
 
-You can click **Add 1**, then **Remove 1** before the first update finishes. Each inbox slot holds one message.
+You can click **Add**, then **Remove** before the first update finishes. Each inbox slot holds one message.
 
 <ActorInbox />
 
@@ -107,7 +107,7 @@ Hence, I built Enactor.
 
 Arty uses a [thread pool](https://github.com/microsoft/oxidizer/blob/main/crates/arty/docs/DESIGN.md#threads) to create the workers we talked about earlier.
 
-A **thread pool** is a set of worker threads that the runtime reuses. Each worker can run many tasks, one at a time.
+A **thread pool** is a set of worker threads that the runtime can reuse. Each worker can run many tasks, _usually_ one at a time.
 
 <TaskQueue />
 

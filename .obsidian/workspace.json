@@ -4,19 +4,17 @@
     "type": "split",
     "children": [
       {
-        "id": "f9b3368aefc0a57b",
+        "id": "133af56db4222718",
         "type": "tabs",
         "children": [
           {
-            "id": "41dfe80496e3a50b",
+            "id": "a2daedb0ae06c67b",
             "type": "leaf",
             "state": {
-              "type": "markdown",
-              "state": {
-                "file": "src/content/post/resolving-rust-symbols.mdx",
-                "mode": "source",
-                "source": false
-              }
+              "type": "empty",
+              "state": {},
+              "icon": "lucide-file",
+              "title": "New tab"
             }
           }
         ]
@@ -38,8 +36,13 @@
             "state": {
               "type": "file-explorer",
               "state": {
-                "sortOrder": "alphabetical"
-              }
+                "sortOrder": "alphabetical",
+                "autoReveal": false,
+                "showSearch": false,
+                "searchQuery": ""
+              },
+              "icon": "lucide-folder-closed",
+              "title": "Files"
             }
           },
           {
@@ -54,7 +57,9 @@
                 "collapseAll": false,
                 "extraContext": false,
                 "sortOrder": "alphabetical"
-              }
+              },
+              "icon": "lucide-search",
+              "title": "Search"
             }
           },
           {
@@ -62,7 +67,12 @@
             "type": "leaf",
             "state": {
               "type": "bookmarks",
-              "state": {}
+              "state": {
+                "showSearch": false,
+                "searchQuery": ""
+              },
+              "icon": "lucide-bookmark",
+              "title": "Bookmarks"
             }
           }
         ]
@@ -85,7 +95,6 @@
             "state": {
               "type": "backlink",
               "state": {
-                "file": "src/content/post/resolving-rust-symbols.mdx",
                 "collapseAll": false,
                 "extraContext": false,
                 "sortOrder": "alphabetical",
@@ -93,7 +102,9 @@
                 "searchQuery": "",
                 "backlinkCollapsed": false,
                 "unlinkedCollapsed": true
-              }
+              },
+              "icon": "links-coming-in",
+              "title": "Backlinks"
             }
           },
           {
@@ -102,10 +113,11 @@
             "state": {
               "type": "outgoing-link",
               "state": {
-                "file": "src/content/post/resolving-rust-symbols.mdx",
                 "linksCollapsed": false,
                 "unlinkedCollapsed": true
-              }
+              },
+              "icon": "links-going-out",
+              "title": "Outgoing links"
             }
           },
           {
@@ -115,8 +127,12 @@
               "type": "tag",
               "state": {
                 "sortOrder": "frequency",
-                "useHierarchy": true
-              }
+                "useHierarchy": true,
+                "showSearch": false,
+                "searchQuery": ""
+              },
+              "icon": "lucide-tags",
+              "title": "Tags"
             }
           },
           {
@@ -125,8 +141,12 @@
             "state": {
               "type": "outline",
               "state": {
-                "file": "src/content/post/resolving-rust-symbols.mdx"
-              }
+                "followCursor": false,
+                "showSearch": false,
+                "searchQuery": ""
+              },
+              "icon": "lucide-list",
+              "title": "Outline"
             }
           }
         ]
@@ -138,6 +158,7 @@
   },
   "left-ribbon": {
     "hiddenItems": {
+      "bases:Create new base": false,
       "switcher:Open quick switcher": false,
       "graph:Open graph view": false,
       "canvas:Create new canvas": false,
@@ -145,8 +166,12 @@
       "command-palette:Open command palette": false
     }
   },
-  "active": "41dfe80496e3a50b",
+  "active": "a2daedb0ae06c67b",
   "lastOpenFiles": [
+    "Untitled.base",
+    "src/content/post/building-enactor/index.mdx",
+    "Untitled.canvas",
+    "src/content/post/apache-iggy-intro.md",
     "src/content/post/attachments/rust-compilation-dark.svg",
     "src/content/post/attachments/rust-compilation.dark.svg",
     "src/content/post/attachments/rust-compilation.svg",
@@ -165,7 +190,6 @@
     "src/content/post/attachments/Untitled.svg",
     "src/content/post/attachments/compiler-build-symbols-resolve-linker.png",
     "src/content/post/attachments/Untitled.png",
-    "src/content/post/Untitled.svg",
     "src/content/post/rust-aoc-day-01.md",
     "src/content/templates/blogpost.mdx",
     "src/content/post/designing-ai-for-tomorrow.mdx",
@@ -176,7 +200,6 @@
     "pnpm-lock.yaml.2364220546",
     "Pasted image 20230921000042.png.md",
     "dist/_pagefind/index/en-us_62be46d.pf_index",
-    "dist/_pagefind/fragment/en-us_ef3c6e1.pf_fragment",
     "Readme.md",
     "Pasted image 20230920014219.png.md",
     "conflict-files-obsidian-git.md",
