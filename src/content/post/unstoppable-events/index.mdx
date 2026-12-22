@@ -1,0 +1,119 @@
+---
+title: Building Reliable Event-Driven Systems in Rust
+description: A slide-by-slide essay on producers, backpressure, streams, offsets, idempotency, and recovery in reliable event-driven Rust systems.
+publishDate: Jul 25, 2026
+readingTimeMinutes: 14
+tags:
+  - rust
+  - distributed-systems
+  - event-driven-systems
+coverImage:
+  src: "./slides-dark/slide-01.png"
+  alt: "A Series of Unstoppable Events, Building Reliable Event-Driven Systems in Rust"
+  border: true
+  shouldInvert: true
+draft: true
+---
+
+import TalkSequence from "../../../components/blog/TalkSequence.astro";
+import EditorialAside from "../../../components/blog/EditorialAside.astro";
+import { foundations, producing, consuming } from "./talk";
+
+This is a companion essay to my talk at Rust India 2026. It follows the deck in order, pairing every slide with a condensed and edited transcript. Names, Rust terminology, and obvious transcription errors have been corrected, and verbal repetition has been tightened. The spoken argument, examples, and sequence remain intact.
+
+Between the slide-led chapters, I have added context that benefits from the slower pace of writing. Those passages are labelled **Beyond the talk**, making it clear where the recording ends and the essay continues.
+
+[Watch the 28-minute recording](https://www.youtube.com/watch?v=CtjfotvkJGo) or move through the slides and transcript below. Each timestamp opens the corresponding moment in the talk.
+
+<TalkSequence
+	id="foundations"
+	kicker="Part one · The problem"
+	title="From a simple booking to a reliability problem"
+	introduction="The talk begins by defining the overloaded phrase event-driven, then uses one ticket booking to expose the failure modes hiding inside a familiar workflow."
+	steps={foundations}
+	videoUrl="https://www.youtube.com/watch?v=CtjfotvkJGo"
+/>
+
+<EditorialAside title="Reliability starts with the meaning of an event">
+
+An event can be a small notification, a self-contained transfer of state, or a durable fact from which state is rebuilt. Those forms create different obligations. A notification asks consumers to fetch more data. A state-carrying event asks the system to manage copied data. An event-sourced log asks its history and schemas to remain usable for a long time.
+
+The booking example gives us a practical lens: **what promise does this event represent?** `ReservationRequested` records an attempt. `SeatReserved` records an outcome. Confusing those meanings makes retries and recovery harder because downstream services cannot tell whether they are being asked to act or informed that something already happened.
+
+</EditorialAside>
+
+## Trace reliability through the boundaries
+
+The producer, broker, and consumer diagram looks like a pipeline. Reliability lives in the hand-offs between those boxes. Each boundary needs an explicit answer to a different question:
+
+| Boundary                 | Question                                    |
+| ------------------------ | ------------------------------------------- |
+| Caller → producer        | What happens when there is no capacity?     |
+| Producer → broker        | When is an event accepted durably?          |
+| Broker → consumer        | Which order and delivery guarantee applies? |
+| Consumer → durable state | When is the effect complete?                |
+
+The rest of the talk follows one event across those boundaries.
+
+<TalkSequence
+	id="producer"
+	kicker="Part two · The producer"
+	title="Partition, buffer, apply pressure, then send"
+	introduction="A small send method hides several policy decisions. This chapter opens that method and follows an event until it reaches durable storage."
+	steps={producing}
+	videoUrl="https://www.youtube.com/watch?v=CtjfotvkJGo"
+/>
+
+<EditorialAside title="The partition key is part of the domain model">
+
+Hashing makes partition selection look mechanical, but the key is a semantic choice. Keying by `booking_id` keeps the events for one booking in the same ordered lane. Keying by `seat_id` keeps competing attempts for one seat together. Each choice defines where ordering is available and how evenly work can be distributed.
+
+A good key gives the business operation the smallest useful ordering scope. A very broad key creates a hot partition. A random key spreads load well while separating events that may need to be processed in sequence.
+
+</EditorialAside>
+
+<EditorialAside title="Backpressure is an admission policy">
+
+The producer buffer is finite, even when the API makes it feel unbounded. Once the buffer fills, the system must expose that limit. Waiting spends latency. Returning an error asks the caller to reject, retry, or redirect the work. Continuing to allocate spends memory until the process becomes the pressure valve.
+
+This choice should be visible at the API boundary and in operations. A bounded wait needs a deadline. A rejected event needs a metric. A retry needs a budget and jitter. The important property is that overload follows a designed path that can be observed.
+
+</EditorialAside>
+
+<TalkSequence
+	id="consumer"
+	kicker="Part three · The consumer"
+	title="Streams, watermarks, and the replay path"
+	introduction="Once an event is durable, the problem changes. The consumer must turn a stream of deliveries into effects that remain correct across retries and crashes."
+	steps={consuming}
+	videoUrl="https://www.youtube.com/watch?v=CtjfotvkJGo"
+/>
+
+<EditorialAside title="Design around the effect-and-commit gap">
+
+At-least-once delivery makes the gap on slide 42 unavoidable: the database effect can succeed and the offset commit can still be lost. On recovery, the event arrives again. The handler therefore needs a stable identity at the effect boundary.
+
+For the booking example, the database can enforce uniqueness on an event ID or booking transition. The state change and the record that identifies the processed event can be committed in one database transaction. A retry then observes an effect that already exists and completes safely. Idempotency lives at the durable write boundary and survives a crash; an in-memory check would disappear with the process.
+
+</EditorialAside>
+
+## The demo puts the failure modes together
+
+The deck ends after the reliability questions return. [The recording continues with a TUI demo at 24:08](https://www.youtube.com/watch?v=CtjfotvkJGo&t=1448s) that places the producer, broker, consumer, partitions, watermarks, and live metrics in one frame.
+
+The happy path reserves and pays for a seat. Duplicate delivery shows the same event being recognised safely. Recovery keeps the durable booking when a consumer becomes unavailable. Replay rebuilds progress from the log. Finally, a burst of events fills the producer's staging area and admission drops as backpressure takes effect.
+
+## Reliability is a chain of explicit promises
+
+The main ideas fit together as a sequence:
+
+1. Define events with enough semantic precision that producers and consumers agree on what happened.
+2. Partition around the smallest useful ordering boundary.
+3. Bound buffers and decide how overload appears to callers.
+4. Use a broker that provides the durability, ordering, and replay guarantees the workflow needs.
+5. Treat offsets as watermarks of completed work.
+6. Make durable effects idempotent so retry and replay are safe.
+
+Reliable event-driven systems still experience load, duplicates, reordering, and crashes. Their interfaces make those conditions visible, and their recovery paths use the same logic as normal processing. That is what turns a series of unstoppable events into a system you can reason about.
+
+The [slide deck is available here](https://www.shrirambalaji.com/slides/a-series-of-unstoppable-events.pdf).

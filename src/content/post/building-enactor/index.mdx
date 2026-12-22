@@ -21,6 +21,7 @@ import ActorInbox from "../../../components/blog/enactor/ActorInbox.astro";
 import CacheCoherence from "../../../components/blog/enactor/CacheCoherence.astro";
 import CoreLayout from "../../../components/blog/enactor/CoreLayout.astro";
 import NumaLocality from "../../../components/blog/enactor/NumaLocality.astro";
+import TaskQueue from "../../../components/blog/enactor/TaskQueue.astro";
 import ThreadPool from "../../../components/blog/enactor/ThreadPool.astro";
 import TaskTimeline from "../../../components/blog/enactor/TaskTimeline.astro";
 
@@ -98,13 +99,17 @@ We wanted our actors to run on [Arty](https://github.com/microsoft/oxidizer/tree
 [xtra](https://github.com/Restioson/xtra) can run on Arty, but it requires both [actors](https://docs.rs/xtra/0.6.0/xtra/trait.Actor.html) and [handler futures](https://docs.rs/xtra/0.6.0/xtra/trait.Handler.html) to implement `Send`. That means they must be safe to move between threads.
 
 {/* After microsoft/oxidizer#1202 merges, link to the merged design document. */}
-We wanted to [choose a worker for each actor](https://github.com/microsoft/oxidizer/blob/3371e0b472a3b9d5a32b09790c990e949cfd84c8/crates/enactor/docs/design.md#why-build-on-arty) and let the actor keep state that can only be used on that thread. Hence, I built Enactor.
+We wanted to [pin each core to an each actor](https://github.com/microsoft/oxidizer/blob/3371e0b472a3b9d5a32b09790c990e949cfd84c8/crates/enactor/docs/design.md#why-build-on-arty) and let the actor keep state that can only be used on that thread.
+
+Hence, I built Enactor.
 
 ## What is a thread-per-core runtime?
 
-Where do the workers come from? Arty uses a [thread pool](https://github.com/microsoft/oxidizer/blob/1e8e79766f8a52ecfb44bb5981d495ba5ad05f01/crates/arty/docs/DESIGN.md#threads) to create them.
+Arty uses a [thread pool](https://github.com/microsoft/oxidizer/blob/main/crates/arty/docs/DESIGN.md#threads) to create the workers we talked about earlier.
 
 A **thread pool** is a set of worker threads that the runtime reuses. Each worker can run many tasks, one at a time.
+
+<TaskQueue />
 
 In a **thread-per-core** setup, each worker runs on a specific CPU core. We call this **pinning**. The OS can still run other threads on that core.
 
@@ -158,7 +163,7 @@ If the two cores take turns updating the count, ownership of the cache line can 
 
 ### What if one worker gets most of the work?
 
-We can [configure Arty to start more workers](https://github.com/microsoft/oxidizer/blob/1e8e79766f8a52ecfb44bb5981d495ba5ad05f01/crates/arty/src/lib.rs#L94-L97). If we add a second worker at startup, can it pick up Task 1 while Worker 1 is busy? [No. Arty keeps each task on the worker where it started](https://github.com/microsoft/oxidizer/blob/1e8e79766f8a52ecfb44bb5981d495ba5ad05f01/crates/arty/docs/DESIGN.md#worker-model). If we want Task 2 to run on Worker 2, we have to start it there.
+We can [configure Arty to start more workers](https://github.com/microsoft/oxidizer/blob/1e8e79766f8a52ecfb44bb5981d495ba5ad05f01/crates/arty/src/lib.rs#L94-L97). If we add a second worker at startup, can it pick up Task 1 while Worker 1 is busy? [No. Arty keeps each task on the worker where it started](https://github.com/microsoft/oxidizer/blob/main/crates/arty/docs/DESIGN.md#worker-model). If we want Task 2 to run on Worker 2, we have to start it there.
 
 On the contrary, [Tokio’s scheduler](https://docs.rs/tokio/latest/tokio/runtime/index.html#multi-thread-scheduler) uses something called **work stealing**. An idle worker can take a ready task from another worker’s queue. **Arty won’t move either task to balance the load automatically.**
 

@@ -1,4 +1,5 @@
 {
   "accentColor": "#756bff",
-  "cssTheme": "Minimal"
+  "cssTheme": "Minimal",
+  "showRibbon": true
 }

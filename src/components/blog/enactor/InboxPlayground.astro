@@ -38,24 +38,24 @@
 			<div class="inbox-lane" data-lane="timers">
 				<div class="inbox-lane__head">
 					<span>2. Timers (BTreeMap, 1 Delay)</span>
-					<span class="inbox-lane__sub" data-timer-priority>goes before mailbox</span>
+					<span class="inbox-lane__sub" data-timer-priority>goes before inbox</span>
 				</div>
 				<div class="inbox-lane__items" data-items="timers"></div>
 			</div>
 
-			<div class="inbox-lane" data-lane="mailbox">
+			<div class="inbox-lane" data-lane="inbox">
 				<div class="inbox-lane__head">
-					<span>3. Bounded Mailbox (4 slots, lazy alloc)</span>
-					<span class="inbox-lane__sub" data-mailbox-status>open</span>
+					<span>3. Bounded Inbox (4 slots, lazy alloc)</span>
+					<span class="inbox-lane__sub" data-inbox-status>open</span>
 				</div>
-				<div class="inbox-slots" data-items="mailbox"></div>
+				<div class="inbox-slots" data-items="inbox"></div>
 				<div class="inbox-waiters" data-waiters></div>
 			</div>
 
 			<div class="inbox-lane" data-lane="stream">
 				<div class="inbox-lane__head">
 					<span>4. Attached Stream (optional)</span>
-					<span class="inbox-lane__sub">only when mailbox empty</span>
+					<span class="inbox-lane__sub">only when inbox empty</span>
 				</div>
 				<div class="inbox-lane__items" data-items="stream"></div>
 			</div>
@@ -67,7 +67,7 @@
 				<div class="inbox-code__line" data-line="stopped">2. if State::Stopped =&gt; return Ready(None)</div>
 				<div class="inbox-code__line" data-line="draining">3. if State::Draining =&gt; return Ready(try_recv().ok())</div>
 				<div class="inbox-code__line" data-line="timer-first">4. if !after_timer &amp;&amp; timer due =&gt; after_timer=true; Ready</div>
-				<div class="inbox-code__line" data-line="mailbox">5. poll mailbox -&gt; Ready(msg) =&gt; after_timer=false; Ready</div>
+				<div class="inbox-code__line" data-line="inbox">5. poll inbox -&gt; Ready(msg) =&gt; after_timer=false; Ready</div>
 				<div class="inbox-code__line" data-line="stream">6. else poll stream -&gt; Ready(item) =&gt; after_timer=false</div>
 				<div class="inbox-code__line" data-line="timer-second">7. else if after_timer &amp;&amp; timer due =&gt; Ready(timer)</div>
 				<div class="inbox-code__line" data-line="pending">8. else =&gt; Poll::Pending (park task, zero alloc)</div>
@@ -92,7 +92,7 @@
 			const CAP = 4;
 
 			let state: "Running" | "Draining" | "Stopped" = "Running";
-			let mailboxClosed = false;
+			let inboxClosed = false;
 			let afterTimer = false;
 			let recvBudget = 64;
 			let nextId = 1;
@@ -102,7 +102,7 @@
 
 			let controlQ: Array<"Drain" | "Stop"> = [];
 			let timersQ: string[] = [];
-			let mailboxQ: string[] = [];
+			let inboxQ: string[] = [];
 			let waitingSenders: string[] = [];
 			let streamQ: string[] = [];
 
@@ -110,10 +110,10 @@
 			const afterTimerPill = root.querySelector<HTMLElement>("[data-after-timer-pill]")!;
 			const budgetPill = root.querySelector<HTMLElement>("[data-budget-pill]")!;
 			const timerPriorityEl = root.querySelector<HTMLElement>("[data-timer-priority]")!;
-			const mailboxStatusEl = root.querySelector<HTMLElement>("[data-mailbox-status]")!;
+			const inboxStatusEl = root.querySelector<HTMLElement>("[data-inbox-status]")!;
 			const controlItemsEl = root.querySelector<HTMLElement>('[data-items="control"]')!;
 			const timerItemsEl = root.querySelector<HTMLElement>('[data-items="timers"]')!;
-			const mailboxItemsEl = root.querySelector<HTMLElement>('[data-items="mailbox"]')!;
+			const inboxItemsEl = root.querySelector<HTMLElement>('[data-items="inbox"]')!;
 			const waitersEl = root.querySelector<HTMLElement>("[data-waiters]")!;
 			const streamItemsEl = root.querySelector<HTMLElement>('[data-items="stream"]')!;
 			const logEl = root.querySelector<HTMLElement>("[data-log]")!;
@@ -127,7 +127,7 @@
 
 			function reset() {
 				state = "Running";
-				mailboxClosed = false;
+				inboxClosed = false;
 				afterTimer = false;
 				recvBudget = 64;
 				nextId = 1;
@@ -135,12 +135,12 @@
 				nextStreamId = 1;
 				controlQ = [];
 				timersQ = [];
-				mailboxQ = ["Msg #1", "Msg #2"];
+				inboxQ = ["Msg #1", "Msg #2"];
 				nextId = 3;
 				waitingSenders = [];
 				streamQ = [];
 				activeLine = "";
-				setLog("Mailbox has 2 messages queued. Fill it up, fire a timer, send stop/drain, or step poll_recv().");
+				setLog("Inbox has 2 messages queued. Fill it up, fire a timer, send stop/drain, or step poll_recv().");
 			}
 
 			function render() {
@@ -152,9 +152,9 @@
 				afterTimerPill.className = `inbox-pill ${afterTimer ? "is-warn" : ""}`;
 				budgetPill.textContent = `recv_budget: ${recvBudget}`;
 
-				timerPriorityEl.textContent = afterTimer ? "deferred (mailbox goes first!)" : "goes before mailbox";
-				mailboxStatusEl.textContent = mailboxClosed ? "CLOSED" : `open (${mailboxQ.length}/${CAP})`;
-				mailboxStatusEl.classList.toggle("is-closed-txt", mailboxClosed);
+				timerPriorityEl.textContent = afterTimer ? "deferred (inbox goes first!)" : "goes before inbox";
+				inboxStatusEl.textContent = inboxClosed ? "CLOSED" : `open (${inboxQ.length}/${CAP})`;
+				inboxStatusEl.classList.toggle("is-closed-txt", inboxClosed);
 
 				controlItemsEl.innerHTML =
 					controlQ.length === 0
@@ -171,11 +171,11 @@
 						? `<span class="inbox-empty">none due</span>`
 						: timersQ.map((t) => `<span class="inbox-chip is-accent">${t}</span>`).join("");
 
-				mailboxItemsEl.innerHTML = Array.from({ length: CAP }, (_, i) => {
-					const m = mailboxQ[i];
+				inboxItemsEl.innerHTML = Array.from({ length: CAP }, (_, i) => {
+					const m = inboxQ[i];
 					return m
 						? `<div class="inbox-slot is-filled">${m}</div>`
-						: `<div class="inbox-slot is-empty">${mailboxClosed ? "closed" : `slot ${i}`}</div>`;
+						: `<div class="inbox-slot is-empty">${inboxClosed ? "closed" : `slot ${i}`}</div>`;
 				}).join("");
 
 				waitersEl.innerHTML =
@@ -214,7 +214,7 @@
 					while (controlQ.length > 0) {
 						const sig = controlQ.shift()!;
 						applied.push(`Signal::${sig}`);
-						mailboxClosed = true;
+						inboxClosed = true;
 						if (waitingSenders.length > 0) {
 							waitingSenders = [];
 						}
@@ -226,17 +226,17 @@
 					}
 
 					if (state === "Stopped") {
-						const dropped = mailboxQ.length;
-						mailboxQ = [];
+						const dropped = inboxQ.length;
+						inboxQ = [];
 						setLog(
-							`Read ${applied.join(", ")} from control_rx! Mailbox closed, ${dropped} buffered msg(s) dropped. Returned Poll::Ready(None) -> LoopExit::Stopped -> on_shutdown().`,
+							`Read ${applied.join(", ")} from control_rx! Inbox closed, ${dropped} buffered msg(s) dropped. Returned Poll::Ready(None) -> LoopExit::Stopped -> on_shutdown().`,
 							"stopped",
 						);
 						return;
 					}
 
 					if (state === "Draining") {
-						const next = mailboxQ.shift();
+						const next = inboxQ.shift();
 						if (next) {
 							setLog(
 								`Read ${applied.join(", ")} -> State::Draining. Delivered buffered ${next} without waiting (timers & stream ignored).`,
@@ -244,7 +244,7 @@
 							);
 						} else {
 							setLog(
-								`Read ${applied.join(", ")} -> State::Draining, mailbox empty. Returned Poll::Ready(None) -> LoopExit::Drained -> on_shutdown().`,
+								`Read ${applied.join(", ")} -> State::Draining, inbox empty. Returned Poll::Ready(None) -> LoopExit::Drained -> on_shutdown().`,
 								"draining",
 							);
 						}
@@ -254,12 +254,12 @@
 
 				// 2. Already draining on subsequent calls
 				if (state === "Draining") {
-					const next = mailboxQ.shift();
+					const next = inboxQ.shift();
 					if (next) {
-						setLog(`State::Draining -> delivered remaining buffered ${next}. (${mailboxQ.length} left)`, "draining");
+						setLog(`State::Draining -> delivered remaining buffered ${next}. (${inboxQ.length} left)`, "draining");
 					} else {
 						state = "Stopped";
-						setLog("State::Draining -> mailbox exhausted! Returned Poll::Ready(None) -> LoopExit::Drained.", "draining");
+						setLog("State::Draining -> inbox exhausted! Returned Poll::Ready(None) -> LoopExit::Drained.", "draining");
 					}
 					return;
 				}
@@ -270,23 +270,23 @@
 					const t = timersQ.shift()!;
 					afterTimer = true;
 					setLog(
-						`Delivered ${t} from Timers! Flipped after_timer = true so the next poll lets a waiting mailbox message go first.`,
+						`Delivered ${t} from Timers! Flipped after_timer = true so the next poll lets a waiting inbox message go first.`,
 						"timer-first",
 					);
 					return;
 				}
 
-				// 4. Mailbox (and wake one backpressured sender if space opened!)
-				if (mailboxQ.length > 0) {
-					const m = mailboxQ.shift()!;
+				// 4. Inbox (and wake one backpressured sender if space opened!)
+				if (inboxQ.length > 0) {
+					const m = inboxQ.shift()!;
 					afterTimer = false;
 					let wokeNote = "";
-					if (waitingSenders.length > 0 && !mailboxClosed) {
+					if (waitingSenders.length > 0 && !inboxClosed) {
 						const woken = waitingSenders.shift()!;
-						mailboxQ.push(woken);
+						inboxQ.push(woken);
 						wokeNote = ` Space opened -> woke waiting sender (${woken})!`;
 					}
-					setLog(`Delivered ${m} from bounded mailbox (after_timer reset to false).${wokeNote}`, "mailbox");
+					setLog(`Delivered ${m} from bounded inbox (after_timer reset to false).${wokeNote}`, "inbox");
 					return;
 				}
 
@@ -294,46 +294,46 @@
 				if (streamQ.length > 0) {
 					const s = streamQ.shift()!;
 					afterTimer = false;
-					setLog(`Mailbox was empty, so delivered ${s} from attached Stream.`, "stream");
+					setLog(`Inbox was empty, so delivered ${s} from attached Stream.`, "stream");
 					return;
 				}
 
-				// 6. Second chance for timers if after_timer was true and mailbox/stream were empty
+				// 6. Second chance for timers if after_timer was true and inbox/stream were empty
 				if (!timersFirst && timersQ.length > 0) {
 					const t = timersQ.shift()!;
 					afterTimer = true;
-					setLog(`Mailbox was empty, so delivered ${t} on the second timer check.`, "timer-second");
+					setLog(`Inbox was empty, so delivered ${t} on the second timer check.`, "timer-second");
 					return;
 				}
 
-				setLog("Nothing ready in control, timers, mailbox, or stream -> Poll::Pending (task parks with zero allocations).", "pending");
+				setLog("Nothing ready in control, timers, inbox, or stream -> Poll::Pending (task parks with zero allocations).", "pending");
 			}
 
 			root.querySelector('[data-act="tell"]')?.addEventListener("click", () => {
 				const label = `Msg #${nextId++}`;
-				if (mailboxClosed) {
-					setLog(`tell(${label}) -> Err(TellError): mailbox is closed! (tell_owned() gives ${label} back to you.)`);
+				if (inboxClosed) {
+					setLog(`tell(${label}) -> Err(TellError): inbox is closed! (tell_owned() gives ${label} back to you.)`);
 					return;
 				}
-				if (mailboxQ.length < CAP) {
-					mailboxQ.push(label);
-					setLog(`tell(${label}) -> Ok(()) admitted into slot ${mailboxQ.length - 1}.`);
+				if (inboxQ.length < CAP) {
+					inboxQ.push(label);
+					setLog(`tell(${label}) -> Ok(()) admitted into slot ${inboxQ.length - 1}.`);
 				} else {
 					waitingSenders.push(label);
-					setLog(`Mailbox FULL (${CAP}/${CAP})! Sender with ${label} is now awaiting space (backpressure).`);
+					setLog(`Inbox FULL (${CAP}/${CAP})! Sender with ${label} is now awaiting space (backpressure).`);
 				}
 			});
 
 			root.querySelector('[data-act="timer"]')?.addEventListener("click", () => {
 				const t = `Tick #${nextTimerId++}`;
 				timersQ.push(t);
-				setLog(`${t} expired in BTreeMap! Uses zero mailbox slots.`);
+				setLog(`${t} expired in BTreeMap! Uses zero inbox slots.`);
 			});
 
 			root.querySelector('[data-act="stream"]')?.addEventListener("click", () => {
 				const s = `Stream #${nextStreamId++}`;
 				streamQ.push(s);
-				setLog(`${s} ready on attached stream (yields only when mailbox is empty).`);
+				setLog(`${s} ready on attached stream (yields only when inbox is empty).`);
 			});
 
 			root.querySelector('[data-act="drain"]')?.addEventListener("click", () => {
@@ -342,7 +342,7 @@
 					return;
 				}
 				controlQ.push("Drain");
-				mailboxClosed = true;
+				inboxClosed = true;
 				const bounced = waitingSenders.length;
 				waitingSenders = [];
 				setLog(
@@ -359,11 +359,11 @@
 					return;
 				}
 				controlQ.push("Stop");
-				mailboxClosed = true;
+				inboxClosed = true;
 				const bounced = waitingSenders.length;
 				waitingSenders = [];
 				setLog(
-					`actor_ref.stop(): queued Signal::Stop on unbounded control_tx (bypassed full mailbox!), then closed message_tx.${
+					`actor_ref.stop(): queued Signal::Stop on unbounded control_tx (bypassed full inbox!), then closed message_tx.${
 						bounced > 0 ? ` Woke ${bounced} waiting sender(s).` : ""
 					} Step poll_recv() to watch it jump the line.`,
 					"control",

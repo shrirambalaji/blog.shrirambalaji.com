@@ -1,12 +1,12 @@
 ---
-// samwho.dev-style live Canvas simulation: Arc<Mutex<State>> contention vs. Enactor Mailbox (&mut self).
+// samwho.dev-style live Canvas simulation: Arc<Mutex<State>> contention vs. Enactor Inbox (&mut self).
 ---
 
 <div class="enactor-sim not-prose" data-sim="mutex-vs-actor">
 	<div class="enactor-sim__header">
 		<div>
 			<span class="enactor-sim__eyebrow">Interactive simulation</span>
-			<h4 class="enactor-sim__title">Shared Mutex vs. Actor Mailbox</h4>
+			<h4 class="enactor-sim__title">Shared Mutex vs. Actor Inbox</h4>
 		</div>
 		<div class="enactor-sim__segmented" role="tablist" aria-label="Concurrency model">
 			<button type="button" class="enactor-sim__seg-btn is-active" data-mode="mutex" role="tab" aria-selected="true">
@@ -19,7 +19,7 @@
 	</div>
 
 	<div class="enactor-sim__canvas-wrap">
-		<canvas class="enactor-sim__canvas" data-canvas aria-label="Live animation comparing Mutex lock contention and Actor mailbox message passing"></canvas>
+		<canvas class="enactor-sim__canvas" data-canvas aria-label="Live animation comparing Mutex lock contention and Actor inbox message passing"></canvas>
 		<p class="mva-hint" data-hint>
 			Only one caller can cross the lock gate at a time. Everyone else piles up stalled.
 		</p>
@@ -76,7 +76,7 @@
 				{ id: 2, name: "Checkpoint", color: "#10b981" },
 				{ id: 3, name: "Metrics", color: "#ec4899" },
 			];
-			const MAILBOX_CAP = 6;
+			const INBOX_CAP = 6;
 
 			type CallerState = {
 				id: number;
@@ -96,7 +96,7 @@
 				phase: "to-mid" | "to-owner";
 			};
 
-			type MailboxItem = {
+			type InboxItem = {
 				id: number;
 				from: number;
 				color: string;
@@ -119,9 +119,9 @@
 			let lockQueue: number[] = [];
 			let lockHolder: { callerId: number; remaining: number; duration: number } | null = null;
 
-			let mailbox: MailboxItem[] = [];
+			let inbox: InboxItem[] = [];
 			let waitingSenders: number[] = [];
-			let actorCurrent: { item: MailboxItem; remaining: number; duration: number } | null = null;
+			let actorCurrent: { item: InboxItem; remaining: number; duration: number } | null = null;
 			let packets: Packet[] = [];
 
 			const canvas = root.querySelector<HTMLCanvasElement>("[data-canvas]")!;
@@ -174,10 +174,10 @@
 				} else {
 					toggleLabelEl.textContent = "Slow actor handler (triggers backpressure)";
 					metricBlockedLabel.textContent = "Backpressured senders";
-					metricFourthLabel.textContent = "Mailbox depth";
+					metricFourthLabel.textContent = "Inbox depth";
 					hintEl.textContent = slowAwait
-						? "Slow handler fills the 6-slot bounded mailbox. Senders then feel backpressure instead of leaking memory."
-						: "Callers drop messages into the mailbox and keep moving. The actor owns state with &mut self (zero locks).";
+						? "Slow handler fills the 6-slot bounded inbox. Senders then feel backpressure instead of leaking memory."
+						: "Callers drop messages into the inbox and keep moving. The actor owns state with &mut self (zero locks).";
 				}
 			}
 
@@ -189,7 +189,7 @@
 				lockStalls = 0;
 				lockQueue = [];
 				lockHolder = null;
-				mailbox = [];
+				inbox = [];
 				waitingSenders = [];
 				actorCurrent = null;
 				packets = [];
@@ -224,9 +224,9 @@
 						if (!lockQueue.includes(caller.id)) lockQueue.push(caller.id);
 					}
 				} else {
-					if (mailbox.length < MAILBOX_CAP) {
+					if (inbox.length < INBOX_CAP) {
 						const id = nextMsgId++;
-						mailbox.push({
+						inbox.push({
 							id,
 							from: caller.id,
 							color: caller.color,
@@ -289,7 +289,7 @@
 						}
 					}
 				} else {
-					while (mailbox.length < MAILBOX_CAP && waitingSenders.length > 0) {
+					while (inbox.length < INBOX_CAP && waitingSenders.length > 0) {
 						const senderId = waitingSenders.shift()!;
 						const sender = callers[senderId]!;
 						if (sender.waitStart !== null) {
@@ -298,15 +298,15 @@
 							sender.waitStart = null;
 						}
 						const id = nextMsgId++;
-						mailbox.push({ id, from: sender.id, color: sender.color, label: sender.id === 3 ? "Read" : "Rec" });
+						inbox.push({ id, from: sender.id, color: sender.color, label: sender.id === 3 ? "Read" : "Rec" });
 						packets.push({ id, from: sender.id, color: sender.color, t: 0, phase: "to-mid" });
 						sender.status = "sent";
 						sender.flashTimer = 220;
 						sender.cooldown = 340 + Math.random() * 260;
 					}
 
-					if (!actorCurrent && mailbox.length > 0) {
-						const item = mailbox.shift()!;
+					if (!actorCurrent && inbox.length > 0) {
+						const item = inbox.shift()!;
 						const dur = slowAwait ? 820 : 190;
 						actorCurrent = { item, remaining: dur, duration: dur };
 						packets.push({ id: item.id, from: item.from, color: item.color, t: 0, phase: "to-owner" });
@@ -334,7 +334,7 @@
 				metricBlocked.textContent = String(blockedCount);
 				metricBlocked.classList.toggle("is-alert", blockedCount >= 2);
 				metricWait.textContent = `${avgWait} ms`;
-				metricFourth.textContent = mode === "mutex" ? String(lockStalls) : `${mailbox.length}/${MAILBOX_CAP}`;
+				metricFourth.textContent = mode === "mutex" ? String(lockStalls) : `${inbox.length}/${INBOX_CAP}`;
 			}
 
 			function draw() {
@@ -366,7 +366,7 @@
 				ctx.textAlign = "left";
 				ctx.fillText("CALLERS (4 TASKS)", leftX, 20);
 				ctx.textAlign = "center";
-				ctx.fillText(mode === "mutex" ? "MUTEX GATE" : "BOUNDED MAILBOX (6)", midX, 20);
+				ctx.fillText(mode === "mutex" ? "MUTEX GATE" : "BOUNDED INBOX (6)", midX, 20);
 				ctx.fillText(mode === "mutex" ? "LOCKED STATE" : "ACTOR (&mut self)", ownerX + ownerW / 2, 20);
 
 				// Caller Y positions
@@ -451,7 +451,7 @@
 					ctx.fillText(st, leftX + 22, y + 29);
 				}
 
-				// Draw Middle: Mutex Gate OR Bounded Mailbox Slots
+				// Draw Middle: Mutex Gate OR Bounded Inbox Slots
 				const midTop = 44;
 				const midH = 196;
 				roundRect(midX - midW / 2, midTop, midW, midH, 10);
@@ -463,7 +463,7 @@
 						? slowAwait
 							? pal.danger
 							: pal.warn
-						: mode === "actor" && mailbox.length >= MAILBOX_CAP
+						: mode === "actor" && inbox.length >= INBOX_CAP
 							? pal.warn
 							: pal.border;
 				ctx.lineWidth = 1.4;
@@ -514,9 +514,9 @@
 					const slotH = 24;
 					const gap = 6;
 					const startY = midTop + 12;
-					for (let s = 0; s < MAILBOX_CAP; s++) {
+					for (let s = 0; s < INBOX_CAP; s++) {
 						const sy = startY + s * (slotH + gap);
-						const item = mailbox[s];
+						const item = inbox[s];
 						roundRect(midX - midW / 2 + 10, sy, midW - 20, slotH, 5);
 						if (item) {
 							ctx.fillStyle = `${item.color}26`;

@@ -168,6 +168,160 @@ test("article content uses the shared editorial system", async ({ page }) => {
 	await expect(seriesNav.getByRole("link", { name: "Next", exact: false })).toBeVisible();
 });
 
+test("talk essay pairs slides with a single-column transcript", async ({ page }) => {
+	await page.addInitScript(() => localStorage.setItem("theme", "dark"));
+	await page.setViewportSize({ width: 1280, height: 800 });
+	await page.goto("/writing/posts/unstoppable-events");
+
+	await expect(
+		page.getByRole("heading", {
+			level: 1,
+			name: "Building Reliable Event-Driven Systems in Rust",
+		}),
+	).toBeVisible();
+	await expect(page.locator(".article-meta")).toContainText("14 min read");
+	await expect(page.locator("article")).toContainText(
+		"Those passages are labelled Beyond the talk, making it clear where the recording ends and the essay continues.",
+	);
+	const beyondTheTalkLabels = page.locator(".editorial-aside__label");
+	await expect(beyondTheTalkLabels).toHaveCount(4);
+	await expect(beyondTheTalkLabels).toHaveText([
+		"Beyond the talk",
+		"Beyond the talk",
+		"Beyond the talk",
+		"Beyond the talk",
+	]);
+	await expect(page.locator('aside[aria-label^="Beyond the talk:"]')).toHaveCount(4);
+
+	const chapters = page.locator("[data-talk-sequence]");
+	await expect(chapters).toHaveCount(3);
+	await expect(page.locator("[data-talk-entry]")).toHaveCount(41);
+	await expect(page.locator("[data-talk-entry] [data-talk-slide-image]")).toHaveCount(41);
+	await expect(page.locator('[data-talk-entry][data-slide-number="1"]')).toHaveCount(0);
+	await expect(page.locator('[data-talk-entry][data-slide-number="2"]')).toHaveCount(0);
+	await expect(page.locator(".talk-scrolly__stage")).toHaveCount(0);
+
+	const firstChapter = chapters.first();
+	await expect(firstChapter.locator("[data-talk-entry]")).toHaveCount(5);
+
+	const firstEntry = firstChapter.locator('[data-talk-entry][data-slide-number="3"]');
+	const firstSlide = firstEntry.locator(".talk-sequence__figure");
+	const firstTranscript = firstEntry.locator(".talk-sequence__transcript");
+	await expect(firstSlide).toBeVisible();
+	await expect(firstTranscript).toBeVisible();
+	await expect(firstTranscript).toContainText("From the talk");
+	await expect(firstTranscript).toContainText("The many meanings of event-driven");
+	await expect(firstSlide.getByText("Slide 03 of 45")).toBeVisible();
+	await expect(firstSlide.getByRole("link", { name: "Watch slide 3 from 01:18" })).toHaveAttribute(
+		"href",
+		"https://www.youtube.com/watch?v=CtjfotvkJGo&t=78s",
+	);
+
+	const slideBounds = await firstSlide.boundingBox();
+	const transcriptBounds = await firstTranscript.boundingBox();
+	expect(slideBounds).toBeTruthy();
+	expect(transcriptBounds).toBeTruthy();
+	expect(Math.abs(slideBounds!.width - transcriptBounds!.width)).toBeLessThan(1);
+	expect(transcriptBounds!.y).toBeGreaterThan(slideBounds!.y + slideBounds!.height);
+
+	const coverImage = page.locator(".article-cover .article-cover__image");
+	const firstSlideImage = firstEntry.locator("[data-talk-slide-image]");
+	const codeSlideImage = page.locator(
+		'[data-talk-entry][data-slide-number="10"] [data-talk-slide-image]',
+	);
+	const coverSource = await coverImage.getAttribute("src");
+	const slideSource = await firstSlideImage.getAttribute("src");
+	expect(coverSource).toBeTruthy();
+	expect(slideSource).toBeTruthy();
+	expect(coverSource).toContain("slide-01.png");
+
+	const coverFilter = await coverImage.evaluate((image) => getComputedStyle(image).filter);
+	const slideFilter = await firstSlideImage.evaluate((image) => getComputedStyle(image).filter);
+	expect(coverFilter).toBe("none");
+	expect(slideFilter).toBe("none");
+	await expect(firstSlideImage).toHaveAttribute("srcset", /712w/);
+	await expect(firstSlideImage).toHaveAttribute("srcset", /1424w/);
+	await expect(coverImage).toHaveClass(/article-cover__image--invert/);
+
+	await expect(codeSlideImage).toHaveCSS("filter", "none");
+
+	const firstSlideFrame = firstEntry.locator(".talk-sequence__slide-frame");
+	await expect(firstSlideFrame).toHaveCSS("border-top-width", "1px");
+	await expect(firstSlideFrame).toHaveCSS("border-top-color", "rgb(165, 180, 252)");
+	await expect(firstSlideFrame).toHaveCSS("padding-top", "16px");
+	await expect(firstSlideFrame).toHaveCSS("padding-bottom", "16px");
+	await expect(firstSlideFrame).toHaveCSS("background-color", "rgb(24, 24, 34)");
+	await expect(firstSlideImage).toHaveCSS("box-shadow", "none");
+	const darkSlidePaddingColor = await page
+		.locator("html")
+		.evaluate((html) =>
+			getComputedStyle(html).getPropertyValue("--slide-bg-padding-color-dark").trim(),
+		);
+	expect(darkSlidePaddingColor).toBe("#181822");
+
+	await page.evaluate(() => {
+		document.dispatchEvent(new CustomEvent("theme-change", { detail: { theme: "light" } }));
+	});
+	await expect(page.locator("html")).not.toHaveClass(/dark/);
+	await expect(coverImage).toHaveCSS("filter", "invert(1) hue-rotate(180deg)");
+	await expect(firstSlideImage).toHaveCSS("filter", "none");
+	await expect(firstSlideFrame).toHaveCSS("border-top-color", "rgb(61, 61, 87)");
+	await expect(firstSlideFrame).toHaveCSS("background-color", "rgb(252, 252, 250)");
+	await expect(coverImage).toHaveAttribute("src", coverSource!);
+	await expect(firstSlideImage).toHaveAttribute("src", slideSource!);
+
+	await page.setViewportSize({ width: 1074, height: 736 });
+	const reviewedHeading = page.locator(
+		'[data-talk-entry][data-slide-number="6"] .talk-sequence__transcript h3',
+	);
+	const reviewedHeadingMetrics = await reviewedHeading.evaluate((heading) => {
+		const styles = getComputedStyle(heading);
+		return {
+			height: heading.getBoundingClientRect().height,
+			fontSize: Number.parseFloat(styles.fontSize),
+			lineHeight: Number.parseFloat(styles.lineHeight),
+		};
+	});
+	expect(reviewedHeadingMetrics.height).toBeLessThanOrEqual(reviewedHeadingMetrics.lineHeight + 1);
+	expect(reviewedHeadingMetrics.lineHeight).toBeGreaterThan(reviewedHeadingMetrics.fontSize * 1.25);
+});
+
+test("talk essay keeps the same slide-first reading order on mobile", async ({ page }) => {
+	await page.addInitScript(() => localStorage.setItem("theme", "dark"));
+	await page.setViewportSize({ width: 390, height: 844 });
+	await page.goto("/writing/posts/unstoppable-events");
+
+	const coverImage = page.locator(".article-cover .article-cover__image");
+	await expect(coverImage).toBeVisible();
+	await expect(coverImage).toHaveCSS("filter", "none");
+	const coverBounds = await coverImage.boundingBox();
+	expect(coverBounds).toBeTruthy();
+	expect(coverBounds!.width).toBeLessThanOrEqual(390);
+	expect(Math.abs(coverBounds!.width / coverBounds!.height - 16 / 9)).toBeLessThan(0.02);
+
+	const firstChapter = page.locator("[data-talk-sequence]").first();
+	const firstEntry = firstChapter.locator('[data-talk-entry][data-slide-number="3"]');
+	const firstSlide = firstEntry.locator(".talk-sequence__figure");
+	const firstSlideFrame = firstEntry.locator(".talk-sequence__slide-frame");
+	const firstTranscript = firstEntry.locator(".talk-sequence__transcript");
+	await expect(firstSlide).toBeVisible();
+	await expect(firstSlideFrame).toHaveCSS("padding-top", "10px");
+	await expect(firstSlideFrame).toHaveCSS("padding-bottom", "10px");
+	await expect(firstTranscript).toBeVisible();
+
+	const slideBounds = await firstSlide.boundingBox();
+	const transcriptBounds = await firstTranscript.boundingBox();
+	expect(slideBounds).toBeTruthy();
+	expect(transcriptBounds).toBeTruthy();
+	expect(transcriptBounds!.y).toBeGreaterThan(slideBounds!.y + slideBounds!.height);
+	expect(Math.abs(slideBounds!.width - transcriptBounds!.width)).toBeLessThan(1);
+
+	const horizontalOverflow = await page.evaluate(
+		() => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+	);
+	expect(horizontalOverflow).toBe(0);
+});
+
 test("the cart processes messages in arrival order", async ({ page }) => {
 	await page.emulateMedia({ reducedMotion: "no-preference" });
 	await page.goto("/writing/posts/building-enactor");

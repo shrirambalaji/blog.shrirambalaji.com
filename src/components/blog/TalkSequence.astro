@@ -1,0 +1,287 @@
+---
+import type { ImageMetadata } from "astro";
+import { Image } from "astro:assets";
+import Play from "@coolicons/svg/fill/regular/circle-play.svg";
+
+type TalkStep = {
+	slide: ImageMetadata;
+	slideNumber: number;
+	title: string;
+	timestamp: string;
+	seconds: number;
+	paragraphs: string[];
+};
+
+type Props = {
+	id: string;
+	kicker: string;
+	title: string;
+	introduction: string;
+	steps: TalkStep[];
+	videoUrl: string;
+};
+
+const { id, kicker, title, introduction, steps, videoUrl } = Astro.props;
+---
+
+<section class="talk-sequence not-prose" data-talk-sequence aria-labelledby={`${id}-title`}>
+	<header class="talk-sequence__header">
+		<p class="talk-sequence__kicker">{kicker}</p>
+		<h2 id={`${id}-title`}>{title}</h2>
+		<p>{introduction}</p>
+	</header>
+
+	<ol class="talk-sequence__entries" aria-label={`${title}, slides and edited transcript`}>
+		{
+			steps.map((step) => (
+				<li class="talk-sequence__entry" data-talk-entry data-slide-number={step.slideNumber}>
+					<figure class="talk-sequence__figure">
+						<span class="talk-sequence__slide-frame">
+							<Image
+								src={step.slide}
+								alt={`Slide ${step.slideNumber}: ${step.title}`}
+								widths={[712, 1424]}
+								sizes="(max-width: 744px) calc(100vw - 2rem), 712px"
+								format="webp"
+								quality={95}
+								loading="lazy"
+								decoding="async"
+								data-talk-slide-image
+							/>
+						</span>
+						<figcaption>
+							<span>Slide {String(step.slideNumber).padStart(2, "0")} of 45</span>
+							<span aria-hidden="true">·</span>
+							<a
+								href={`${videoUrl}&t=${step.seconds}s`}
+								aria-label={`Watch slide ${step.slideNumber} from ${step.timestamp}`}
+							>
+								<Play width="1em" height="1em" aria-hidden="true" />
+								Watch from {step.timestamp}
+							</a>
+						</figcaption>
+					</figure>
+
+					<div class="talk-sequence__transcript">
+						<p class="talk-sequence__source">From the talk</p>
+						<h3>{step.title}</h3>
+						{step.paragraphs.map((paragraph) => (
+							<p>{paragraph}</p>
+						))}
+					</div>
+				</li>
+			))
+		}
+	</ol>
+</section>
+
+<style>
+	.talk-sequence {
+		width: min(44.5rem, calc(100vw - 2rem));
+		margin: 4.75rem 0 5.75rem 50%;
+		transform: translateX(-50%);
+		color: hsl(var(--theme-text));
+	}
+
+	.talk-sequence__header,
+	.talk-sequence__transcript,
+	.talk-sequence__figure figcaption {
+		width: min(100%, 44.5rem);
+		margin-inline: auto;
+	}
+
+	.talk-sequence__header {
+		margin-bottom: 3.75rem;
+		padding-bottom: 1.75rem;
+		border-bottom: 1px solid var(--color-rule);
+	}
+
+	.talk-sequence__kicker,
+	.talk-sequence__figure figcaption {
+		font-size: 0.6875rem;
+		font-variant-numeric: tabular-nums;
+		letter-spacing: 0.075em;
+		line-height: 1.45;
+		text-transform: uppercase;
+	}
+
+	.talk-sequence__kicker {
+		margin: 0 0 0.6rem;
+		color: hsl(var(--theme-accent));
+		font-weight: 650;
+	}
+
+	.talk-sequence__header h2 {
+		max-width: 22ch;
+		margin: 0;
+		color: hsl(var(--theme-accent-2));
+		font-size: clamp(1.6rem, 4vw, 2.35rem);
+		font-weight: 640;
+		letter-spacing: -0.04em;
+		line-height: 1.08;
+		text-wrap: balance;
+	}
+
+	.talk-sequence__header > p:last-child {
+		max-width: 62ch;
+		margin: 1rem 0 0;
+		color: var(--color-muted);
+		font-size: 0.9375rem;
+		letter-spacing: -0.005em;
+		line-height: 1.75;
+		text-wrap: pretty;
+	}
+
+	.talk-sequence__entries {
+		margin: 0;
+		padding: 0;
+		list-style: none;
+	}
+
+	.talk-sequence__entry {
+		margin: 0 0 clamp(4.5rem, 9vw, 7rem);
+	}
+
+	.talk-sequence__entry:last-child {
+		margin-bottom: 0;
+	}
+
+	.talk-sequence__figure {
+		margin: 0;
+		border-radius: 0.85rem;
+	}
+
+	.talk-sequence__slide-frame,
+	.talk-sequence__figure img {
+		border-radius: inherit;
+	}
+
+	.talk-sequence__slide-frame {
+		display: block;
+		width: 100%;
+		overflow: hidden;
+		padding-block: clamp(0.625rem, 1.5vw, 1rem);
+		border: 1px solid hsl(var(--theme-accent));
+		background: var(--slide-bg-padding-color-light);
+	}
+
+	.talk-sequence__figure img {
+		display: block;
+		width: 100%;
+		height: auto;
+		border: 0;
+		background: var(--slide-bg-padding-color-light);
+		box-shadow: none;
+	}
+
+	:global(html.dark) .talk-sequence__slide-frame,
+	:global(html.dark) .talk-sequence__figure img {
+		background: var(--slide-bg-padding-color-dark);
+	}
+
+	.talk-sequence__figure figcaption {
+		display: flex;
+		align-items: baseline;
+		gap: 0.55rem;
+		margin-top: 0.8rem;
+		color: var(--color-muted-soft);
+	}
+
+	.talk-sequence__figure figcaption a {
+		color: hsl(var(--theme-accent));
+		text-decoration-color: var(--link-underline);
+		text-decoration-thickness: 1px;
+		text-underline-offset: 0.2rem;
+		transition: text-decoration-color 180ms ease;
+	}
+
+	.talk-sequence__figure figcaption a :global(svg) {
+		display: inline-block;
+		width: 1.05em;
+		height: 1.05em;
+		margin-right: 0.3em;
+		vertical-align: -0.2em;
+	}
+
+	.talk-sequence__figure figcaption a:hover {
+		text-decoration-color: var(--link-underline-hover);
+	}
+
+	.talk-sequence__figure figcaption a:focus-visible {
+		border-radius: 0.15rem;
+		outline: 2px solid hsl(var(--theme-accent));
+		outline-offset: 0.2rem;
+	}
+
+	.talk-sequence__transcript {
+		margin-top: 1.45rem;
+		padding-bottom: clamp(3rem, 6vw, 4.75rem);
+		border-bottom: 1px solid var(--color-rule);
+	}
+
+	.talk-sequence__entry:last-child .talk-sequence__transcript {
+		padding-bottom: 0;
+		border-bottom: 0;
+	}
+
+	.talk-sequence__source {
+		margin: 0 0 0.55rem;
+		color: hsl(var(--theme-accent));
+		font-size: 0.75rem;
+		font-weight: 620;
+		letter-spacing: 0.025em;
+		line-height: 1.5;
+	}
+
+	.talk-sequence__transcript h3 {
+		margin: 0 0 0.75rem;
+		color: hsl(var(--theme-accent-2));
+		font-size: clamp(1.2rem, 2.5vw, 1.5rem);
+		font-weight: 620;
+		letter-spacing: -0.027em;
+		line-height: 1.3;
+		text-wrap: balance;
+	}
+
+	.talk-sequence__transcript > p:not(.talk-sequence__source) {
+		max-width: 66ch;
+		margin: 0.65rem 0 0;
+		color: var(--color-muted);
+		font-size: 0.975rem;
+		letter-spacing: -0.005em;
+		line-height: 1.8;
+		text-wrap: pretty;
+	}
+
+	@media (max-width: 639px) {
+		.talk-sequence {
+			width: 100%;
+			margin: 3.75rem 0 4.75rem;
+			transform: none;
+		}
+
+		.talk-sequence__header {
+			margin-bottom: 2.75rem;
+		}
+
+		.talk-sequence__entry {
+			margin-bottom: 4rem;
+		}
+
+		.talk-sequence__figure figcaption {
+			flex-wrap: wrap;
+			row-gap: 0.2rem;
+		}
+
+		.talk-sequence__transcript {
+			margin-top: 1.2rem;
+			padding-bottom: 3rem;
+		}
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.talk-sequence__figure figcaption a {
+			transition: none;
+		}
+	}
+</style>

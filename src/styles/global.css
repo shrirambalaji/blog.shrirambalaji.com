@@ -48,11 +48,14 @@
 		--theme-accent: 240deg 18% 29%;
 		--theme-accent-2: 240deg 17% 8%;
 		--theme-quote: 240deg 18% 29%;
+		--slide-bg-padding-color-light: #fcfcfa;
+		--slide-bg-padding-color-dark: #181822;
 		--color-paper: #fcfcfa;
 		--color-paper-strong: #ffffff;
 		--color-rule: rgba(17, 17, 24, 0.09);
 		--color-muted: rgba(17, 17, 24, 0.58);
 		--color-muted-soft: rgba(17, 17, 24, 0.4);
+		--color-ember: #c2410c;
 		--nav-idle: rgba(17, 17, 24, 0.4);
 		--nav-hover: rgba(17, 17, 24, 0.72);
 		--nav-active-underline: rgba(17, 17, 24, 0.38);
@@ -82,6 +85,7 @@
 		--color-rule: rgba(234, 234, 240, 0.12);
 		--color-muted: rgba(224, 224, 235, 0.78);
 		--color-muted-soft: rgba(180, 180, 203, 0.86);
+		--color-ember: #fb923c;
 		--nav-idle: rgba(160, 160, 187, 0.82);
 		--nav-hover: #c7d2fe;
 		--nav-active-underline: rgba(234, 234, 240, 0.42);
@@ -588,6 +592,41 @@
 	height: auto;
 	border-radius: inherit;
 	object-fit: contain;
+}
+
+.theme-filtered-image {
+	filter: none;
+}
+
+.theme-filtered-frame {
+	position: relative;
+	isolation: isolate;
+	display: block;
+	width: 100%;
+	border-radius: inherit;
+}
+
+.dark .theme-filtered-image {
+	filter: invert(92%) hue-rotate(180deg) saturate(72%) brightness(96%) contrast(104%);
+}
+
+.dark .theme-filtered-frame::after {
+	position: absolute;
+	z-index: 1;
+	inset: 0;
+	border-radius: inherit;
+	background: #111118;
+	content: "";
+	mix-blend-mode: lighten;
+	pointer-events: none;
+}
+
+.dark .article-cover .theme-filtered-image {
+	filter: invert(94%) hue-rotate(180deg) saturate(72%) brightness(96%) contrast(104%);
+}
+
+.dark .article-cover .theme-filtered-frame::after {
+	background: #0c0c10;
 }
 
 .article-cover--contained .article-cover__image {

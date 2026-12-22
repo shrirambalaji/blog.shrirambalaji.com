@@ -1,0 +1,67 @@
+---
+type Props = {
+	title: string;
+};
+
+import Book from "@coolicons/svg/fill/regular/book-open.svg";
+
+const { title } = Astro.props;
+---
+
+<aside class="editorial-aside not-prose" aria-label={`Beyond the talk: ${title}`}>
+	<p class="editorial-aside__label"><Book width="1em" height="1em" aria-hidden="true" /> Beyond the talk</p>
+	<h3>{title}</h3>
+	<div class="editorial-aside__content">
+		<slot />
+	</div>
+</aside>
+
+<style>
+	.editorial-aside {
+		margin-block: 2.75rem;
+		padding: 1.35rem 0 1.35rem 1.25rem;
+		border-left: 2px solid hsl(var(--theme-accent));
+	}
+
+	.editorial-aside__label {
+		display: flex;
+		align-items: center;
+		gap: 0.4rem;
+		margin: 0 0 0.35rem;
+		color: hsl(var(--theme-accent));
+		font-size: 0.6875rem;
+		font-weight: 650;
+		letter-spacing: 0.08em;
+		line-height: 1.4;
+		text-transform: uppercase;
+	}
+
+	.editorial-aside__label :global(svg) {
+		width: 1rem;
+		height: 1rem;
+	}
+
+	.editorial-aside h3 {
+		margin: 0 0 0.65rem;
+		color: hsl(var(--theme-accent-2));
+		font-size: 1.0625rem;
+		font-weight: 620;
+		letter-spacing: -0.012em;
+		line-height: 1.35;
+	}
+
+	.editorial-aside__content :global(p) {
+		max-width: 66ch;
+		margin: 0.65rem 0 0;
+		color: var(--color-muted);
+		font-size: 0.9375rem;
+		letter-spacing: -0.00563rem;
+		line-height: 1.8;
+		text-wrap: pretty;
+	}
+
+	.editorial-aside__content :global(strong) {
+		color: hsl(var(--theme-text));
+		font-weight: 620;
+	}
+</style>

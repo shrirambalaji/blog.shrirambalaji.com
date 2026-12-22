@@ -1,6 +1,7 @@
 ---
 import { Image } from "astro:assets";
 import { render, type CollectionEntry } from "astro:content";
+import ThemeAwareImage from "../ThemeAwareImage.astro";
 import FormattedDate from "../FormattedDate.astro";
 
 interface Props {
@@ -22,7 +23,11 @@ const dateTimeOptions: Intl.DateTimeFormatOptions = {
 	<p class="article-meta">
 		<FormattedDate date={data.publishDate} dateTimeOptions={dateTimeOptions} />
 		<span aria-hidden="true">{" "}·{" "}</span>
-		{remarkPluginFrontmatter.minutesRead}
+		{
+			data.readingTimeMinutes
+				? `${data.readingTimeMinutes} min read`
+				: remarkPluginFrontmatter.minutesRead
+		}
 	</p>
 	{
 		data.updatedDate && (
@@ -43,23 +48,33 @@ const dateTimeOptions: Intl.DateTimeFormatOptions = {
 				},
 			]}
 		>
-			<Image
-				src={data.coverImage.src}
-				alt={data.coverImage.alt}
-				class:list={[
-					"article-cover__image",
-					{
-						"object-contain": data.coverImage.contain,
-						"object-cover": !data.coverImage.contain,
-						"article-cover__image--invert": data.coverImage.shouldInvert,
-					},
-				]}
-				loading="eager"
-				fetchpriority="high"
-				width={Math.min(data.coverImage.src.width, 800)}
-				densities={[1, 2]}
-				quality={95}
-			/>
+			{data.coverImage.themeFilter ? (
+				<ThemeAwareImage
+					src={data.coverImage.src}
+					alt={data.coverImage.alt}
+					class="article-cover__image object-cover"
+					loading="eager"
+					fetchpriority="high"
+				/>
+			) : (
+				<Image
+					src={data.coverImage.src}
+					alt={data.coverImage.alt}
+					class:list={[
+						"article-cover__image",
+						{
+							"object-contain": data.coverImage.contain,
+							"object-cover": !data.coverImage.contain,
+							"article-cover__image--invert": data.coverImage.shouldInvert,
+						},
+					]}
+					loading="eager"
+					fetchpriority="high"
+					width={Math.min(data.coverImage.src.width, 800)}
+					densities={[1, 2]}
+					quality={95}
+				/>
+			)}
 		</figure>
 	)
 }
