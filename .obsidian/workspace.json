@@ -15,13 +15,29 @@
               "state": {
                 "file": "src/content/post/building-enactor/index.mdx",
                 "mode": "source",
-                "source": false
+                "source": false,
+                "backlinks": null,
+                "propertiesDisplay": null,
+                "inlineTitle": null
               },
               "icon": "lucide-file",
               "title": "index"
             }
+          },
+          {
+            "id": "940f4be3c240ea5c",
+            "type": "leaf",
+            "state": {
+              "type": "release-notes",
+              "state": {
+                "currentVersion": "1.16.2"
+              },
+              "icon": "lucide-book-up",
+              "title": "Release Notes 1.16.2"
+            }
           }
-        ]
+        ],
+        "currentTab": 1
       }
     ],
     "direction": "vertical"
@@ -170,7 +186,7 @@
       "command-palette:Open command palette": false
     }
   },
-  "active": "a2daedb0ae06c67b",
+  "active": "940f4be3c240ea5c",
   "lastOpenFiles": [
     "test-results/site-article-content-uses-the-shared-editorial-system-chrome-beta/error-context.md",
     "test-results/site-article-content-uses-the-shared-editorial-system-chrome-beta",
