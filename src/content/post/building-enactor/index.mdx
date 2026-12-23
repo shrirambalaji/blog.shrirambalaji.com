@@ -117,11 +117,11 @@ Arty [starts with one async worker by default](https://github.com/microsoft/oxid
 
 In our bookstore, the core is a counter. A pinned bookseller works at the same counter for the whole shift, and each counter has its own line.
 
-Say we ask Arty for four workers. Each one gets its own thread and its own queue. When we call `spawn_anywhere`, the pool [puts the task in the next worker’s queue](https://github.com/microsoft/oxidizer/blob/98b973998281f0a15d8f720cbb3fe90c81a2039b/crates/arty/src/runtime/thread_pool.rs#L252-L260), one after another.
+Say we ask Arty for two workers. Each one gets its own thread and its own queue. When we call `spawn_anywhere`, the pool [puts the task in the next worker’s queue](https://github.com/microsoft/oxidizer/blob/98b973998281f0a15d8f720cbb3fe90c81a2039b/crates/arty/src/runtime/thread_pool.rs#L252-L260), taking turns.
 
 <TaskQueue />
 
-In this example, each task runs from start to finish without yielding. Task 5 waits for Worker 1, even when another worker is free.
+In this example, each task runs from start to finish without yielding. Task 3 waits for Worker 1, even when Worker 2 is free.
 
 Now Alice is at the counter, but she needs a minute to find her card. The bookseller helps Bob while she looks. If Alice finds it before Bob is done, she has to wait for her turn.
 
@@ -156,8 +156,8 @@ In this example, Core 1 needs [exclusive access to the cache line](https://www.g
 	title="Algorithms for Modern Hardware: Cache Lines"
 	href="https://en.algorithmica.org/hpc/cpu-cache/cache-lines/"
 >
-	On most architectures, the size of a cache line is 64 bytes, meaning that all memory is divided in
-	blocks of 64 bytes
+The basic units of data transfer in the CPU cache system are not individual bits and bytes, but cache lines. On most architectures, the **size of a cache line is 64 bytes**, meaning that all memory is divided in blocks of 64 bytes, and whenever you request (read or write) a single byte, you are also fetching all its 63 cache line neighbors whether your want them or not.
+
 </SourceQuote>
 
 If the two cores take turns updating the count, ownership of the cache line can move back and forth between them. With Enactor, only the cart actor updates the count. Keeping that actor on one core can reduce this traffic.

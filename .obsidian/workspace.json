@@ -174,8 +174,14 @@
   "lastOpenFiles": [
     "test-results/site-article-content-uses-the-shared-editorial-system-chrome-beta/error-context.md",
     "test-results/site-article-content-uses-the-shared-editorial-system-chrome-beta",
+    "test-results/site-the-cart-processes-messages-in-arrival-order-chrome-beta-repeat1/error-context.md",
+    "test-results/site-the-cart-processes-messages-in-arrival-order-chrome-beta-repeat1",
+    "test-results/site-article-content-uses-the-shared-editorial-system-chrome-beta-repeat1/error-context.md",
+    "test-results/site-article-content-uses-the-shared-editorial-system-chrome-beta-repeat1",
     "test-results/site-the-cart-processes-messages-in-arrival-order-chrome-beta/error-context.md",
     "test-results/site-the-cart-processes-messages-in-arrival-order-chrome-beta",
+    "test-results/task-queue-the-thread-pool-bcea1-duced-motion-and-a-keyboard-chrome-beta-repeat1/error-context.md",
+    "test-results/task-queue-the-thread-pool-bcea1-duced-motion-and-a-keyboard-chrome-beta-repeat1",
     "test-results",
     "test-results/task-queue-tasks-stay-with-926df-er-they-were-given-at-320px-chrome-beta-repeat2/error-context.md",
     "test-results/task-queue-tasks-stay-with-67b3a-r-they-were-given-at-1280px-chrome-beta-repeat2/error-context.md",
@@ -187,11 +193,8 @@
     "test-results/task-queue-tasks-stay-with-926df-er-they-were-given-at-320px-chrome-beta-repeat1",
     "test-results/task-queue-tasks-stay-with-67b3a-r-they-were-given-at-1280px-chrome-beta/error-context.md",
     "test-results/task-queue-tasks-stay-with-926df-er-they-were-given-at-320px-chrome-beta/error-context.md",
-    "test-results/task-queue-tasks-stay-with-926df-er-they-were-given-at-320px-chrome-beta",
-    "test-results/task-queue-tasks-stay-with-67b3a-r-they-were-given-at-1280px-chrome-beta",
     "src/content/post/apache-iggy-intro.md",
     "src/content/post/getting-started-with-open-source.md",
-    "Untitled.base",
     "Untitled.canvas",
     "src/content/post/attachments/rust-compilation-dark.svg",
     "src/content/post/attachments/rust-compilation.dark.svg",
@@ -214,10 +217,6 @@
     "Readme.md",
     "Pasted image 20230920014219.png.md",
     "conflict-files-obsidian-git.md",
-    "src/content/templates/Untitled.md",
-    "src/content/post/hello-new-blog/index.mdx.md",
-    "src/content/post/hello-new-blog.mdx.md",
-    "src/content/post/hello-new-blog/hello-new-blog.mdx.md",
-    "src/content/post/hello-new-blog.md"
+    "src/content/templates/Untitled.md"
   ]
 }
