@@ -147,6 +147,10 @@ The hardware keeps cached copies of the same memory location consistent. We call
 
 In this example, Core 1 needs [exclusive access to the cache line](https://www.gem5.org/documentation/general_docs/ruby/MESI_Two_Level/) before it can write. The hardware marks Core 2’s copy as **invalid**. The next time Core 2 reads the count, it has to get a fresh copy of the line.
 
+> [!NOTE]
+> The basic units of data transfer in the CPU cache system are not individual bits and bytes, but cache lines. On most architectures, the size of a cache line is 64 bytes, meaning that all memory is divided in blocks of 64 bytes, and whenever you request (read or write) a single byte, you are also fetching all its 63 cache line neighbors whether your want them or not.
+> From [Algorithmica's CPU Cache Article](https://en.algorithmica.org/hpc/cpu-cache/cache-lines/)
+
 If the two cores take turns updating the count, ownership of the cache line can move back and forth between them. With Enactor, only the cart actor updates the count. Keeping that actor on one core can reduce this traffic.
 
 > [!TIP]
@@ -159,7 +163,7 @@ If the two cores take turns updating the count, ownership of the cache line can 
 >
 > On some machines, a group of CPU cores and the memory closest to them form a **NUMA node**. A core can usually read its own node’s memory faster than memory on another node. We call this [non-uniform memory access (NUMA)](https://docs.kernel.org/mm/numa.html).
 >
-> Read this wonderful article on [NUMA by Abhishek Upadhyay](https://blog.codingconfessions.com/i/190799146/numa-non-uniform-memory-access-the-physical-topology-of-memory) to understand this deeper.
+> Read this wonderful article on [NUMA by Abhinav Upadhyay](https://blog.codingconfessions.com/i/190799146/numa-non-uniform-memory-access-the-physical-topology-of-memory) to understand this deeper.
 >
 > In Arty's case, let's say we configure it with 2 workers, each pinned to a core on a different node. The data Task 1 needs is in Node 1’s memory.
 >
