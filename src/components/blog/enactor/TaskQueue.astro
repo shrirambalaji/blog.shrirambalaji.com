@@ -1,6 +1,8 @@
 ---
-import CircleCheck from "@coolicons/svg/line/round/circle-check.svg";
+// Arty's built-in ThreadPool: one pinned thread and one queue per worker, filled in turn.
+// See `Placement` in crates/arty/src/runtime/thread_pool.rs.
 import Grid from "@coolicons/svg/line/round/grid.svg";
+import Pin from "@coolicons/svg/line/round/pin.svg";
 import Queue from "@coolicons/svg/line/round/queue.svg";
 import Reload from "@coolicons/svg/line/round/reload.svg";
 import "./cache-diagrams.css";
@@ -11,45 +13,41 @@ const workers = [1, 2, 3, 4];
 <task-queue class="not-prose">
 	<figure class="cache-diagram">
 		<div class="flow">
-			<div class="lane queue">
-				<div class="label"><Queue aria-hidden="true" /> Task queue</div>
-				<div class="tasks waiting" aria-hidden="true"></div>
-			</div>
-			<div class="pool-label">
-				<div class="label"><Grid aria-hidden="true" /> Thread pool</div>
-				<span class="note">{workers.length} worker threads</span>
-			</div>
-			<div class="lane completed">
-				<div class="tasks done" aria-hidden="true"></div>
-				<div class="label">
-					<CircleCheck aria-hidden="true" /> Completed <span class="total"></span>
+			<code class="source">spawn_anywhere</code>
+			<div class="pool" role="group" aria-label="Arty’s thread pool with 4 workers">
+				<div class="columns">
+					{
+						workers.map((id) => (
+							<div class="column">
+								<span class="tip" aria-hidden="true" />
+								<div class="line" aria-hidden="true" />
+								<span class="label">
+									<Queue aria-hidden="true" /> Queue
+								</span>
+								<div class="worker" aria-hidden="true">
+									<div class="slot" />
+									<svg class="run-progress" viewBox="0 0 32 32">
+										<circle cx="16" cy="16" r="15" pathLength="1" />
+									</svg>
+								</div>
+								<span class="label">Worker {id}</span>
+								<span class="core">
+									<Pin aria-hidden="true" />
+									<span class="sr-only">pinned to</span> Core {id}
+								</span>
+							</div>
+						))
+					}
+				</div>
+				<div class="label title">
+					<Grid aria-hidden="true" /> Arty’s thread pool
 				</div>
 			</div>
-			<div
-				class="workers"
-				role="group"
-				aria-label={`Thread pool with ${workers.length} worker threads`}
-			>
-				{
-					workers.map(() => (
-						<div class="worker" aria-hidden="true">
-							<span class="tip" />
-							<div class="slot" />
-							<svg class="run-progress" viewBox="0 0 32 32">
-								<circle cx="16" cy="16" r="15" pathLength="1" />
-							</svg>
-						</div>
-					))
-				}
-				<span class="tip" aria-hidden="true"></span>
-			</div>
 		</div>
-		<figcaption aria-live="polite" aria-atomic="true">
-			What happens when there are more tasks than worker threads?
-		</figcaption>
+		<figcaption aria-live="polite" aria-atomic="true">Which worker gets each new task?</figcaption>
 		<div class="controls" hidden>
-			<button type="button" value="1">Add 1 task</button>
-			<button type="button" value="6">Add 6 tasks</button>
+			<button type="button" value="1">Spawn 1 task</button>
+			<button type="button" value="6">Spawn 6 tasks</button>
 			<button type="button" value="reset" aria-label="Reset" title="Reset" disabled>
 				<Reload width="16" height="16" aria-hidden="true" />
 			</button>
@@ -60,12 +58,11 @@ const workers = [1, 2, 3, 4];
 <script>
 	import { play } from "cuelume";
 
-	const MAX_WAITING = 8;
-	const MAX_SHOWN = 8;
-	const TRAVEL_TIME = 650;
-	const STAGGER = 120;
-	// Tasks take different amounts of time, so workers free up one by one.
-	const RUN_TIMES = [2600, 3400, 2200, 3000, 2400];
+	const MAX_WAITING = 3;
+	const TRAVEL_TIME = 700;
+	const STAGGER = 140;
+	// Task 1 runs long, so a free worker appears while Task 5 still waits behind it.
+	const RUN_TIMES = [5200, 2800, 3400, 2200, 3000, 2600];
 	const MOVE = "cubic-bezier(.65,0,.35,1)";
 	const OUT = "cubic-bezier(.23,1,.32,1)";
 
@@ -73,131 +70,159 @@ const workers = [1, 2, 3, 4];
 		private stop?: () => void;
 
 		connectedCallback() {
-			const queue = this.querySelector<HTMLElement>(".waiting")!;
-			const completed = this.querySelector<HTMLElement>(".done")!;
-			const total = this.querySelector<HTMLElement>(".total")!;
-			const workers = [...this.querySelectorAll<HTMLElement>(".worker")];
+			const source = this.querySelector<HTMLElement>(".source")!;
+			const columns = this.querySelector<HTMLElement>(".columns")!;
+			const workers = [...this.querySelectorAll<HTMLElement>(".column")].map((column, index) => ({
+				name: `Worker ${index + 1}`,
+				line: column.querySelector<HTMLElement>(".line")!,
+				slot: column.querySelector<HTMLElement>(".slot")!,
+				ring: column.querySelector(".run-progress circle")!,
+			}));
+			type Worker = (typeof workers)[number];
 			const caption = this.querySelector("figcaption")!;
 			const prompt = caption.textContent;
-			const adds = this.querySelectorAll<HTMLButtonElement>("button:not([value='reset'])");
+			const spawns = this.querySelectorAll<HTMLButtonElement>("button:not([value='reset'])");
 			const reset = this.querySelector<HTMLButtonElement>("button[value='reset']")!;
 			const reduced = matchMedia("(prefers-reduced-motion: reduce)");
-			const busy = new Set<HTMLElement>();
-			let started = 0;
+			let spawned = 0;
 			let finished = 0;
 			let run = 0;
 
+			const animates = (task: HTMLElement) => !task.dataset.instant && !reduced.matches;
+			const isFree = ({ line, slot }: Worker) => !line.childElementCount && !slot.childElementCount;
+
 			const update = () => {
-				const waiting = queue.childElementCount;
-				const idle = workers.length - busy.size;
-				adds.forEach((button) => {
-					button.disabled = waiting + Number(button.value) - idle > MAX_WAITING;
+				spawns.forEach((button) => {
+					const count = Number(button.value);
+					button.disabled = workers.some(({ line, slot }, index) => {
+						const turn = (index - (spawned % workers.length) + workers.length) % workers.length;
+						const extra = Math.ceil(Math.max(0, count - turn) / workers.length);
+						const canStart = slot.childElementCount ? 0 : 1;
+						return line.childElementCount + extra - canStart > MAX_WAITING;
+					});
 				});
-				reset.disabled = !busy.size && !finished;
-				total.textContent = finished ? String(finished) : "";
-				if (waiting) {
-					caption.textContent = `All ${workers.length} worker threads are busy. ${waiting} ${waiting === 1 ? "task waits" : "tasks wait"} in the queue.`;
-				} else if (busy.size) {
-					caption.textContent = `${busy.size} of ${workers.length} worker threads ${busy.size === 1 ? "is" : "are"} busy. The queue is empty.`;
+				reset.disabled = !spawned;
+
+				const free = workers.find(isFree);
+				const behind = workers.find(
+					({ line, slot }) => slot.childElementCount && line.childElementCount,
+				);
+				if (!spawned) {
+					caption.textContent = prompt;
+				} else if (finished === spawned) {
+					caption.textContent =
+						spawned === 1
+							? "Task 1 finished on the worker where it started."
+							: `All ${spawned} tasks finished on the workers where they started.`;
+				} else if (free && behind) {
+					caption.textContent = `${free.name} is free, but Task ${behind.line.firstElementChild!.textContent} stays in ${behind.name}’s queue.`;
 				} else {
-					caption.textContent = finished
-						? `The pool ran ${finished} ${finished === 1 ? "task" : "tasks"} and is ready for more.`
-						: prompt;
+					caption.textContent = "The pool gives each new task to the next worker in turn.";
 				}
 			};
 
-			const animates = (task: HTMLElement) => !task.dataset.instant && !reduced.matches;
-
-			// Follow the arrows: along the queue's row then down, or down then along the completed row.
-			const travel = (task: HTMLElement, from: DOMRect, corner: "across" | "down", delay = 0) => {
-				const to = task.getBoundingClientRect();
-				const x = from.left - to.left;
-				const y = from.top - to.top;
-				const first = corner === "across" ? Math.abs(x) : Math.abs(y);
-				return task.animate(
-					[
-						{ transform: `translate(${x}px, ${y}px)` },
-						{
-							transform: corner === "across" ? `translate(0px, ${y}px)` : `translate(${x}px, 0px)`,
-							offset: first / (Math.abs(x) + Math.abs(y) || 1),
-						},
-						{ transform: "translate(0px, 0px)" },
-					],
-					{ duration: TRAVEL_TIME, delay, easing: MOVE, fill: "backwards" },
-				).finished;
-			};
-
-			const work = async (worker: HTMLElement, task: HTMLElement, from: DOMRect, delay: number) => {
+			const start = async (worker: Worker) => {
+				const task = worker.line.firstElementChild as HTMLElement | null;
+				if (!task?.dataset.queued || worker.slot.childElementCount) return;
 				const id = run;
-				const time = RUN_TIMES[started++ % RUN_TIMES.length];
+				const from = task.getBoundingClientRect();
+				worker.slot.append(task);
+				const to = task.getBoundingClientRect();
 				try {
-					if (animates(task)) await travel(task, from, "across", delay);
+					const y = from.top - to.top;
+					if (animates(task)) {
+						for (const next of worker.line.children as HTMLCollectionOf<HTMLElement>) {
+							next.animate([{ translate: "0 calc(-100% - 0.25rem)" }, { translate: "0 0" }], {
+								duration: 180,
+								easing: OUT,
+							});
+						}
+						await task.animate([{ transform: `translateY(${y}px)` }, { transform: "none" }], {
+							duration: 260,
+							easing: MOVE,
+						}).finished;
+					}
 					task.dataset.state = "running";
-					await worker
-						.querySelector(".run-progress circle")!
-						.animate([{ strokeDashoffset: 1 }, { strokeDashoffset: 0 }], { duration: time })
-						.finished;
+					update();
+					await worker.ring.animate([{ strokeDashoffset: 1 }, { strokeDashoffset: 0 }], {
+						duration: RUN_TIMES[(Number(task.textContent) - 1) % RUN_TIMES.length],
+					}).finished;
 					if (id !== run) return;
 
-					// The worker is free as soon as the task ends, so it can take the next one.
-					const start = task.getBoundingClientRect();
-					task.dataset.state = "done";
-					completed.append(task);
-					if (completed.childElementCount > MAX_SHOWN) completed.firstElementChild!.remove();
-					busy.delete(worker);
-					finished++;
 					play("droplet", { emphasis: "subtle", volume: 0.14 });
-					dispatch();
-					if (animates(task)) await travel(task, start, "down");
-				} catch {
-					// Reset cancelled this task.
-				}
-			};
-
-			const dispatch = () => {
-				let sent = 0;
-				for (const worker of workers) {
-					const task = queue.lastElementChild as HTMLElement | null;
-					if (!task) break;
-					if (busy.has(worker)) continue;
-					const from = task.getBoundingClientRect();
-					busy.add(worker);
-					worker.querySelector(".slot")!.append(task);
-					void work(worker, task, from, sent++ * STAGGER);
-				}
-				if (sent) {
-					// The tasks left in the queue move up.
-					for (const task of queue.children as HTMLCollectionOf<HTMLElement>) {
-						if (!animates(task)) continue;
-						task.animate([{ translate: "-0.625rem" }, { translate: "0" }], {
-							duration: 180,
-							easing: OUT,
-						});
+					task.dataset.state = "done";
+					if (animates(task)) {
+						await task.animate(
+							[
+								{ opacity: 1, scale: 1 },
+								{ opacity: 1, scale: 1, offset: 0.5 },
+								{ opacity: 0, scale: 0.9 },
+							],
+							{ duration: 360, easing: OUT },
+						).finished;
+						if (id !== run) return;
 					}
+				} catch {
+					return; // Reset cancelled this task.
 				}
+				task.remove();
+				finished++;
+				void start(worker);
 				update();
 			};
 
-			adds.forEach((button) => {
+			// Down from spawn_anywhere, across the rail, then down into the worker's own queue.
+			const send = async (task: HTMLElement, worker: Worker, delay: number) => {
+				const id = run;
+				if (animates(task)) {
+					const to = task.getBoundingClientRect();
+					const from = source.getBoundingClientRect();
+					const rail = columns.getBoundingClientRect().top - to.top - to.height / 2;
+					const x = from.left + from.width / 2 - to.left - to.width / 2;
+					const y = from.bottom - to.top - to.height / 2;
+					const lengths = [Math.abs(rail - y), Math.abs(x), Math.abs(rail)];
+					const total = lengths[0] + lengths[1] + lengths[2];
+					try {
+						await task.animate(
+							[
+								{ transform: `translate(${x}px, ${y}px)`, opacity: 0 },
+								{
+									transform: `translate(${x}px, ${rail}px)`,
+									opacity: 1,
+									offset: lengths[0] / total,
+								},
+								{
+									transform: `translate(0px, ${rail}px)`,
+									offset: (lengths[0] + lengths[1]) / total,
+								},
+								{ transform: "translate(0px, 0px)" },
+							],
+							{ duration: TRAVEL_TIME, delay, easing: MOVE, fill: "backwards" },
+						).finished;
+					} catch {
+						return; // Reset cancelled this task.
+					}
+					if (id !== run) return;
+				}
+				task.dataset.queued = "true";
+				void start(worker);
+				update();
+			};
+
+			spawns.forEach((button) => {
 				button.onclick = (event) => {
 					play("select", { volume: 0.32 });
 					for (let i = 0; i < Number(button.value); i++) {
+						const worker = workers[spawned % workers.length];
 						const task = document.createElement("span");
 						task.className = "dot";
 						task.dataset.state = "waiting";
+						task.textContent = String(++spawned);
 						if (!event.detail) task.dataset.instant = "true";
-						queue.prepend(task);
-						if (animates(task)) {
-							task.animate(
-								[
-									{ opacity: 0, scale: 0.9 },
-									{ opacity: 1, scale: 1 },
-								],
-								{ duration: 160, easing: OUT },
-							);
-						}
+						worker.line.append(task);
+						void send(task, worker, i * STAGGER);
 					}
-					dispatch();
+					update();
 				};
 			});
 
@@ -205,14 +230,13 @@ const workers = [1, 2, 3, 4];
 				run++;
 				this.getAnimations({ subtree: true }).forEach((animation) => animation.cancel());
 				this.querySelectorAll(".dot").forEach((task) => task.remove());
-				busy.clear();
-				started = finished = 0;
+				spawned = finished = 0;
 				update();
 			};
 			reset.onclick = (event) => {
 				play("select", { volume: 0.32 });
 				clear();
-				if (!event.detail) adds[0].focus({ preventScroll: true });
+				if (!event.detail) spawns[0].focus({ preventScroll: true });
 			};
 			this.stop = clear;
 			update();
@@ -232,23 +256,87 @@ const workers = [1, 2, 3, 4];
 		display: block;
 	}
 	.flow {
-		--dot: 1.375rem;
-		--row: 2.25rem;
-		--gap: 1.75rem;
+		--dot: 1.5rem;
+		--stem: 1.75rem;
+		--drop: 1.5rem;
 		--waiting: var(--blue);
 		--running: light-dark(#c2560a, #ffbb76);
 		--done: light-dark(#1f7a4d, #7fd6a6);
+	}
+	.source {
+		position: relative;
+		display: inline-block;
+		margin-bottom: 1rem;
+		padding: 0.375rem 0.75rem;
+		border: 1px solid var(--edge);
+		border-radius: 0.5rem;
+		font: 550 0.9em/1.4 var(--font-mono, ui-monospace, monospace);
+	}
+	/* The stem goes from spawn_anywhere to the rail inside the pool. */
+	.source::after {
+		content: "";
+		position: absolute;
+		top: 100%;
+		left: calc(50% - 0.75px);
+		height: calc(var(--stem) + 1px);
+		border-left: 1.5px solid var(--edge);
+	}
+	.pool {
+		padding: calc(var(--stem) - 1rem) clamp(0.25rem, 2cqi, 1.25rem) 1rem;
+		border: 1px dashed var(--edge);
+		border-radius: 1rem;
+	}
+	.columns {
+		position: relative;
 		display: grid;
-		grid-template-columns: minmax(6.75rem, 34%) 1fr;
-		grid-template-rows: auto var(--box) auto;
-		row-gap: var(--gap);
-		--box: clamp(2.375rem, 11cqi, 4rem);
-		text-align: left;
+		grid-template-columns: repeat(4, 1fr);
+	}
+	.columns::before {
+		content: "";
+		position: absolute;
+		inset: -0.75px calc(12.5% - 0.75px) auto;
+		border-top: 1.5px solid var(--edge);
+	}
+	.column {
+		position: relative;
+		display: grid;
+		justify-items: center;
+		padding-top: var(--drop);
+	}
+	.column::before {
+		content: "";
+		position: absolute;
+		top: 0;
+		left: calc(50% - 0.75px);
+		height: var(--drop);
+		border-left: 1.5px solid var(--edge);
+	}
+	.tip {
+		position: absolute;
+		top: calc(var(--drop) - 9px);
+		width: 7px;
+		height: 7px;
+		border: solid var(--edge);
+		border-width: 0 1.5px 1.5px 0;
+		transform: rotate(45deg);
+	}
+	.line {
+		display: flex;
+		flex-direction: column-reverse;
+		align-items: center;
+		gap: 0.25rem;
+		width: 2.375rem;
+		height: calc(3 * var(--dot) + 1.375rem);
+		padding-block: 0.4rem;
+		border: 1px solid var(--edge);
+		border-radius: 99px;
 	}
 	.label {
 		display: flex;
 		align-items: center;
-		gap: 0.375rem;
+		justify-content: center;
+		gap: 0.3rem;
+		margin-top: 0.5rem;
 		font-weight: 550;
 		white-space: nowrap;
 	}
@@ -257,55 +345,57 @@ const workers = [1, 2, 3, 4];
 		width: 1.15em;
 		height: 1.15em;
 	}
-	.queue .label {
-		margin-bottom: 0.625rem;
+	.worker {
+		position: relative;
+		display: grid;
+		place-items: center;
+		width: 3.25rem;
+		height: 3.25rem;
+		margin-top: 1rem;
+		border: 1px solid var(--edge);
+		border-radius: 0.625rem;
 	}
-	.completed .label {
-		margin-top: 0.625rem;
-	}
-	.note {
+	.core {
+		display: flex;
+		align-items: center;
+		gap: 0.2rem;
+		margin-top: 0.125rem;
 		font-size: 0.9em;
 		color: var(--color-muted);
 		white-space: nowrap;
 	}
-	.total {
-		font-weight: 400;
-		color: var(--color-muted);
-		font-variant-numeric: tabular-nums;
+	.core :global(svg) {
+		width: 1.1em;
+		height: 1.1em;
 	}
-	.pool-label {
-		grid-area: 2 / 1;
-		align-self: center;
+	.title {
+		margin-top: 1.25rem;
 	}
-	.queue {
-		grid-area: 1 / 1;
+	.slot {
+		display: grid;
+		place-items: center;
+		width: calc(var(--dot) + 2px);
+		height: calc(var(--dot) + 2px);
+		border-radius: 50%;
+		outline: 1.5px dashed var(--edge);
 	}
-	.completed {
-		grid-area: 3 / 1;
-	}
-	.tasks {
-		display: flex;
-		align-items: center;
-		height: var(--row);
-		padding-inline: 0.375rem;
-		border: 1px solid var(--edge);
-		border-radius: 99px;
-	}
-	.waiting {
-		justify-content: flex-end;
-	}
-	.tasks :global(.dot + .dot) {
-		margin-left: calc(0.625rem - var(--dot));
+	.worker :global(.slot:has(.dot)) {
+		outline-color: transparent;
 	}
 	.flow :global(.dot) {
 		position: relative;
 		z-index: 1;
 		flex: none;
+		display: grid;
+		place-items: center;
 		width: var(--dot);
 		height: var(--dot);
 		border: 1.5px solid var(--state);
 		border-radius: 50%;
-		background: color-mix(in srgb, var(--state) 30%, hsl(var(--theme-bg)));
+		background: color-mix(in srgb, var(--state) 22%, hsl(var(--theme-bg)));
+		font-size: 0.75rem;
+		font-weight: 600;
+		line-height: 1;
 		transition:
 			background-color 200ms ease,
 			border-color 200ms ease;
@@ -319,86 +409,11 @@ const workers = [1, 2, 3, 4];
 	.flow :global(.dot[data-state="done"]) {
 		--state: var(--done);
 	}
-
-	/* One rail leaves the queue and drops into each worker. Another collects finished tasks. */
-	.workers {
-		--reach: calc(var(--gap) + var(--row) / 2);
-		grid-area: 2 / 2;
-		position: relative;
-		display: grid;
-		grid-template-columns: repeat(4, 1fr);
-		justify-items: center;
-		margin-left: 0.5rem;
-	}
-	.workers::before,
-	.workers::after {
-		content: "";
-		position: absolute;
-		left: -0.5rem;
-		right: calc(12.5% - 0.75px);
-		border-top: 1.5px solid var(--edge);
-	}
-	.workers::before {
-		top: calc(-1 * var(--reach));
-	}
-	.workers::after {
-		bottom: calc(-1 * var(--reach));
-	}
-	.worker {
-		position: relative;
-		display: grid;
-		place-items: center;
-		width: var(--box);
-		height: var(--box);
-		border: 1px solid var(--edge);
-		border-radius: 0.625rem;
-	}
-	.worker::before,
-	.worker::after {
-		content: "";
-		position: absolute;
-		left: calc(50% - 0.75px);
-		height: var(--reach);
-		border-left: 1.5px solid var(--edge);
-	}
-	.worker::before {
-		bottom: 100%;
-	}
-	.worker::after {
-		top: 100%;
-	}
-	.tip {
-		position: absolute;
-		width: 7px;
-		height: 7px;
-		border: solid var(--edge);
-		border-width: 0 1.5px 1.5px 0;
-	}
-	.worker .tip {
-		bottom: calc(100% + 2px);
-		transform: rotate(45deg);
-	}
-	.workers > .tip {
-		left: calc(-0.5rem + 2px);
-		bottom: calc(-1 * var(--reach) - 2.75px);
-		transform: rotate(135deg);
-	}
-	.worker :global(.slot:has([data-state="running"])) {
-		outline-color: transparent;
-	}
-	.slot {
-		display: grid;
-		width: calc(var(--dot) + 2px);
-		height: calc(var(--dot) + 2px);
-		place-items: center;
-		border-radius: 50%;
-		outline: 1.5px dashed var(--edge);
-	}
 	/* The ring closes around a task as it runs. */
 	.run-progress {
 		position: absolute;
-		width: 2rem;
-		height: 2rem;
+		width: 2.125rem;
+		height: 2.125rem;
 		color: var(--running);
 		transform: rotate(-90deg);
 	}
