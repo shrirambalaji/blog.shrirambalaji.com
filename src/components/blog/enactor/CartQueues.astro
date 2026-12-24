@@ -1,0 +1,421 @@
+---
+import Reload from "@coolicons/svg/line/round/reload.svg";
+import Cart from "@coolicons/svg/line/round/shopping-cart.svg";
+import "./cache-diagrams.css";
+---
+
+<cart-queues class="not-prose">
+	<figure class="cache-diagram" data-step="both">
+		<div class="drawing" aria-hidden="true">
+			<span class="name"><Cart width="17" height="17" /> Cart inbox</span>
+			<span>In the cart</span>
+			<div class="slots">
+				<span></span><span></span>
+				<span class="remove"><b>−</b> Remove</span>
+				<span class="add"><b>+</b> Add</span>
+			</div>
+			<div class="state">Empty</div>
+			<div class="connection">
+				<div class="wake">
+					<span>wake()</span>
+					<svg width="14" height="9" viewBox="0 0 14 9">
+						<path d="M1 1l6 6 6-6"></path>
+					</svg>
+					<i></i>
+				</div>
+			</div>
+			<span class="name">Worker 1’s ready queue</span>
+			<span>Running</span>
+			<div class="thread">
+				<div class="destination"></div>
+				<div class="other">2</div>
+				<div class="task"><span>1</span><small>Cart task</small></div>
+			</div>
+		</div>
+		<figcaption aria-live="polite" aria-atomic="true">
+			Two messages wait in the inbox. Only one cart task is ready to run.
+		</figcaption>
+		<div class="controls" hidden>
+			<button type="button" value="add"><b>+</b> Add</button>
+			<button type="button" value="remove" disabled><b>−</b> Remove</button>
+			<button type="button" value="run" disabled>Run cart</button>
+			<button type="button" value="reset" aria-label="Reset" title="Reset" disabled>
+				<Reload width="16" height="16" aria-hidden="true" />
+			</button>
+		</div>
+	</figure>
+</cart-queues>
+
+<script>
+	import { play } from "cuelume";
+
+	const captions = {
+		waiting: "Task 2 is running. The cart task is waiting for a message.",
+		add: "Add wakes the cart task. Worker 1 is still running Task 2.",
+		both: "Two messages wait in the inbox. Only one cart task is ready to run.",
+		running: "Task 2 finishes. Worker 1 polls the cart task.",
+		added: "The cart has one copy of Dune. The same task takes Remove next.",
+		done: "The cart task handled Add, then Remove. The cart is empty again.",
+	};
+
+	class CartQueues extends HTMLElement {
+		private cancel?: () => void;
+
+		connectedCallback() {
+			const figure = this.querySelector("figure")!;
+			const caption = this.querySelector("figcaption")!;
+			const state = this.querySelector(".state")!;
+			const [add, remove, run, reset] = this.querySelectorAll("button");
+			const reduced = matchMedia("(prefers-reduced-motion: reduce)");
+			let timer: number;
+
+			const show = (step: keyof typeof captions) => {
+				figure.dataset.step = step;
+				state.textContent = step === "added" ? "Dune × 1" : "Empty";
+				caption.textContent = captions[step];
+				add.disabled = step !== "waiting";
+				remove.disabled = step !== "add";
+				run.disabled = step !== "both";
+				reset.disabled = step === "waiting";
+			};
+
+			const clear = () => {
+				clearTimeout(timer);
+				figure.dataset.instant = "true";
+				show("waiting");
+			};
+			this.cancel = clear;
+			clear();
+			const controls = this.querySelector<HTMLElement>(".controls")!;
+			controls.hidden = false;
+			controls.onclick = (event) => {
+				const button = event.target instanceof Element && event.target.closest("button");
+				if (!button || button.disabled) return;
+				const keyboard = event.detail === 0;
+				const instant = keyboard || reduced.matches;
+				figure.dataset.instant = String(instant);
+				play("select", { volume: 0.32 });
+
+				switch (button.value) {
+					case "add":
+						show("add");
+						if (keyboard) remove.focus({ preventScroll: true });
+						break;
+					case "remove":
+						show("both");
+						if (keyboard) run.focus({ preventScroll: true });
+						break;
+					case "run":
+						if (instant) {
+							show("done");
+							if (keyboard) reset.focus({ preventScroll: true });
+							break;
+						}
+						// Slow down a single poll so readers can see both changes to the cart.
+						show("running");
+						timer = window.setTimeout(() => {
+							show("added");
+							timer = window.setTimeout(() => show("done"), 1450);
+						}, 1100);
+						break;
+					case "reset":
+						clear();
+						if (keyboard) add.focus({ preventScroll: true });
+				}
+			};
+		}
+
+		disconnectedCallback() {
+			this.cancel?.();
+		}
+	}
+	customElements.define("cart-queues", CartQueues);
+</script>
+
+<style>
+	cart-queues {
+		display: block;
+	}
+	.drawing {
+		overflow: clip;
+		--inbox: 72%;
+		--state: 20%;
+		--head: 63%;
+		--running: 90%;
+		--paper: hsl(var(--theme-bg));
+		--size: 2rem;
+		display: grid;
+		grid-template-columns: var(--inbox) var(--state);
+		justify-content: space-between;
+		align-items: center;
+		row-gap: 0.625rem;
+		font-weight: 500;
+	}
+	.name {
+		display: flex;
+		align-items: center;
+		gap: 0.35rem;
+	}
+	.slots,
+	.state {
+		display: grid;
+		align-items: center;
+		height: 3.625rem;
+		border: 1px solid;
+		border-radius: 0.55rem;
+	}
+	.slots {
+		position: relative;
+		grid-template-columns: repeat(4, 1fr);
+	}
+	.slots::before {
+		content: "";
+		position: absolute;
+		inset: 0 25%;
+		border-inline: 1px solid var(--edge);
+	}
+	.slots::after {
+		content: "";
+		position: absolute;
+		inset: 0 auto 0 50%;
+		border-left: 1px solid var(--edge);
+	}
+	.state {
+		color: var(--color-muted);
+	}
+	[data-step="added"] .state {
+		color: var(--blue);
+	}
+	b {
+		color: light-dark(#10763b, #59d78b);
+		font-size: 1.1em;
+	}
+	.remove b,
+	[value="remove"] b {
+		color: light-dark(#c22a36, #ff777e);
+	}
+	.connection {
+		grid-column: 1/-1;
+		position: relative;
+		height: 2.875rem;
+	}
+	.wake {
+		position: absolute;
+		left: var(--head);
+		top: -4px;
+		height: calc(100% + 2.2rem);
+		width: 1.5px;
+		color: var(--blue);
+		background: currentColor;
+	}
+	.wake span {
+		position: absolute;
+		right: 0.75rem;
+		top: 25%;
+		font: 0.875em var(--font-mono, monospace);
+	}
+	.wake svg {
+		position: absolute;
+		bottom: -2px;
+		left: 50%;
+		transform: translateX(-50%);
+	}
+	.thread {
+		grid-column: 1/-1;
+		position: relative;
+		height: 2.75rem;
+		margin-bottom: 1.6rem;
+	}
+	.thread::before {
+		content: "";
+		position: absolute;
+		inset: 50% calc(100% - var(--running)) auto 0;
+		border-top: 1.5px solid var(--edge);
+	}
+	.destination,
+	.other,
+	.task {
+		position: absolute;
+		top: 50%;
+		left: var(--running);
+		translate: -50% -50%;
+		width: var(--size);
+		height: var(--size);
+	}
+	.destination {
+		background: var(--paper);
+		border-radius: 50%;
+		border: 1px solid var(--edge);
+		width: calc(var(--size) + 0.625rem);
+		height: calc(var(--size) + 0.625rem);
+	}
+	.other,
+	.task span {
+		display: grid;
+		place-items: center;
+		background: var(--color-ember);
+		color: var(--paper);
+		font-size: 0.9em;
+		font-weight: 600;
+		border-radius: 50%;
+	}
+	.task {
+		/* The front message, wake signal and ready task share a center line. */
+		width: calc(var(--running) - var(--head));
+		left: var(--head);
+		translate: 0 -50%;
+		color: var(--blue);
+	}
+	.task span {
+		width: var(--size);
+		height: var(--size);
+		translate: -50% 0;
+		background: var(--blue);
+	}
+	.task small {
+		position: absolute;
+		top: calc(100% + 0.55rem);
+		left: 0;
+		translate: -50% 0;
+		font-size: 0.9em;
+		white-space: nowrap;
+	}
+	:is([data-step="added"], [data-step="done"]) .remove {
+		transform: translateX(100%);
+	}
+	[data-step="done"] :is(.task, .add, .remove, .wake),
+	[data-step="waiting"] :is(.task, .add, .remove, .wake),
+	[data-step="add"] .remove,
+	[data-step="added"] .add,
+	:is([data-step="running"], [data-step="added"], [data-step="done"]) :is(.other, .wake) {
+		opacity: 0;
+	}
+	:is([data-step="running"], [data-step="added"], [data-step="done"]) .task {
+		transform: translateX(100%);
+		color: var(--color-ember);
+	}
+	:is([data-step="running"], [data-step="added"], [data-step="done"]) .task span {
+		background: var(--color-ember);
+	}
+	figcaption {
+		min-height: 3em;
+		align-content: center;
+		margin: 0.875rem 0 0.75rem;
+		text-wrap: balance;
+	}
+	.controls:not([hidden]) {
+		display: flex;
+		justify-content: center;
+		gap: 0.5rem;
+	}
+	button {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		gap: 0.25em;
+		min-width: 44px;
+		min-height: 44px;
+		padding: 0 clamp(0.35rem, 1.75cqi, 1rem);
+		border: 1px solid var(--edge);
+		border-radius: 0.5625rem;
+		background: transparent;
+		color: inherit;
+		font: inherit;
+		cursor: pointer;
+	}
+	[value="reset"] {
+		padding: 0;
+	}
+	button:disabled {
+		opacity: 0.45;
+		cursor: default;
+	}
+	button:focus-visible {
+		outline: 2px solid currentColor;
+		outline-offset: 3px;
+	}
+	@media (hover: hover) and (pointer: fine) {
+		button:enabled:hover {
+			background: color-mix(in srgb, currentColor 5%, transparent);
+		}
+	}
+	@media (prefers-reduced-motion: no-preference) {
+		button {
+			transition: transform 100ms var(--ease-out-ui);
+		}
+		button:enabled:active:not(:focus-visible) {
+			transform: scale(0.97);
+			transition-duration: 140ms;
+		}
+		[data-instant="false"] :is(.add, .remove, .other, .task) {
+			transition:
+				opacity 150ms var(--ease-out-ui),
+				transform 480ms cubic-bezier(0.32, 0.72, 0, 1);
+		}
+		[data-instant="false"][data-step="add"] .wake i {
+			position: absolute;
+			inset: 0;
+			animation: notify 850ms linear forwards;
+		}
+		[data-instant="false"][data-step="add"] .wake i::before {
+			content: "";
+			display: block;
+			width: 9px;
+			height: 9px;
+			border-radius: 50%;
+			background: currentColor;
+			translate: calc(-50% + 0.75px) -50%;
+		}
+		[data-instant="false"][data-step="add"] .task {
+			transition-delay: 780ms;
+		}
+	}
+	@keyframes notify {
+		from {
+			transform: translateY(0);
+		}
+		90% {
+			opacity: 1;
+		}
+		to {
+			transform: translateY(100%);
+			opacity: 0;
+		}
+	}
+	@container (max-width: 32rem) {
+		.drawing {
+			--inbox: 68%;
+			--state: 26%;
+			--head: 51%;
+			--running: 87%;
+			--size: 1.75rem;
+		}
+		.slots {
+			grid-template-columns: 1fr 1fr;
+		}
+		.slots :empty,
+		.slots::before {
+			display: none;
+		}
+		.name {
+			font-size: 0.95em;
+		}
+		.connection + .name {
+			max-width: 70%;
+			text-align: left;
+			text-wrap: balance;
+		}
+		figcaption {
+			min-height: 4.2em;
+		}
+		.wake span {
+			top: 17%;
+		}
+		.connection {
+			height: 3.25rem;
+		}
+		.controls:not([hidden]) {
+			gap: 0.3rem;
+		}
+	}
+</style>

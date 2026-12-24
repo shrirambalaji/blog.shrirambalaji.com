@@ -15,7 +15,7 @@ import "./cache-diagrams.css";
 						</span>
 						<div class="layer">
 							<span>Cache line</span>
-							<strong>count = 1</strong>
+							<strong>count = 0</strong>
 						</div>
 					</div>
 				))
@@ -36,7 +36,7 @@ import "./cache-diagrams.css";
 			</button>
 		</div>
 		<figcaption aria-live="polite" aria-atomic="true">
-			Both cores have a cached count of 1.
+			Both cores have a cached count of 0.
 		</figcaption>
 	</figure>
 </cache-coherence>
@@ -63,13 +63,13 @@ import "./cache-diagrams.css";
 				left.classList.toggle("updated", step !== "start");
 				right.classList.toggle("invalid", step === "invalid");
 				right.classList.toggle("updated", step === "fresh");
-				left.querySelector("strong")!.textContent = step === "start" ? "count = 1" : "count = 2";
-				right.querySelector("strong")!.textContent = step === "fresh" ? "count = 2" : "count = 1";
+				left.querySelector("strong")!.textContent = step === "start" ? "count = 0" : "count = 1";
+				right.querySelector("strong")!.textContent = step === "fresh" ? "count = 1" : "count = 0";
 				right.querySelector("span")!.textContent = step === "invalid" ? "Invalid" : "Cache line";
 				caption.textContent = {
-					start: "Both cores have a cached count of 1.",
-					invalid: "Core 1 writes 2. Core 2 can no longer use its copy.",
-					fresh: "Core 2 gets a fresh copy and reads 2.",
+					start: "Both cores have a cached count of 0.",
+					invalid: "Core 1 writes 1. Core 2 can no longer use its copy.",
+					fresh: "Core 2 gets a fresh copy and reads 1.",
 				}[step];
 			};
 

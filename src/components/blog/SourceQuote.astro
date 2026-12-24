@@ -5,15 +5,26 @@ interface Props {
 	author: string;
 	title: string;
 	href: string;
+	paraphrase?: boolean;
 }
 
-const { author, title, href } = Astro.props;
+const { author, title, href, paraphrase = false } = Astro.props;
 ---
 
 <figure class="source-quote not-prose">
-	<blockquote cite={href}>“<slot />”</blockquote>
+	{
+		paraphrase ? (
+			<div class="paraphrase">
+				<slot />
+			</div>
+		) : (
+			<blockquote cite={href}>
+				“<slot />”
+			</blockquote>
+		)
+	}
 	<figcaption>
-		<span>{author}</span>
+		<span>{paraphrase && "Paraphrased from "}{author}</span>
 		<cite><a href={href}>{title}<ArrowUpRight aria-hidden="true" /></a></cite>
 	</figcaption>
 </figure>
@@ -26,15 +37,18 @@ const { author, title, href } = Astro.props;
 		container-type: inline-size;
 	}
 	blockquote {
-		margin: 0;
 		text-indent: -0.45em;
+	}
+	blockquote,
+	.paraphrase {
+		margin: 0;
 		font-size: 1rem;
 		line-height: 1.65;
 		letter-spacing: -0.01em;
 		text-wrap: pretty;
 	}
-	/* MDX wraps multiline quotes in a paragraph between the two quotation marks. */
-	blockquote > :global(p:only-child) {
+	/* MDX wraps multiline text in a paragraph. */
+	:is(blockquote, .paraphrase) > :global(p:only-child) {
 		display: inline;
 	}
 	figcaption {

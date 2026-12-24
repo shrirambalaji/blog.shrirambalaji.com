@@ -16,8 +16,10 @@ coverImage:
 draft: true
 ---
 
+import Alice from "./alice.svg";
 import SourceQuote from "../../../components/blog/SourceQuote.astro";
 import ActorInbox from "../../../components/blog/enactor/ActorInbox.astro";
+import CartQueues from "../../../components/blog/enactor/CartQueues.astro";
 import CacheCoherence from "../../../components/blog/enactor/CacheCoherence.astro";
 import FerrisAsks from "../../../components/blog/FerrisAsks.astro";
 import CoreLayout from "../../../components/blog/enactor/CoreLayout.astro";
@@ -28,25 +30,35 @@ import TaskTimeline from "../../../components/blog/enactor/TaskTimeline.astro";
 
 ## Why actors?
 
-I worked on Microsoft 365, building large-scale event processing infrastructure in Rust. We had to process a continuous stream of events concurrently, while preserving the order of events.
+I worked on a large-scale stream processing engine in Rust for Microsoft 365. One problem we ran into was that too many parts of the pipeline updated the same state.
 
-Now, we already had a stream processing engine that did most of this for a long time. There was a lot of shared mutable state, and over time the different components of the engine had become too tightly coupled.
+Now, you _could_ throw in a bunch of locks to protect that state and call it a day. But figuring out who updates what and when gets messy over time (don't ask me how I know!).
 
-What if only one component could update that state and everyone else just sent it a message? That's the **[actor model](https://www.brianstorti.com/the-actor-model/)**.
+What if only one component owned that state and everyone else just sent it a message?
+
+That's what I liked about the **[actor model](https://www.brianstorti.com/the-actor-model/)**. Each actor owns its state and handles one message at a time.
 
 <SourceQuote
-	author="Microsoft Research, 2014"
-	title="Orleans: Distributed Virtual Actors for Programmability and Scalability"
-	href="https://www.microsoft.com/en-us/research/wp-content/uploads/2016/02/Orleans-MSR-TR-2014-41.pdf#page=1"
+	paraphrase
+	author="Rajesh K. Karmani and Gul Agha"
+	title="Actors, p. 1"
+	href="https://osl.cs.illinois.edu/media/papers/karmani-2011-actors.pdf#page=1"
 >
-	Actors allow building a stateful middle tier that has the performance benefits of a cache with
-	data locality and the semantic and consistency benefits of encapsulated entities via
-	application-specific operations.
+	An **Actor** is an independent unit of computation that communicates with other actors by sending and receiving messages asynchronously.
 </SourceQuote>
 
-Let's take a look at this, with an interactive example of a shopping cart. Alice adds a copy of [_Dune_](<https://en.wikipedia.org/wiki/Dune_(novel)>) to her cart. Before the cart finishes adding it, she changes her mind and removes it. What happens to the two requests?
+A stream processing pipeline is a natural fit for the actor model. Each stage can run as an actor, processing incoming events and passing the results on to the next stage. [High-Throughput Stream Processing with Actors by  Rinaldi et al.,](https://pages.di.unipi.it/mencagli/downloads/Preprint-AGERE-2020.pdf#page=2) shows how a single stage can also use several actors in parallel.
 
-Each request from Alice is a **Message**. The actor’s **Inbox** holds the messages until the actor can process them. Its **State** records how many books are in the cart.
+<div class="flex items-start gap-4 sm:items-center sm:gap-6">
+<Alice width="64" height="108" class="mt-3 h-auto w-14 shrink-0 sm:mt-0 sm:w-16" />
+<div>
+
+Let's try to understand actors with Alice's bookstore. Alice is testing the shopping cart on her website. She clicks **Add** to put a copy of [_Dune_](<https://en.wikipedia.org/wiki/Dune_(novel)>) in her cart. Before the cart finishes updating, she changes her mind and clicks **Remove**.
+
+</div>
+</div>
+
+In this example, we model Alice's cart as an **Actor**. Each click sends a **Message** to the cart's **Inbox**. Only the cart actor can update its **State**, the number of copies of each book in the cart.
 
 ```rust
 #[derive(Debug, PartialEq, Eq, Hash)]
@@ -74,13 +86,15 @@ Alice can send `Remove` before the cart finishes processing `Add`. That’s what
 	Actors are asynchronous, autonomous objects which interact by message-passing.
 </SourceQuote>
 
-Only the cart actor can change its state. It handles one message at a time, so `Remove` waits in the inbox until `Add` finishes.
+In this example, `Add` enters the inbox first. Even if Alice clicks **Remove** while the cart is still handling `Add`, the cart finishes `Add` before it starts `Remove`.
 
 ## Why yet another actor framework?
 
-In async Rust, we can run each actor as a **task**. A task is a unit of work. The **async runtime** decides when and where each task runs.
+In Enactor, one async **task** runs the cart's [message loop](https://github.com/microsoft/oxidizer/blob/ffc8d2f9a44064213469694e83e5c3bf02368019/crates/enactor/src/system.rs#L519-L523). After each update, the loop calls `inbox.recv().await` to get the next message.
 
-A **worker** is just an OS thread that runs these tasks. When a task needs to wait for data, it can give up the thread so another task can run. We call this **yielding**.
+When the cart finishes `Add`, `Remove` may already be in the inbox. In that case, the task can handle both messages without giving up the thread.
+
+Now suppose Alice stops clicking. After `Remove`, the cart tries to receive another message. This time, the inbox is empty and the task *yields*. The **async runtime** can use that same OS thread, or **worker**, to run another task.
 
 > [!TIP]
 >
@@ -91,24 +105,27 @@ A **worker** is just an OS thread that runs these tasks. When a task needs to wa
 > 	<span class="tip-title">How Rust runs async tasks</span>
 > </summary>
 >
-> In Rust, async work is _lazy_. When you call an `async fn`, you get a **Future**. It’s a state machine that does nothing until you poll it.
+> When you call an `async fn` in Rust, you get a **Future**. It's _lazy_. The function body only starts to run when something polls that future.
 >
-> So you need an engine that polls this async work to check “Are we there yet?”. That’s the **executor**.
+> When we spawn a task, we give the **executor** a future to run. For the cart, that future runs the whole message loop. The executor calls [`poll`](https://doc.rust-lang.org/std/future/trait.Future.html#tymethod.poll) to ask “Are we there yet?” The future returns `Poll::Ready` with a result or `Poll::Pending` if it needs another poll.
 >
-> In async Rust, a task is a top-level (or root) future that has been handed over to an executor (like Tokio or async-std) to be driven to completion.
+> An [`.await` can complete without yielding](https://doc.rust-lang.org/reference/expressions/await-expr.html). If the future we're awaiting returns `Ready`, execution continues in the same poll. If it returns `Pending`, the enclosing async function suspends.
 >
 > <TaskTimeline />
 >
-> Task 1 needs more data, so its future returns `Pending`. The executor can run Task 2 on the same thread. When the data arrives, the runtime wakes Task 1. On the next poll, its future returns `Ready` and Task 1 finishes.
+> In the diagram, Task 1 needs more data, so its future returns `Pending`. The executor can run Task 2 on the same thread. When the data arrives, a wakeup tells the executor to poll Task 1 again. In this example, the next poll returns `Ready` and Task 1 finishes.
 >
 > </details>
 
-We wanted our actors to run on [Arty](https://github.com/microsoft/oxidizer/tree/main/crates/arty), Microsoft's thread-per-core async runtime built as part of the [Oxidizer project](https://github.com/microsoft/oxidizer). At the time, Kameo and Actix used Tokio, and Ractor supported both Tokio and async-std.
+When Alice clicks **Add** again, will the cart task resume on the same worker?
+
+With [Arty](https://github.com/microsoft/oxidizer/blob/ffc8d2f9a44064213469694e83e5c3bf02368019/crates/arty/src/lib.rs#L17-L25), yes. A task stays on the same worker for its lifetime.
+
+Arty is Microsoft's thread-per-core async runtime, part of the [Oxidizer project](https://github.com/microsoft/oxidizer). We wanted an actor framework that could run on it. At the time, Kameo and Actix used Tokio, and Ractor supported both Tokio and async-std.
 
 [xtra](https://github.com/Restioson/xtra) can run on Arty, but it requires both [actors](https://docs.rs/xtra/0.6.0/xtra/trait.Actor.html) and [handler futures](https://docs.rs/xtra/0.6.0/xtra/trait.Handler.html) to implement `Send`. That means they must be safe to move between threads.
 
-{/* After microsoft/oxidizer#1202 merges, link to the merged design document. */}
-We wanted to [pin each actor to a core](https://github.com/microsoft/oxidizer/blob/3371e0b472a3b9d5a32b09790c990e949cfd84c8/crates/enactor/docs/design.md#why-build-on-arty) and let the actor keep state that can only be used on that thread.
+We wanted to [create an actor on its worker](https://github.com/microsoft/oxidizer/blob/ffc8d2f9a44064213469694e83e5c3bf02368019/crates/enactor/src/system.rs#L212-L219) and let it stay there, even if the actor itself was `!Send`.
 
 Hence, I built Enactor.
 
@@ -126,15 +143,13 @@ Hence, I built Enactor.
 	running.
 </SourceQuote>
 
-A **thread-per-core runtime** applies the same idea to async tasks. In Arty, tasks never move between threads, and workers _can be_ pinned to cores. So each worker has its own queue of tasks, and a task stays on the worker where it started.
+A **thread-per-core runtime** applies the same principle to async tasks. In Arty, tasks never move between threads, and workers _can be_ pinned to cores. So each worker has its own queue of tasks, and a task stays on the worker where it started.
 
-Arty uses a [thread pool](https://github.com/microsoft/oxidizer/blob/main/crates/arty/docs/DESIGN.md#threads) to create the workers we talked about earlier. A **thread pool** is a set of worker threads that the runtime can reuse. Each worker can run many tasks, one at a time.
+Arty uses a [thread pool](https://github.com/microsoft/oxidizer/blob/main/crates/arty/docs/DESIGN.md#threads) to create the workers we talked about earlier. A **thread pool** is a set of worker threads that the runtime can reuse and each worker can run many tasks, one at a time.
 
-Let's go back to our bookstore. Think of each worker as a bookseller, and each task is a customer who needs help. A bookseller helps one customer, then calls the next person in line. The thread pool is all the booksellers on shift.
+Think of the checkout counters in Alice's bookstore. Each bookseller is a worker. Together, the booksellers on shift make up the thread pool. Each can work on one cart at a time.
 
-Each worker's thread only runs on one specific CPU core. We call this **pinning**. The OS can still run other threads on that core.
-
-In our bookstore, think of each core as a counter. A bookseller works at the same counter for the whole shift (ie., pinned to the counter), and each counter has its own line.
+If a bookseller stays at the same counter for the whole shift, that's the idea behind **pinning**. The counter is a CPU core. A pinned worker runs only on its assigned core. The OS can still run other threads on that core.
 
 Arty [starts with one async worker by default](https://github.com/microsoft/oxidizer/blob/1e8e79766f8a52ecfb44bb5981d495ba5ad05f01/crates/arty/src/lib.rs#L94-L97). Its built-in pool [pins that worker to one processor](https://github.com/microsoft/oxidizer/blob/1e8e79766f8a52ecfb44bb5981d495ba5ad05f01/crates/arty/src/runtime/thread_pool.rs#L142-L165). For this example, assume the OS sees one processor per core.
 
@@ -144,9 +159,7 @@ Say we ask Arty for two workers. Each one gets its own thread and its own queue.
 
 In this example, each task runs from start to finish without yielding. Task 3 waits for Worker 1, even when Worker 2 is free.
 
-Now Alice is at the counter, but she needs a minute to find her card. The bookseller helps Bob while she looks. If Alice finds it before Bob is done, she has to wait for her turn.
-
-Tasks work the same way. Say Task 1 needs more data. It yields, and Worker 1 starts running Task 2. What happens if the data arrives while Task 2 is still running?
+Now recall Alice's cart. Say its task is Task 1 on Worker 1. When the inbox is empty, Task 1 yields and Worker 1 starts running Task 2. What happens if Alice sends `Add` while Task 2 is still running?
 
 <ThreadPool />
 
@@ -154,19 +167,31 @@ Task 1 is now **ready to run**. Worker 1 can run it again once Task 2 yields or 
 
 ### Why stay on the same core?
 
-When Alice gets back to the same counter, her books may still be there. At another counter, a bookseller would have to fetch them again.
+The Orleans paper describes **data locality** at the server level. A server can keep Alice's cart in memory. It can then handle `Add` and `Remove` without fetching the cart from storage each time.
 
-A CPU core keeps copies of recently used data in small, fast areas of memory called **caches**. When Task 1 resumes on Core 1, some of its data may still be in the **L1 data cache** or **L2 cache**. Reusing that data on the same core improves **cache locality**.
+<SourceQuote
+	author="Microsoft Research, 2014"
+	title="Orleans: Distributed Virtual Actors for Programmability and Scalability"
+	href="https://www.microsoft.com/en-us/research/wp-content/uploads/2016/02/Orleans-MSR-TR-2014-41.pdf#page=1"
+>
+	Actors allow building a stateful middle tier that has the performance benefits of a cache with
+	data locality and the semantic and consistency benefits of encapsulated entities via
+	application-specific operations.
+</SourceQuote>
+
+What can we reuse if the cart also runs on the same CPU core?
+
+A CPU core keeps copies of recently used data in small, fast areas of memory called **caches**. When Task 1 resumes on Core 1, some of the cart's data may still be in the **L1 data cache** or **L2 cache**. Reusing that data on the same core improves **cache locality**.
 
 <CoreLayout />
 
 ### What if two cores cache the same data?
 
-Alice has one copy of _Dune_ in her cart. Suppose two threads on different cores read the count from the same variable. Both cores can cache the small block of memory that holds the count. We call that block a **cache line**. Alice adds another copy of _Dune_.
+Before Alice adds _Dune_, the count is zero. Suppose two threads on different cores read that count from the same variable. Both cores can cache the small block of memory that holds the count. We call that block a **cache line**.
 
 <FerrisAsks>
 
-What stops Core 2 from reading the old count after Core 1 writes 2?
+What stops Core 2 from reading zero after Core 1 writes 1?
 
 </FerrisAsks>
 
@@ -217,7 +242,7 @@ On the contrary, [Tokio’s scheduler](https://docs.rs/tokio/latest/tokio/runtim
 
 ## Building Enactor
 
-Let's use Alice's cart to understand how we can build an actor system with Enactor. Here are the core types:
+Let's build the cart from Alice's bookstore. Here are the core types:
 
 - [`Actor`](https://docs.rs/enactor/0.4.0/enactor/trait.Actor.html) is a trait. It names the message type and defines the handler for each message.
 - [`ActorSystem`](https://docs.rs/enactor/0.4.0/enactor/struct.ActorSystem.html) starts actors on Arty workers.
@@ -247,7 +272,7 @@ Why does a message have to be `Send + 'static`?
 
 Alice may not be on the same worker as her cart. The inbox can [move a message to the cart's worker thread](https://github.com/microsoft/oxidizer/blob/main/crates/enactor/src/message.rs), so the message has to be safe to move between threads. That's `Send`.
 
-A message can also wait in the inbox after the code that sent it has returned. So it can't hold a reference to something the sender owns. It has to own its data, which is why `Add` and `Remove` take ownership of a `Book`. That's `'static`.
+A message can still be in the inbox after the function that sent it returns. The [`'static` bound](https://doc.rust-lang.org/rust-by-example/scope/lifetime/static_lifetime.html) rules out references to that function's local variables. Our messages own their `Book`, but a reference such as `&'static str` would also satisfy the bound.
 
 Now the cart can implement `Actor`.
 
@@ -289,15 +314,13 @@ while let Some(message) = inbox.recv().await {
 
 The first `.await` waits for a message. The second waits for the cart to finish handling it.
 
-Say we change `Add` to check the bookstore's stock before it updates the count. While the cart waits for a reply, its task can yield. The worker can run another task.
-
 <FerrisAsks mood="worried">
 
-What if Alice sends `Remove` while the bookstore checks its stock?
+What if Alice has already sent `Remove` by the time the cart starts handling `Add`?
 
 </FerrisAsks>
 
-The loop is still waiting at the second `.await`. Until `handle` returns, the loop can't go back to `inbox.recv()`. So `Remove` waits in the inbox.
+The loop takes `Add` from the inbox first. Even if `handle` yields, the loop can't call `inbox.recv()` again until `handle` returns. So `Remove` waits in the inbox.
 
 ### Sending a message to the cart
 
@@ -330,4 +353,16 @@ So what does the `.await` after `tell` wait for?
 
 </FerrisAsks>
 
-If the inbox is full, `tell` waits for space. As soon as the inbox accepts `Add`, Alice can send `Remove`, even if the cart is still checking stock.
+If the inbox is full, `tell` waits for space. As soon as the inbox accepts `Add`, Alice can send `Remove`.
+
+### Two messages, how many tasks?
+
+Remember when Worker 1 was busy running Task 2? Alice's cart was waiting at `inbox.recv().await`. This time, let's send both requests before Worker 1 gets back to the cart.
+
+<CartQueues />
+
+The cart's inbox holds **messages**. Worker 1's ready queue holds **tasks**.
+
+When the cart waits on an empty inbox, the channel [stores the task's `Waker`](https://github.com/microsoft/oxidizer/blob/ffc8d2f9a44064213469694e83e5c3bf02368019/crates/performables/src/sync/channel.rs#L497-L531). Sending `Add` [wakes the cart task](https://github.com/microsoft/oxidizer/blob/ffc8d2f9a44064213469694e83e5c3bf02368019/crates/performables/src/sync/channel.rs#L300-L326). By the time Alice sends `Remove`, [the task is already ready to run](https://github.com/microsoft/oxidizer/blob/ffc8d2f9a44064213469694e83e5c3bf02368019/crates/arty_executor/src/wake.rs#L148-L182).
+
+Why use one task per cart? If we started a task for each message, we'd have to keep the two updates in order ourselves. With one task, the loop finishes `Add` before it takes `Remove` from the inbox.
