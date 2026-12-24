@@ -114,17 +114,29 @@ Hence, I built Enactor.
 
 ## What is a thread-per-core runtime?
 
-Arty uses a [thread pool](https://github.com/microsoft/oxidizer/blob/main/crates/arty/docs/DESIGN.md#threads) to create the workers we talked about earlier.
+**Thread-per-core** is a way to build an application around its CPU cores.
 
-A **thread pool** is a set of worker threads that the runtime can reuse. Each worker can run many tasks, one at a time.
+<SourceQuote
+	author="Pekka Enberg, Ashwin Rao and Sasu Tarkoma"
+	title="The Impact of Thread-Per-Core Architecture on Application Tail Latency"
+	href="https://penberg.org/papers/tpc-ancs19.pdf#page=2"
+>
+	In the thread-per-core application architecture, each thread is pinned to a CPU core which is
+	dedicated for that thread. This thread is designed to fully utilize the CPU core on which it is
+	running.
+</SourceQuote>
+
+A **thread-per-core runtime** applies the same idea to async tasks. In Arty, tasks never move between threads, and workers _can be_ pinned to cores. So each worker has its own queue of tasks, and a task stays on the worker where it started.
+
+Arty uses a [thread pool](https://github.com/microsoft/oxidizer/blob/main/crates/arty/docs/DESIGN.md#threads) to create the workers we talked about earlier. A **thread pool** is a set of worker threads that the runtime can reuse. Each worker can run many tasks, one at a time.
 
 Let's go back to our bookstore. Think of each worker as a bookseller, and each task is a customer who needs help. A bookseller helps one customer, then calls the next person in line. The thread pool is all the booksellers on shift.
 
-In a **thread-per-core** setup, each worker runs on a specific CPU core. We call this **pinning**. The OS can still run other threads on that core.
+Each worker's thread only runs on one specific CPU core. We call this **pinning**. The OS can still run other threads on that core.
+
+In our bookstore, think of each core as a counter. A bookseller works at the same counter for the whole shift (ie., pinned to the counter), and each counter has its own line.
 
 Arty [starts with one async worker by default](https://github.com/microsoft/oxidizer/blob/1e8e79766f8a52ecfb44bb5981d495ba5ad05f01/crates/arty/src/lib.rs#L94-L97). Its built-in pool [pins that worker to one processor](https://github.com/microsoft/oxidizer/blob/1e8e79766f8a52ecfb44bb5981d495ba5ad05f01/crates/arty/src/runtime/thread_pool.rs#L142-L165). For this example, assume the OS sees one processor per core.
-
-In our bookstore, the core is a counter. A pinned bookseller works at the same counter for the whole shift, and each counter has its own line.
 
 Say we ask Arty for two workers. Each one gets its own thread and its own queue. When we call `spawn_anywhere`, the pool [puts the task in the next worker’s queue](https://github.com/microsoft/oxidizer/blob/98b973998281f0a15d8f720cbb3fe90c81a2039b/crates/arty/src/runtime/thread_pool.rs#L252-L260), taking turns.
 
@@ -144,15 +156,13 @@ Task 1 is now **ready to run**. Worker 1 can run it again once Task 2 yields or 
 
 When Alice gets back to the same counter, her books may still be there. At another counter, a bookseller would have to fetch them again.
 
-A CPU core keeps books of recently used data in small, fast areas of memory called **caches**. When Task 1 resumes on Core 1, some of its data may still be in the **L1 data cache** or **L2 cache**. Reusing that data on the same core improves **cache locality**.
+A CPU core keeps copies of recently used data in small, fast areas of memory called **caches**. When Task 1 resumes on Core 1, some of its data may still be in the **L1 data cache** or **L2 cache**. Reusing that data on the same core improves **cache locality**.
 
 <CoreLayout />
 
 ### What if two cores cache the same data?
 
-Alice has one copy of _Dune_ in her cart. Suppose two threads on different cores read the count from the same variable. Both cores can cache the small block of memory that holds the count. We call that block a **cache line**.
-
-Alice adds another copy of _Dune_.
+Alice has one copy of _Dune_ in her cart. Suppose two threads on different cores read the count from the same variable. Both cores can cache the small block of memory that holds the count. We call that block a **cache line**. Alice adds another copy of _Dune_.
 
 <FerrisAsks>
 
@@ -162,7 +172,7 @@ What stops Core 2 from reading the old count after Core 1 writes 2?
 
 <CacheCoherence />
 
-The hardware keeps cached books of the same memory location consistent. We call this **cache coherence**.
+The hardware keeps cached copies of the same memory location consistent. We call this **cache coherence**.
 
 In this example, Core 1 needs [exclusive access to the cache line](https://www.gem5.org/documentation/general_docs/ruby/MESI_Two_Level/) before it can write. The hardware marks Core 2’s copy as **invalid**. The next time Core 2 reads the count, it has to get a fresh copy of the line.
 
@@ -171,7 +181,7 @@ In this example, Core 1 needs [exclusive access to the cache line](https://www.g
 	title="Algorithms for Modern Hardware: Cache Lines"
 	href="https://en.algorithmica.org/hpc/cpu-cache/cache-lines/"
 >
-The basic units of data transfer in the CPU cache system are not individual bits and bytes, but cache lines. On most architectures, the **size of a cache line is 64 bytes**, meaning that all memory is divided in blocks of 64 bytes, and whenever you request (read or write) a single byte, you are also fetching all its 63 cache line neighbors whether your want them or not.
+The basic units of data transfer in the CPU cache system are not individual bits and bytes, but cache lines. On most architectures, the **size of a cache line is 64 bytes**, meaning that all memory is divided in blocks of 64 bytes, and whenever you request (read or write) a single byte, you are also fetching all its 63 cache line neighbors whether you want them or not.
 
 </SourceQuote>
 
@@ -189,15 +199,13 @@ If the two cores take turns updating the count, ownership of the cache line can 
 >
 > On some machines, a group of CPU cores and the memory closest to them form a **NUMA node**. A core can usually read its own node’s memory faster than memory on another node. We call this [non-uniform memory access (NUMA)](https://docs.kernel.org/mm/numa.html).
 >
-> Read this wonderful article on [NUMA by Abhinav Upadhyay](https://blog.codingconfessions.com/i/190799146/numa-non-uniform-memory-access-the-physical-topology-of-memory) to understand this deeper.
->
-> In Arty's case, let's say we configure it with 2 workers, each pinned to a core on a different node. The data Task 1 needs is in Node 1’s memory.
->
-> Try starting Task 1 on each worker. The arrow shows how the data gets to the worker.
+> In Arty's case, let's say we configure it with 2 workers, each pinned to a core on a different node. The data Task 1 needs is in Node 1’s memory. Try starting Task 1 on each worker. The arrow shows how the data gets to the worker.
 >
 > <NumaLocality />
 >
 > Arty uses the [`many_cpus`](https://docs.rs/many_cpus/latest/many_cpus/) crate to [record each pinned worker’s NUMA node](https://github.com/microsoft/oxidizer/blob/1e8e79766f8a52ecfb44bb5981d495ba5ad05f01/crates/arty/src/runtime/thread/attach.rs#L256-L269). If we know where the data is, we can start Task 1 on a worker on the same node. That’s one way to make a Rust application **NUMA-aware**.
+>
+> Read this wonderful article on [NUMA by Abhinav Upadhyay](https://blog.codingconfessions.com/i/190799146/numa-non-uniform-memory-access-the-physical-topology-of-memory) to understand this deeper.
 >
 > </details>
 
@@ -205,17 +213,13 @@ If the two cores take turns updating the count, ownership of the cache line can 
 
 We can [configure Arty to start more workers](https://github.com/microsoft/oxidizer/blob/1e8e79766f8a52ecfb44bb5981d495ba5ad05f01/crates/arty/src/lib.rs#L94-L97). If we add a second worker at startup, can it pick up Task 1 while Worker 1 is busy? [No. Arty keeps each task on the worker where it started](https://github.com/microsoft/oxidizer/blob/main/crates/arty/docs/DESIGN.md#worker-model). If we want Task 2 to run on Worker 2, we have to start it there.
 
-On the contrary, [Tokio’s scheduler](https://docs.rs/tokio/latest/tokio/runtime/index.html#multi-thread-scheduler) uses something called **work stealing**. An idle worker can take a ready task from another worker’s queue. **Arty won’t move either task to balance the load automatically.**
-
-Justin Jaffray [describes this trade-off](https://buttondown.com/jaffray/archive/the-death-of-thread-per-core/) in detail.
+On the contrary, [Tokio’s scheduler](https://docs.rs/tokio/latest/tokio/runtime/index.html#multi-thread-scheduler) uses something called **work stealing**. An idle worker can take a ready task from another worker’s queue. **Arty won’t move either task to balance the load automatically.** Justin Jaffray [describes this trade-off](https://buttondown.com/jaffray/archive/the-death-of-thread-per-core/) in detail.
 
 ## Building Enactor
 
-Let's use Alice's cart to understand how we can build an actor system with Enactor.
+Let's use Alice's cart to understand how we can build an actor system with Enactor. Here are the core types:
 
-Here are the core types:
-
-- [`Actor`](https://docs.rs/enactor/0.4.0/enactor/trait.Actor.html) is a trait. It names the message type and holds the handler, the handler for each message.
+- [`Actor`](https://docs.rs/enactor/0.4.0/enactor/trait.Actor.html) is a trait. It names the message type and defines the handler for each message.
 - [`ActorSystem`](https://docs.rs/enactor/0.4.0/enactor/struct.ActorSystem.html) starts actors on Arty workers.
 - [`ActorRef`](https://docs.rs/enactor/0.4.0/enactor/struct.ActorRef.html) is the handle we send messages through.
 - [`Context`](https://docs.rs/enactor/0.4.0/enactor/struct.Context.html) is what the handler gets with each message. Through it, an actor can reach its own handle, start child actors and stop itself.
@@ -234,6 +238,18 @@ struct Cart {
 ```
 
 Enactor's [`Actor` trait](https://docs.rs/enactor/0.4.0/enactor/trait.Actor.html) requires the associated [message type](https://docs.rs/enactor/0.4.0/enactor/trait.Message.html) to be `Send + 'static`.
+
+<FerrisAsks>
+
+Why does a message have to be `Send + 'static`?
+
+</FerrisAsks>
+
+Alice may not be on the same worker as her cart. The inbox can [move a message to the cart's worker thread](https://github.com/microsoft/oxidizer/blob/main/crates/enactor/src/message.rs), so the message has to be safe to move between threads. That's `Send`.
+
+A message can also wait in the inbox after the code that sent it has returned. So it can't hold a reference to something the sender owns. It has to own its data, which is why `Add` and `Remove` take ownership of a `Book`. That's `'static`.
+
+Now the cart can implement `Actor`.
 
 ```rust
 use enactor::{Actor, Context};
