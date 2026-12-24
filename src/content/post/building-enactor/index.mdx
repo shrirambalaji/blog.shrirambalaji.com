@@ -19,6 +19,7 @@ draft: true
 import Alice from "./alice.svg";
 import SourceQuote from "../../../components/blog/SourceQuote.astro";
 import ActorInbox from "../../../components/blog/enactor/ActorInbox.astro";
+import Bookstore from "../../../components/blog/enactor/Bookstore.astro";
 import CartQueues from "../../../components/blog/enactor/CartQueues.astro";
 import CacheCoherence from "../../../components/blog/enactor/CacheCoherence.astro";
 import FerrisAsks from "../../../components/blog/FerrisAsks.astro";
@@ -30,7 +31,7 @@ import TaskTimeline from "../../../components/blog/enactor/TaskTimeline.astro";
 
 ## Why actors?
 
-I worked on a large-scale stream processing engine in Rust for Microsoft 365. One problem we ran into was that too many parts of the pipeline updated the same state.
+I worked on a large-scale stream processing engine in Rust at Microsoft. One problem we ran into was that too many parts of the pipeline updated the same state.
 
 Now, you _could_ throw in a bunch of locks to protect that state and call it a day. But figuring out who updates what and when gets messy over time (don't ask me how I know!).
 
@@ -50,7 +51,7 @@ That's what I liked about the **[actor model](https://www.brianstorti.com/the-ac
 A stream processing pipeline is a natural fit for the actor model. Each stage can run as an actor, processing incoming events and passing the results on to the next stage. [High-Throughput Stream Processing with Actors by  Rinaldi et al.,](https://pages.di.unipi.it/mencagli/downloads/Preprint-AGERE-2020.pdf#page=2) shows how a single stage can also use several actors in parallel.
 
 <div class="flex items-start gap-4 sm:items-center sm:gap-6">
-<Alice width="64" height="108" class="mt-3 h-auto w-14 shrink-0 sm:mt-0 sm:w-16" />
+<Alice width="80" height="97" class="mt-3 h-auto w-16 shrink-0 sm:mt-0 sm:w-20" />
 <div>
 
 Let's try to understand actors with Alice's bookstore. Alice is testing the shopping cart on her website. She clicks **Add** to put a copy of [_Dune_](<https://en.wikipedia.org/wiki/Dune_(novel)>) in her cart. Before the cart finishes updating, she changes her mind and clicks **Remove**.
@@ -151,6 +152,8 @@ Think of the checkout counters in Alice's bookstore. Each bookseller is a worker
 
 If a bookseller stays at the same counter for the whole shift, that's the idea behind **pinning**. The counter is a CPU core. A pinned worker runs only on its assigned core. The OS can still run other threads on that core.
 
+<Bookstore scene="pool" />
+
 Arty [starts with one async worker by default](https://github.com/microsoft/oxidizer/blob/1e8e79766f8a52ecfb44bb5981d495ba5ad05f01/crates/arty/src/lib.rs#L94-L97). Its built-in pool [pins that worker to one processor](https://github.com/microsoft/oxidizer/blob/1e8e79766f8a52ecfb44bb5981d495ba5ad05f01/crates/arty/src/runtime/thread_pool.rs#L142-L165). For this example, assume the OS sees one processor per core.
 
 Say we ask Arty for two workers. Each one gets its own thread and its own queue. When we call `spawn_anywhere`, the pool [puts the task in the next worker’s queue](https://github.com/microsoft/oxidizer/blob/98b973998281f0a15d8f720cbb3fe90c81a2039b/crates/arty/src/runtime/thread_pool.rs#L252-L260), taking turns.
@@ -235,6 +238,10 @@ If the two cores take turns updating the count, ownership of the cache line can 
 > </details>
 
 ### What if one worker gets most of the work?
+
+Back at Alice's bookstore, everyone has lined up at the first counter. Can the second bookseller help?
+
+<Bookstore scene="queue" />
 
 We can [configure Arty to start more workers](https://github.com/microsoft/oxidizer/blob/1e8e79766f8a52ecfb44bb5981d495ba5ad05f01/crates/arty/src/lib.rs#L94-L97). If we add a second worker at startup, can it pick up Task 1 while Worker 1 is busy? [No. Arty keeps each task on the worker where it started](https://github.com/microsoft/oxidizer/blob/main/crates/arty/docs/DESIGN.md#worker-model). If we want Task 2 to run on Worker 2, we have to start it there.
 

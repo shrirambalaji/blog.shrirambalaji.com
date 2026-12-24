@@ -1,0 +1,252 @@
+---
+import Register from "../../../assets/bookstore/cash-register.svg";
+import Librarian from "../../../assets/bookstore/librarian-books.svg";
+import Cashier from "../../../assets/bookstore/person-checkout.svg";
+import Customers from "../../../assets/bookstore/queue-shortening.svg";
+
+interface Props {
+	scene: "pool" | "queue";
+}
+
+const { scene } = Astro.props;
+const pool = scene === "pool";
+const captions = {
+	pool: {
+		shop: "Each bookseller stays at the same counter for the whole shift.",
+		runtime: "These two workers form a thread pool. Each worker runs only on its assigned core.",
+	},
+	queue: {
+		shop: "Suppose customers have to stay in the line they joined. They wait for counter 1 even when counter 2 is free.",
+		runtime:
+			"Arty keeps each task on the worker where it started. Worker 2 stays idle while tasks wait for Worker 1.",
+	},
+};
+---
+
+<figure class="bookstore not-prose">
+	<fieldset>
+		<legend class="sr-only">{pool ? "Thread pool" : "Task queue"} diagram labels</legend>
+		<label><input type="radio" name={`bookstore-${scene}`} value="shop" checked />Bookstore</label>
+		<label><input type="radio" name={`bookstore-${scene}`} value="runtime" />Rust runtime</label>
+	</fieldset>
+
+	<div class:list={["scene", scene]}>
+		{
+			pool && (
+				<div class="brace">
+					<span class="shop">Two booksellers</span>
+					<span class="runtime">Thread pool</span>
+					<svg aria-hidden="true" viewBox="0 0 300 18" preserveAspectRatio="none">
+						<path d="M1 17 Q1 7 12 7 H138 Q150 7 150 1 Q150 7 162 7 H288 Q299 7 299 17" />
+					</svg>
+				</div>
+			)
+		}
+		{
+			[Cashier, Librarian].map((Seller, i) => (
+				<>
+					{pool && (
+						<div class="note">
+							<span class="shop">Bookseller {i + 1}</span>
+							<span class="runtime">Worker {i + 1}</span>
+						</div>
+					)}
+					<div class="counter">
+						<Seller class="seller" />
+						<Register class="register" />
+						<svg class="desk" aria-hidden="true" viewBox="0 0 202 50" preserveAspectRatio="none">
+							<path d="M9 11L10 44Q104 45 192 44L192 11" fill="light-dark(#f1d5b4, #e6c5a1)" />
+							<path d="M3 3Q114 1 199 3L199 12Q83 11 3 12Z" fill="light-dark(#fff0da, #f8e7cb)" />
+							<path d="M17 19v17M23 19v17M29 19v17M175 19v17M181 19v17M187 19v17" opacity=".35" />
+						</svg>
+						<div class="desk-label">
+							<span class="shop">Counter {i + 1}</span>
+							<span class="runtime">Core {i + 1}</span>
+						</div>
+					</div>
+					{!pool && (
+						<div class:list={["note", { idle: i === 1 }]}>
+							<span class="shop">{i === 0 ? "Busy" : "Free"}</span>
+							<span class="runtime">{i === 0 ? "Worker 1 busy" : "Worker 2 idle"}</span>
+						</div>
+					)}
+					{!pool && i === 0 && (
+						<>
+							<div class="line">
+								<svg aria-hidden="true" viewBox="0 0 42 18" preserveAspectRatio="none">
+									<path d="M40 9Q23 10 2 9M10 2 2 9l8 7" />
+								</svg>
+								<Customers class="customers" />
+							</div>
+							<div class="note">
+								<span class="shop">Line for counter 1</span>
+								<span class="runtime">Ready tasks</span>
+							</div>
+						</>
+					)}
+				</>
+			))
+		}
+	</div>
+	<figcaption aria-live="polite" aria-atomic="true">
+		<span class="shop">{captions[scene].shop}</span>
+		<span class="runtime">{captions[scene].runtime}</span>
+	</figcaption>
+</figure>
+
+<style>
+	.bookstore {
+		--blue: light-dark(#0064c8, #69b4ff);
+		container-type: inline-size;
+		margin: 2rem 0;
+		font: 0.875rem/1.4 var(--font-sans);
+		font-variant-numeric: tabular-nums;
+		text-align: center;
+	}
+	fieldset,
+	label {
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		gap: 1.5rem;
+	}
+	label {
+		min-height: 44px;
+		gap: 0.5rem;
+		color: var(--color-muted);
+		font-weight: 500;
+		cursor: pointer;
+	}
+	input {
+		width: 1em;
+		height: 1em;
+		accent-color: var(--blue);
+		cursor: pointer;
+	}
+	label:has(:checked) {
+		color: inherit;
+	}
+	.bookstore:has([value="runtime"]:checked) .shop,
+	.bookstore:has([value="shop"]:checked) .runtime {
+		display: none;
+	}
+	.scene {
+		display: grid;
+		justify-items: center;
+		align-items: end;
+		row-gap: 0.25rem;
+		margin: 0.875rem auto 0;
+	}
+	.pool {
+		grid-template-columns: 1fr 1fr;
+		max-width: 535px;
+	}
+	.brace {
+		grid-column: 1 / -1;
+		width: 54%;
+		color: var(--blue);
+		font-weight: 600;
+	}
+	.brace svg,
+	.line > svg:first-child {
+		display: block;
+		fill: none;
+		stroke: currentColor;
+		stroke-width: 1.5;
+		stroke-linecap: round;
+		stroke-linejoin: round;
+	}
+	.brace svg {
+		width: 100%;
+		height: 18px;
+		margin-top: 5px;
+	}
+	.note {
+		font-weight: 500;
+		text-wrap: balance;
+		align-self: start;
+		grid-row: 2;
+	}
+	.counter {
+		position: relative;
+		width: min(90%, clamp(124px, 28cqi, 198px));
+		aspect-ratio: 1.43;
+		color: #28222a;
+	}
+	.counter :global(.seller) {
+		position: absolute;
+		bottom: 31%;
+		left: 10%;
+		height: 69%;
+		width: 55%;
+	}
+	.counter :global(.register) {
+		position: absolute;
+		width: 28%;
+		bottom: 31%;
+		right: 9%;
+	}
+	.desk {
+		position: absolute;
+		inset: auto 0 0;
+		width: 100%;
+		height: 35.4%;
+		stroke: currentColor;
+		stroke-linecap: round;
+		stroke-linejoin: round;
+		stroke-width: 2.35;
+	}
+	.desk-label {
+		position: absolute;
+		inset: auto 0 4.5%;
+		height: 22%;
+		display: grid;
+		place-items: center;
+		font-size: clamp(0.6875rem, 2cqi, 0.875rem);
+		font-weight: 600;
+	}
+	.queue {
+		grid-template-columns: 32% 36% 32%;
+		max-width: 640px;
+		font-size: 0.8125rem;
+	}
+	.queue .counter {
+		width: min(96%, 170px);
+	}
+	.line {
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		width: 100%;
+		gap: 2%;
+		padding-bottom: 2px;
+	}
+	.line > svg:first-child {
+		width: 18%;
+		height: 15px;
+	}
+	.line :global(.customers) {
+		width: min(76%, 146px);
+	}
+	.idle {
+		color: var(--color-muted);
+	}
+	figcaption {
+		margin: 1rem auto 0;
+		max-width: 34rem;
+		line-height: 1.55;
+		text-wrap: balance;
+	}
+	@container (max-width: 30rem) {
+		.scene,
+		figcaption {
+			font-size: 0.8125rem;
+		}
+		.queue .note {
+			font-size: 0.75rem;
+		}
+		.queue .desk-label {
+			font-size: 0.625rem;
+		}
+	}
+</style>
