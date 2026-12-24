@@ -1293,14 +1293,37 @@ a {
 		}
 	}
 
+	/* The chevron dips while the row is pressed. */
+	summary:active::before {
+		scale: 0.85;
+	}
+
 	@media (prefers-reduced-motion: no-preference) and (pointer: fine) {
 		summary:not(:focus-visible)::before {
-			transition: transform 160ms var(--ease-out-ui);
+			transition:
+				transform 160ms var(--ease-out-ui),
+				scale 160ms var(--ease-out-ui);
 		}
+	}
+
+	/* The tip's content fades when it opens or closes. A keyboard toggle stays instant. */
+	.tip-disclosure::details-content {
+		opacity: 0;
+		transition:
+			opacity 180ms var(--ease-out-ui),
+			content-visibility 180ms allow-discrete;
+	}
+
+	.tip-disclosure[open]::details-content {
+		opacity: 1;
+	}
+
+	.tip-disclosure:has(> summary:focus-visible)::details-content {
+		transition: none;
 	}
 }
 
-/* A Ferris tip: Ferris beside a small "Ferris' tip" label and the title, like the FerrisAsks block. */
+/* A Ferris tip: Ferris beside a small "Ferris tip" label and the title, like the FerrisAsks block. */
 .callout-commend:has(> .callout-content > .ferris-tip:only-child) {
 	--ferris-width: 4.5rem;
 	--row-pad: 1rem;
@@ -1335,7 +1358,7 @@ a {
 	}
 
 	.tip-label {
-		color: var(--color-muted-soft);
+		color: var(--color-muted);
 		font-family: var(--font-mono);
 		font-size: 0.6875rem;
 		font-weight: 500;
