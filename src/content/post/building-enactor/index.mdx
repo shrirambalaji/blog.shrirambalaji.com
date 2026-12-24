@@ -207,7 +207,7 @@ use std::collections::HashMap;
 
 #[derive(Default)]
 struct Cart {
-    copies: HashMap<&'static str, u32>,
+    books: HashMap<&'static str, u32>,
 }
 ```
 
@@ -224,12 +224,12 @@ impl Actor for Cart {
     async fn handle(&mut self, message: Message, _ctx: &mut Context<Message>) {
         match message {
             Message::Add(title, quantity) => {
-                let count = self.copies.entry(title).or_default();
-                *count = count.saturating_add(quantity);
+                let copies = self.books.entry(title).or_default();
+                *copies = copies.saturating_add(quantity);
             }
             Message::Remove(title, quantity) => {
-                if let Some(count) = self.copies.get_mut(title) {
-                    *count = count.saturating_sub(quantity);
+                if let Some(copies) = self.books.get_mut(title) {
+                    *copies = copies.saturating_sub(quantity);
                 }
             }
         }
@@ -273,6 +273,6 @@ cart.tell(Message::Add("Dune", 1)).await?;
 cart.tell(Message::Remove("Dune", 1)).await?;
 ```
 
-The type of `cart` here is `ActorRef<Message>`. It lets us send messages to the inbox, but we can't use it to change `copies` directly.
+The type of `cart` here is `ActorRef<Message>`. It lets us send messages to the inbox, but we can't use it to change `books` directly.
 
 So what does the `.await` after `tell` wait for? If the inbox is full, `tell` waits for space. As soon as the inbox accepts `Add`, Alice can send `Remove`, even if the cart is still checking stock.
