@@ -194,6 +194,85 @@ Justin Jaffray [describes this trade-off](https://buttondown.com/jaffray/archive
 
 ## Building Enactor
 
-### Pinning an actor to a core
+Let's go back to Alice's cart. How do we get from a task on an Arty worker to an actor that handles one message at a time?
 
-### APIs, design decisions, and nuances
+### The cart and its messages
+
+We already know what Alice can send the cart. Our `Message` enum has two variants, `Add` and `Remove`. Each carries a book title and a quantity.
+
+What does the cart need to remember between messages? Just the number of copies of each book. Let's use the title as the key.
+
+```rust
+use std::collections::HashMap;
+
+#[derive(Default)]
+struct Cart {
+    copies: HashMap<&'static str, u32>,
+}
+```
+
+`Cart::default()` gives Alice an empty cart. When `Message::Add("Dune", 1)` arrives, we want to change the count for _Dune_ from 0 to 1.
+
+To make `Cart` an actor, we implement Enactor's [`Actor` trait](https://docs.rs/enactor/0.4.0/enactor/trait.Actor.html). We tell Enactor which messages the cart accepts and what to do with each one.
+
+```rust
+use enactor::{Actor, Context};
+
+impl Actor for Cart {
+    type Message = Message;
+
+    async fn handle(&mut self, message: Message, _ctx: &mut Context<Message>) {
+        match message {
+            Message::Add(title, quantity) => {
+                let count = self.copies.entry(title).or_default();
+                *count = count.saturating_add(quantity);
+            }
+            Message::Remove(title, quantity) => {
+                if let Some(count) = self.copies.get_mut(title) {
+                    *count = count.saturating_sub(quantity);
+                }
+            }
+        }
+    }
+}
+```
+
+In `type Message = Message`, the name on the left comes from the trait. The name on the right is our enum.
+
+When Enactor calls `handle`, it gives us exclusive access to the cart through `&mut self`. We can update the count directly. If Alice removes more copies than she has, `saturating_sub` stops at zero.
+
+### Who calls `handle`?
+
+Enactor runs one Arty task for Alice's cart. Here's the part of the [actor loop](https://github.com/microsoft/oxidizer/blob/main/crates/enactor/src/system.rs) that takes messages from the inbox and calls `handle`, with a few details left out.
+
+```rust
+while let Some(message) = inbox.recv().await {
+    actor.handle(message, &mut ctx).await;
+}
+```
+
+The first `.await` waits for a message. The second waits for the cart to finish handling it.
+
+Say we change `Add` to check the bookstore's stock before it updates the count. While the cart waits for a reply, its task can yield. The worker can run another task.
+
+What if Alice sends `Remove` while the bookstore checks its stock? The loop is still waiting at the second `.await`. Until `handle` returns, the loop can't go back to `inbox.recv()`. So `Remove` waits in the inbox.
+
+### Sending a message to the cart
+
+If the task owns the cart, how does Alice send it a message?
+
+Let's start the cart on the current worker. We use the current Arty task's context, `cx`, to create an `ActorSystem`. When we call `spawn`, we give it the cart and get back an [`ActorRef`](https://docs.rs/enactor/0.4.0/enactor/struct.ActorRef.html).
+
+```rust
+use enactor::{ActorRef, ActorSystem};
+
+let system = ActorSystem::new(&cx);
+let cart: ActorRef<Message> = system.spawn(Cart::default());
+
+cart.tell(Message::Add("Dune", 1)).await?;
+cart.tell(Message::Remove("Dune", 1)).await?;
+```
+
+The type of `cart` here is `ActorRef<Message>`. It lets us send messages to the inbox, but we can't use it to change `copies` directly.
+
+So what does the `.await` after `tell` wait for? If the inbox is full, `tell` waits for space. As soon as the inbox accepts `Add`, Alice can send `Remove`, even if the cart is still checking stock.

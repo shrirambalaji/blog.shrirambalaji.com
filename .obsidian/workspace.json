@@ -28,12 +28,17 @@
             "id": "940f4be3c240ea5c",
             "type": "leaf",
             "state": {
-              "type": "release-notes",
+              "type": "markdown",
               "state": {
-                "currentVersion": "1.16.2"
+                "file": "src/content/post/building-enactor/index.mdx",
+                "mode": "source",
+                "source": false,
+                "backlinks": null,
+                "propertiesDisplay": null,
+                "inlineTitle": null
               },
-              "icon": "lucide-book-up",
-              "title": "Release Notes 1.16.2"
+              "icon": "lucide-file",
+              "title": "index"
             }
           }
         ],
