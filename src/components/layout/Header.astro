@@ -13,34 +13,46 @@ const navLinks = [
 	<div class="site-header__inner">
 		<a class="site-title-link" href="https://www.shrirambalaji.com/">Shriram Balaji</a>
 
-		<nav class="site-nav" aria-label="Primary">
-			<ul>
-				{
-					navLinks.map((link) => (
-						<li>
-							<a
-								class="site-nav-link"
-								href={link.href}
-								aria-current={link.current ? "page" : undefined}
-							>
-								{link.text}
-							</a>
-						</li>
-					))
-				}
-			</ul>
-		</nav>
+		<div class="site-header__actions">
+			<nav class="site-nav" aria-label="Primary">
+				<ul>
+					{
+						navLinks.map((link) => (
+							<li>
+								<a
+									class="site-nav-link"
+									href={link.href}
+									aria-current={link.current ? "page" : undefined}
+								>
+									{link.text}
+								</a>
+							</li>
+						))
+					}
+				</ul>
+			</nav>
 
-		<button
-			id="mobile-menu-button"
-			class="mobile-menu-button"
-			type="button"
-			aria-label="Open navigation"
-			aria-controls="mobile-menu"
-			aria-expanded="false"
-		>
-			Menu
-		</button>
+			<button
+				class="font-toggle"
+				type="button"
+				aria-label="Serif font"
+				aria-pressed="false"
+				title="Serif font"
+			>
+				Aa
+			</button>
+
+			<button
+				id="mobile-menu-button"
+				class="mobile-menu-button"
+				type="button"
+				aria-label="Open navigation"
+				aria-controls="mobile-menu"
+				aria-expanded="false"
+			>
+				Menu
+			</button>
+		</div>
 	</div>
 </header>
 
@@ -58,4 +70,35 @@ const navLinks = [
 
 	document.addEventListener("DOMContentLoaded", initializeMenuButton);
 	document.addEventListener("astro:after-swap", initializeMenuButton);
+</script>
+
+<script>
+	const syncFontToggle = () => {
+		const serif = document.documentElement.hasAttribute("data-serif");
+		document.querySelector(".font-toggle")?.setAttribute("aria-pressed", String(serif));
+	};
+
+	document.addEventListener("click", async (event) => {
+		const button = event.target instanceof Element && event.target.closest(".font-toggle");
+		if (!button) return;
+
+		const serif = button.getAttribute("aria-pressed") !== "true";
+		button.setAttribute("aria-pressed", String(serif));
+		localStorage.setItem("font", serif ? "serif" : "sans");
+		if (serif) {
+			// Wait briefly for the font, so the text doesn't change twice.
+			await Promise.race([
+				document.fonts.load('1em "Source Serif 4 Variable"').catch(() => {}),
+				new Promise((resolve) => setTimeout(resolve, 600)),
+			]);
+		}
+		// Read the button again, in case it was pressed while the font loaded.
+		document.documentElement.toggleAttribute(
+			"data-serif",
+			button.getAttribute("aria-pressed") === "true",
+		);
+	});
+
+	syncFontToggle();
+	document.addEventListener("astro:after-swap", syncFontToggle);
 </script>

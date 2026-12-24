@@ -31,6 +31,14 @@
 	// View Transitions hook to restore theme mode
 	document.addEventListener("astro:after-swap", () => setTheme(getUserPref()));
 
+	// The reading font. Set here so a saved choice applies before the first paint.
+	function restoreFont() {
+		const serif = typeof localStorage !== "undefined" && localStorage.getItem("font") === "serif";
+		document.documentElement.toggleAttribute("data-serif", serif);
+	}
+	restoreFont();
+	document.addEventListener("astro:after-swap", restoreFont);
+
 	// listen for theme-change custom event, fired in src/components/ThemeToggle.astro
 	document.addEventListener("theme-change", (e) => {
 		setTheme(e.detail.theme);

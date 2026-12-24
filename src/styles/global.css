@@ -5,6 +5,7 @@
 
 @theme {
 	--font-sans: "Inter Variable", "Inter", system-ui, sans-serif;
+	--font-serif: "Source Serif 4 Variable", "Source Serif 4", Georgia, serif;
 	--font-mono: "JetBrains Mono Variable", "JetBrains Mono", ui-monospace, monospace;
 	--color-bgColor: hsl(var(--theme-bg));
 	--color-textColor: hsl(var(--theme-text));
@@ -277,6 +278,73 @@
 
 .site-nav-link[aria-current="page"]::after {
 	background: var(--nav-active-underline);
+}
+
+.site-header__actions {
+	display: flex;
+	align-items: center;
+	gap: 1.5rem;
+}
+
+/* A system serif, so the button itself doesn't download the reading font. */
+.font-toggle {
+	position: relative;
+	border: 0;
+	background: transparent;
+	padding: 0;
+	color: var(--nav-idle);
+	font-family: Georgia, ui-serif, serif;
+	font-size: 0.9375rem;
+	line-height: 1;
+	cursor: pointer;
+	transition: color 160ms ease;
+}
+
+/* A larger area to tap. */
+.font-toggle::before {
+	position: absolute;
+	inset: -0.75rem;
+	content: "";
+}
+
+.font-toggle:focus-visible {
+	color: var(--nav-hover);
+}
+
+@media (hover: hover) and (pointer: fine) {
+	.font-toggle:hover {
+		color: var(--nav-hover);
+	}
+}
+
+.font-toggle[aria-pressed="true"] {
+	color: hsl(var(--theme-accent-2));
+	text-decoration: underline;
+	text-decoration-color: var(--nav-active-underline);
+	text-decoration-thickness: 1px;
+	text-underline-offset: 0.3rem;
+}
+
+/* The serif option changes the reading text. Its letters are smaller than Inter's, so size them up. */
+html[data-serif] .site-main {
+	font-family: var(--font-serif);
+	font-feature-settings: normal;
+	font-size-adjust: 0.51;
+}
+
+/* Code keeps the mono font, and diagrams keep the font their labels were laid out in. */
+html[data-serif]
+	.site-main
+	:is(pre, code, kbd, samp, .tip-label, .ferris-asks .label, figure:not(.source-quote)) {
+	font-feature-settings:
+		"calt" 1,
+		"tnum" 1,
+		"ss03" 1;
+	font-size-adjust: none;
+}
+
+html[data-serif] .site-main figure:not(.source-quote) {
+	font-family: var(--font-sans);
 }
 
 .mobile-menu-button {
@@ -1350,6 +1418,7 @@ a {
 		align-items: flex-start;
 		justify-content: center;
 		gap: 0.25rem;
+		min-height: calc(var(--ferris-width) * 736 / 933 + 2 * var(--row-pad));
 		padding: var(--row-pad) 1.5rem var(--row-pad) calc(var(--ferris-width) + 1rem);
 	}
 
@@ -1371,4 +1440,3 @@ a {
 		--ferris-width: 3.75rem;
 	}
 }
-		min-height: calc(var(--ferris-width) * 736 / 933 + 2 * var(--row-pad));

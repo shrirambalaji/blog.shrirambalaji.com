@@ -3,6 +3,9 @@ import { ClientRouter } from "astro:transitions";
 import "@fontsource-variable/inter";
 import "@fontsource-variable/inter/wght-italic.css";
 import "@fontsource-variable/jetbrains-mono";
+// The browser only downloads these files once a reader picks the serif font.
+import "@fontsource-variable/source-serif-4";
+import "@fontsource-variable/source-serif-4/wght-italic.css";
 
 import type { SiteMeta } from "@/types";
 import BaseHead from "@/components/BaseHead";
