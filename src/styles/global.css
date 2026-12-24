@@ -1323,22 +1323,22 @@ a {
 	}
 }
 
-/* A Ferris tip: Ferris beside a small "Ferris tip" label and the title, like the FerrisAsks block. */
+/* A Ferris tip: Ferris beside a small "Ferris' tip" label and the title, like the FerrisAsks block. */
 .callout-commend:has(> .callout-content > .ferris-tip:only-child) {
-	--ferris-width: 4.5rem;
+	--ferris-width: 4.25rem;
 	--row-pad: 1rem;
 
-	/* Ferris stays level with the label and the first line of the title, even when the title wraps. */
+	/* The summary row is at least as tall as Ferris, so the tip's text starts below him. */
 	.callout-indicator {
 		align-items: flex-start;
 		height: auto;
-		padding-top: calc(var(--row-pad) + 0.1875rem);
+		padding-top: var(--row-pad);
 	}
 
 	.callout-hint {
 		width: var(--ferris-width);
-		aspect-ratio: 1109 / 600;
-		background: url("../assets/ferris/tip.svg") center / contain no-repeat;
+		aspect-ratio: 933 / 736;
+		background: url("../assets/ferris/tip.webp") center / contain no-repeat;
 	}
 
 	.callout-hint > svg {
@@ -1368,6 +1368,7 @@ a {
 	}
 
 	@media (max-width: 30rem) {
-		--ferris-width: 3.5rem;
+		--ferris-width: 3.75rem;
 	}
 }
+		min-height: calc(var(--ferris-width) * 736 / 933 + 2 * var(--row-pad));

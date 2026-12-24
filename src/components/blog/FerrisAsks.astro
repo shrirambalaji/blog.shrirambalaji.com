@@ -1,16 +1,17 @@
 ---
 // A question in the reader's voice, asked by Ferris. The paragraph after it gives the answer.
-// Artwork: Ferris by Karen Rustad Tölva (rustacean.net, CC0), with mood details added.
-import Curious from "../../assets/ferris/curious.svg";
-import GotIt from "../../assets/ferris/gotit.svg";
-import Skeptical from "../../assets/ferris/skeptical.svg";
-import Worried from "../../assets/ferris/worried.svg";
+// Artwork: built by scripts/build-ferris.mjs from the 3D Ferris on the Enactor cover image.
+// Ferris is by Karen Rustad Tölva (rustacean.net, CC0).
+import Curious from "../../assets/ferris/curious.webp";
+import GotIt from "../../assets/ferris/gotit.webp";
+import Skeptical from "../../assets/ferris/skeptical.webp";
+import Worried from "../../assets/ferris/worried.webp";
 
 const MOODS = {
-	curious: { Art: Curious, label: "Ferris asks" },
-	skeptical: { Art: Skeptical, label: "Ferris doubts" },
-	worried: { Art: Worried, label: "Ferris worries" },
-	gotit: { Art: GotIt, label: "Ferris gets it" },
+	curious: { art: Curious, label: "Ferris asks" },
+	skeptical: { art: Skeptical, label: "Ferris doubts" },
+	worried: { art: Worried, label: "Ferris worries" },
+	gotit: { art: GotIt, label: "Ferris gets it" },
 };
 
 interface Props {
@@ -19,11 +20,11 @@ interface Props {
 }
 
 const { mood = "curious", label } = Astro.props;
-const { Art, label: moodLabel } = MOODS[mood];
+const { art, label: moodLabel } = MOODS[mood];
 ---
 
 <div class="ferris-asks not-prose">
-	<Art aria-hidden="true" />
+	<img src={art.src} width={art.width} height={art.height} alt="" loading="lazy" decoding="async" />
 	<div class="words">
 		<p class="label">{label ?? moodLabel}</p>
 		<div class="question"><slot /></div>
@@ -42,12 +43,11 @@ const { Art, label: moodLabel } = MOODS[mood];
 		padding: 1rem;
 		container-type: inline-size;
 	}
-	/* The pixel mark beside Ferris takes this colour. */
-	.ferris-asks > :global(svg) {
+	.ferris-asks > img {
 		flex: none;
-		width: 6rem;
+		width: 4.25rem;
 		height: auto;
-		color: var(--color-ember);
+		margin: 0;
 	}
 	.words {
 		min-width: 0;
@@ -79,8 +79,8 @@ const { Art, label: moodLabel } = MOODS[mood];
 		letter-spacing: 0;
 	}
 	@container (max-width: 26rem) {
-		.ferris-asks > :global(svg) {
-			width: 4.75rem;
+		.ferris-asks > img {
+			width: 3.75rem;
 		}
 	}
 </style>

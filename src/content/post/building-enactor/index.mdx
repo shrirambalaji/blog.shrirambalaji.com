@@ -86,7 +86,10 @@ A **worker** is just an OS thread that runs these tasks. When a task needs to wa
 >
 > <details class="tip-disclosure ferris-tip" open>
 >
-> <summary><span class="tip-label">Ferris tip</span> <span class="tip-title">How does Rust run async tasks?</span></summary>
+> <summary>
+> 	<span class="tip-label">Ferris' tip</span>{" "}
+> 	<span class="tip-title">How Rust runs async tasks</span>
+> </summary>
 >
 > In Rust, async work is _lazy_. When you call an `async fn`, you get a **Future**. It’s a state machine that does nothing until you poll it.
 >
@@ -178,7 +181,9 @@ If the two cores take turns updating the count, ownership of the cache line can 
 >
 > <details class="tip-disclosure ferris-tip">
 >
-> <summary><span class="tip-label">Ferris tip</span> <span class="tip-title">NUMA Awareness in Arty</span></summary>
+> <summary>
+> 	<span class="tip-label">Ferris' tip</span> <span class="tip-title">NUMA Awareness in Arty</span>
+> </summary>
 >
 > What if Task 1 can’t find its data in the CPU caches? It has to get the data from main memory.
 >
@@ -209,6 +214,7 @@ Justin Jaffray [describes this trade-off](https://buttondown.com/jaffray/archive
 Let's use Alice's cart to understand how we can build an actor system with Enactor.
 
 Here are the core types:
+
 - [`Actor`](https://docs.rs/enactor/0.4.0/enactor/trait.Actor.html) is a trait. It names the message type and holds the handler, the handler for each message.
 - [`ActorSystem`](https://docs.rs/enactor/0.4.0/enactor/struct.ActorSystem.html) starts actors on Arty workers.
 - [`ActorRef`](https://docs.rs/enactor/0.4.0/enactor/struct.ActorRef.html) is the handle we send messages through.
@@ -228,7 +234,6 @@ struct Cart {
 ```
 
 Enactor's [`Actor` trait](https://docs.rs/enactor/0.4.0/enactor/trait.Actor.html) requires the associated [message type](https://docs.rs/enactor/0.4.0/enactor/trait.Message.html) to be `Send + 'static`.
-
 
 ```rust
 use enactor::{Actor, Context};
