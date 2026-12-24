@@ -45,7 +45,7 @@ What if only one component could update that state and everyone else just sent i
 
 Let's take a look at this, with an interactive example of a shopping cart. Alice adds a copy of [_Dune_](<https://en.wikipedia.org/wiki/Dune_(novel)>) to her cart. Before the cart finishes adding it, she changes her mind and removes it. What happens to the two requests?
 
-Each request from Alice is a **Message**. The actor’s **Inbox** holds the messages until the actor can process them. Its **State** records how many copies of each book are in the cart.
+Each request from Alice is a **Message**. The actor’s **Inbox** holds the messages until the actor can process them. Its **State** records how many books are in the cart.
 
 ```rust
 enum Message {
@@ -135,7 +135,7 @@ Task 1 is now **ready to run**. Worker 1 can run it again once Task 2 yields or 
 
 When Alice gets back to the same counter, her books may still be there. At another counter, a bookseller would have to fetch them again.
 
-A CPU core keeps copies of recently used data in small, fast areas of memory called **caches**. When Task 1 resumes on Core 1, some of its data may still be in the **L1 data cache** or **L2 cache**. Reusing that data on the same core improves **cache locality**.
+A CPU core keeps books of recently used data in small, fast areas of memory called **caches**. When Task 1 resumes on Core 1, some of its data may still be in the **L1 data cache** or **L2 cache**. Reusing that data on the same core improves **cache locality**.
 
 <CoreLayout />
 
@@ -147,7 +147,7 @@ Alice adds another copy of _Dune_. What stops Core 2 from reading the old count 
 
 <CacheCoherence />
 
-The hardware keeps cached copies of the same memory location consistent. We call this **cache coherence**.
+The hardware keeps cached books of the same memory location consistent. We call this **cache coherence**.
 
 In this example, Core 1 needs [exclusive access to the cache line](https://www.gem5.org/documentation/general_docs/ruby/MESI_Two_Level/) before it can write. The hardware marks Core 2’s copy as **invalid**. The next time Core 2 reads the count, it has to get a fresh copy of the line.
 
@@ -198,9 +198,9 @@ Let's go back to Alice's cart. How do we get from a task on an Arty worker to an
 
 ### The cart and its messages
 
-We already know what Alice can send the cart. Our `Message` enum has two variants, `Add` and `Remove`. Each carries a book title and a quantity.
+Our `Message` enum has two variants, `Add` and `Remove`. Each carries a book title and a quantity.
 
-What does the cart need to remember between messages? Just the number of copies of each book. Let's use the title as the key.
+What does the cart need to remember between messages? Just the number of books. Let's use the title as the key.
 
 ```rust
 use std::collections::HashMap;
@@ -211,9 +211,9 @@ struct Cart {
 }
 ```
 
-`Cart::default()` gives Alice an empty cart. When `Message::Add("Dune", 1)` arrives, we want to change the count for _Dune_ from 0 to 1.
+When `Message::Add("Dune", 1)` arrives, we want to change the count for _Dune_ from 0 to 1.
 
-To make `Cart` an actor, we implement Enactor's [`Actor` trait](https://docs.rs/enactor/0.4.0/enactor/trait.Actor.html). We tell Enactor which messages the cart accepts and what to do with each one.
+Let's make the `Cart` an actor, by implementing Enactor's [`Actor` trait](https://docs.rs/enactor/0.4.0/enactor/trait.Actor.html). We tell Enactor which messages the cart accepts and what to do with each one.
 
 ```rust
 use enactor::{Actor, Context};
@@ -224,12 +224,12 @@ impl Actor for Cart {
     async fn handle(&mut self, message: Message, _ctx: &mut Context<Message>) {
         match message {
             Message::Add(title, quantity) => {
-                let copies = self.books.entry(title).or_default();
-                *copies = copies.saturating_add(quantity);
+                let books = self.books.entry(title).or_default();
+                *books = books.saturating_add(quantity);
             }
             Message::Remove(title, quantity) => {
-                if let Some(copies) = self.books.get_mut(title) {
-                    *copies = copies.saturating_sub(quantity);
+                if let Some(books) = self.books.get_mut(title) {
+                    *books = books.saturating_sub(quantity);
                 }
             }
         }
@@ -237,9 +237,8 @@ impl Actor for Cart {
 }
 ```
 
-In `type Message = Message`, the name on the left comes from the trait. The name on the right is our enum.
 
-When Enactor calls `handle`, it gives us exclusive access to the cart through `&mut self`. We can update the count directly. If Alice removes more copies than she has, `saturating_sub` stops at zero.
+When Enactor calls `handle`, it gives us exclusive access to the cart through `&mut self`. We can update the count directly. If Alice removes more books than she has, `saturating_sub` stops at zero.
 
 ### Who calls `handle`?
 
