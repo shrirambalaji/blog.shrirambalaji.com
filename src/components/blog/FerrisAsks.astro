@@ -36,6 +36,10 @@ const { Art, label: moodLabel } = MOODS[mood];
 		align-items: center;
 		gap: 1rem;
 		margin: 1.75rem 0;
+		border-radius: 0.75rem;
+		/* The same soft panel as the tips. */
+		background: color-mix(in srgb, hsl(var(--theme-text)) 5%, hsl(var(--theme-bg)));
+		padding: 1rem;
 		container-type: inline-size;
 	}
 	/* The pixel mark beside Ferris takes this colour. */
