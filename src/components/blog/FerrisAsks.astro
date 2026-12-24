@@ -1,0 +1,82 @@
+---
+// A question in the reader's voice, asked by Ferris. The paragraph after it gives the answer.
+// Artwork: Ferris by Karen Rustad Tölva (rustacean.net, CC0), with mood details added.
+import Curious from "../../assets/ferris/curious.svg";
+import GotIt from "../../assets/ferris/gotit.svg";
+import Skeptical from "../../assets/ferris/skeptical.svg";
+import Worried from "../../assets/ferris/worried.svg";
+
+const MOODS = {
+	curious: { Art: Curious, label: "Ferris asks" },
+	skeptical: { Art: Skeptical, label: "Ferris doubts" },
+	worried: { Art: Worried, label: "Ferris worries" },
+	gotit: { Art: GotIt, label: "Ferris gets it" },
+};
+
+interface Props {
+	mood?: keyof typeof MOODS;
+	label?: string;
+}
+
+const { mood = "curious", label } = Astro.props;
+const { Art, label: moodLabel } = MOODS[mood];
+---
+
+<div class="ferris-asks not-prose">
+	<Art aria-hidden="true" />
+	<div class="words">
+		<p class="label">{label ?? moodLabel}</p>
+		<div class="question"><slot /></div>
+	</div>
+</div>
+
+<style>
+	.ferris-asks {
+		display: flex;
+		align-items: center;
+		gap: 1rem;
+		margin: 1.75rem 0;
+		container-type: inline-size;
+	}
+	/* The pixel mark beside Ferris takes this colour. */
+	.ferris-asks > :global(svg) {
+		flex: none;
+		width: 6rem;
+		height: auto;
+		color: var(--color-ember);
+	}
+	.words {
+		min-width: 0;
+	}
+	.label {
+		margin: 0 0 0.25rem;
+		color: var(--color-muted-soft);
+		font-family: var(--font-mono);
+		font-size: 0.6875rem;
+		font-weight: 500;
+		letter-spacing: 0.09em;
+		line-height: 1.4;
+		text-transform: uppercase;
+	}
+	.question :global(p) {
+		margin: 0;
+		font-size: 1rem;
+		font-style: italic;
+		letter-spacing: -0.01em;
+		line-height: 1.55;
+		text-wrap: pretty;
+	}
+	.question :global(code) {
+		color: var(--color-ember);
+		font-family: var(--font-mono);
+		font-size: 0.875em;
+		font-style: normal;
+		font-weight: 500;
+		letter-spacing: 0;
+	}
+	@container (max-width: 26rem) {
+		.ferris-asks > :global(svg) {
+			width: 4.75rem;
+		}
+	}
+</style>

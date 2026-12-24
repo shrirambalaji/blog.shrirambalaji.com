@@ -19,6 +19,7 @@ draft: true
 import SourceQuote from "../../../components/blog/SourceQuote.astro";
 import ActorInbox from "../../../components/blog/enactor/ActorInbox.astro";
 import CacheCoherence from "../../../components/blog/enactor/CacheCoherence.astro";
+import FerrisAsks from "../../../components/blog/FerrisAsks.astro";
 import CoreLayout from "../../../components/blog/enactor/CoreLayout.astro";
 import NumaLocality from "../../../components/blog/enactor/NumaLocality.astro";
 import TaskQueue from "../../../components/blog/enactor/TaskQueue.astro";
@@ -48,9 +49,14 @@ Let's take a look at this, with an interactive example of a shopping cart. Alice
 Each request from Alice is a **Message**. The actor’s **Inbox** holds the messages until the actor can process them. Its **State** records how many books are in the cart.
 
 ```rust
+#[derive(Debug, PartialEq, Eq, Hash)]
+struct Book {
+    title: String,
+}
+
 enum Message {
-    Add(&'static str, u32),
-    Remove(&'static str, u32),
+    Add(Book, u32),
+    Remove(Book, u32),
 }
 ```
 
@@ -78,9 +84,9 @@ A **worker** is just an OS thread that runs these tasks. When a task needs to wa
 
 > [!TIP]
 >
-> <details class="tip-disclosure">
+> <details class="tip-disclosure ferris-tip" open>
 >
-> <summary>How does Rust run async tasks?</summary>
+> <summary><span class="tip-label">Ferris’ tip</span> <span class="tip-title">How does Rust run async tasks?</span></summary>
 >
 > In Rust, async work is _lazy_. When you call an `async fn`, you get a **Future**. It’s a state machine that does nothing until you poll it.
 >
@@ -143,7 +149,13 @@ A CPU core keeps books of recently used data in small, fast areas of memory call
 
 Alice has one copy of _Dune_ in her cart. Suppose two threads on different cores read the count from the same variable. Both cores can cache the small block of memory that holds the count. We call that block a **cache line**.
 
-Alice adds another copy of _Dune_. What stops Core 2 from reading the old count after Core 1 writes 2?
+Alice adds another copy of _Dune_.
+
+<FerrisAsks>
+
+What stops Core 2 from reading the old count after Core 1 writes 2?
+
+</FerrisAsks>
 
 <CacheCoherence />
 
@@ -194,26 +206,29 @@ Justin Jaffray [describes this trade-off](https://buttondown.com/jaffray/archive
 
 ## Building Enactor
 
-Let's go back to Alice's cart. How do we get from a task on an Arty worker to an actor that handles one message at a time?
+Let's use Alice's cart to understand how we can build an actor system with Enactor.
 
-### The cart and its messages
+Here are the core types:
+- [`Actor`](https://docs.rs/enactor/0.4.0/enactor/trait.Actor.html) is a trait. It names the message type and holds the handler, the handler for each message.
+- [`ActorSystem`](https://docs.rs/enactor/0.4.0/enactor/struct.ActorSystem.html) starts actors on Arty workers.
+- [`ActorRef`](https://docs.rs/enactor/0.4.0/enactor/struct.ActorRef.html) is the handle we send messages through.
+- [`Context`](https://docs.rs/enactor/0.4.0/enactor/struct.Context.html) is what the handler gets with each message. Through it, an actor can reach its own handle, start child actors and stop itself.
 
-Our `Message` enum has two variants, `Add` and `Remove`. Each carries a book title and a quantity.
+For Alice, the cart is the `Actor`. An `ActorSystem` starts it on a worker, and Alice holds an `ActorRef` to it. We'll write the cart first.
 
-What does the cart need to remember between messages? Just the number of books. Let's use the title as the key.
+Both `Add` and `Remove` take ownership of a `Book`. For this (contrived) example, two books with the same title are equal. The cart maps each book to its quantity.
 
 ```rust
 use std::collections::HashMap;
 
 #[derive(Default)]
 struct Cart {
-    books: HashMap<&'static str, u32>,
+    books: HashMap<Book, u32>,
 }
 ```
 
-When `Message::Add("Dune", 1)` arrives, we want to change the count for _Dune_ from 0 to 1.
+Enactor's [`Actor` trait](https://docs.rs/enactor/0.4.0/enactor/trait.Actor.html) requires the associated [message type](https://docs.rs/enactor/0.4.0/enactor/trait.Message.html) to be `Send + 'static`.
 
-Let's make the `Cart` an actor, by implementing Enactor's [`Actor` trait](https://docs.rs/enactor/0.4.0/enactor/trait.Actor.html). We tell Enactor which messages the cart accepts and what to do with each one.
 
 ```rust
 use enactor::{Actor, Context};
@@ -221,14 +236,18 @@ use enactor::{Actor, Context};
 impl Actor for Cart {
     type Message = Message;
 
-    async fn handle(&mut self, message: Message, _ctx: &mut Context<Message>) {
+    async fn handle(
+        &mut self,
+        message: Self::Message,
+        _ctx: &mut Context<Self::Message>,
+    ) {
         match message {
-            Message::Add(title, quantity) => {
-                let books = self.books.entry(title).or_default();
+            Message::Add(book, quantity) => {
+                let books = self.books.entry(book).or_default();
                 *books = books.saturating_add(quantity);
             }
-            Message::Remove(title, quantity) => {
-                if let Some(books) = self.books.get_mut(title) {
+            Message::Remove(book, quantity) => {
+                if let Some(books) = self.books.get_mut(&book) {
                     *books = books.saturating_sub(quantity);
                 }
             }
@@ -237,10 +256,7 @@ impl Actor for Cart {
 }
 ```
 
-
-When Enactor calls `handle`, it gives us exclusive access to the cart through `&mut self`. We can update the count directly. If Alice removes more books than she has, `saturating_sub` stops at zero.
-
-### Who calls `handle`?
+### Who `handle`s things?
 
 Enactor runs one Arty task for Alice's cart. Here's the part of the [actor loop](https://github.com/microsoft/oxidizer/blob/main/crates/enactor/src/system.rs) that takes messages from the inbox and calls `handle`, with a few details left out.
 
@@ -254,13 +270,23 @@ The first `.await` waits for a message. The second waits for the cart to finish 
 
 Say we change `Add` to check the bookstore's stock before it updates the count. While the cart waits for a reply, its task can yield. The worker can run another task.
 
-What if Alice sends `Remove` while the bookstore checks its stock? The loop is still waiting at the second `.await`. Until `handle` returns, the loop can't go back to `inbox.recv()`. So `Remove` waits in the inbox.
+<FerrisAsks mood="worried">
+
+What if Alice sends `Remove` while the bookstore checks its stock?
+
+</FerrisAsks>
+
+The loop is still waiting at the second `.await`. Until `handle` returns, the loop can't go back to `inbox.recv()`. So `Remove` waits in the inbox.
 
 ### Sending a message to the cart
 
+<FerrisAsks mood="skeptical">
+
 If the task owns the cart, how does Alice send it a message?
 
-Let's start the cart on the current worker. We use the current Arty task's context, `cx`, to create an `ActorSystem`. When we call `spawn`, we give it the cart and get back an [`ActorRef`](https://docs.rs/enactor/0.4.0/enactor/struct.ActorRef.html).
+</FerrisAsks>
+
+We create an `ActorSystem` from the current Arty task's context, `cx`. [`spawn`](https://docs.rs/enactor/0.4.0/enactor/struct.ActorSystem.html#method.spawn) takes an existing actor by value and returns an [`ActorRef`](https://docs.rs/enactor/0.4.0/enactor/struct.ActorRef.html). This is where Enactor requires `A: Actor + Send`, even when we start the actor on the current worker.
 
 ```rust
 use enactor::{ActorRef, ActorSystem};
@@ -268,10 +294,19 @@ use enactor::{ActorRef, ActorSystem};
 let system = ActorSystem::new(&cx);
 let cart: ActorRef<Message> = system.spawn(Cart::default());
 
-cart.tell(Message::Add("Dune", 1)).await?;
-cart.tell(Message::Remove("Dune", 1)).await?;
+// Request 1: Alice adds a copy of Dune
+cart.tell(Message::Add(Book { title: "Dune".into() }, 1)).await?;
+
+// Request 2: Alice changes her mind and removes it
+cart.tell(Message::Remove(Book { title: "Dune".into() }, 1)).await?;
 ```
 
-The type of `cart` here is `ActorRef<Message>`. It lets us send messages to the inbox, but we can't use it to change `books` directly.
+Each request constructs its own `Book` and hands ownership to the message. Both messages identify the same entry in the cart because `Book` derives `Hash` and `Eq` from its title.
 
-So what does the `.await` after `tell` wait for? If the inbox is full, `tell` waits for space. As soon as the inbox accepts `Add`, Alice can send `Remove`, even if the cart is still checking stock.
+<FerrisAsks>
+
+So what does the `.await` after `tell` wait for?
+
+</FerrisAsks>
+
+If the inbox is full, `tell` waits for space. As soon as the inbox accepts `Add`, Alice can send `Remove`, even if the cart is still checking stock.

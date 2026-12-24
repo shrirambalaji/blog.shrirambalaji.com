@@ -1232,16 +1232,19 @@ a {
 /* The summary is the title and the whole row opens the tip. */
 .callout-commend:has(> .callout-content > .tip-disclosure:only-child) {
 	--row-height: 3.25rem;
-	--color-paper-strong: hsl(var(--theme-bg));
+	--tip-inset: 1rem;
+	/* A soft panel sets the tip apart from the article, with no accent bar. */
+	--tip-bg: color-mix(in srgb, hsl(var(--theme-text)) 5%, hsl(var(--theme-bg)));
+	--color-paper-strong: var(--tip-bg);
 	position: relative;
-	padding: 0;
-	border-inline: 0;
-	border-radius: 0;
-	background: transparent;
+	padding: 0 var(--tip-inset);
+	border: 0;
+	border-radius: 0.75rem;
+	background: var(--tip-bg);
 
 	.callout-indicator {
 		position: absolute;
-		inset: 0 auto auto 0;
+		inset: 0 auto auto var(--tip-inset);
 		height: var(--row-height);
 		margin: 0;
 		pointer-events: none;
@@ -1253,6 +1256,10 @@ a {
 
 	.tip-disclosure {
 		margin: 0;
+	}
+
+	.tip-disclosure[open] {
+		padding-bottom: var(--tip-inset);
 	}
 
 	summary + p {
@@ -1290,5 +1297,54 @@ a {
 		summary:not(:focus-visible)::before {
 			transition: transform 160ms var(--ease-out-ui);
 		}
+	}
+}
+
+/* A Ferris tip: Ferris beside a small "Ferris' tip" label and the title, like the FerrisAsks block. */
+.callout-commend:has(> .callout-content > .ferris-tip:only-child) {
+	--ferris-width: 4.5rem;
+	--row-pad: 1rem;
+
+	/* Ferris stays level with the label and the first line of the title, even when the title wraps. */
+	.callout-indicator {
+		align-items: flex-start;
+		height: auto;
+		padding-top: calc(var(--row-pad) + 0.1875rem);
+	}
+
+	.callout-hint {
+		width: var(--ferris-width);
+		aspect-ratio: 1109 / 600;
+		background: url("../assets/ferris/tip.svg") center / contain no-repeat;
+	}
+
+	.callout-hint > svg {
+		display: none;
+	}
+
+	summary {
+		flex-direction: column;
+		align-items: flex-start;
+		justify-content: center;
+		gap: 0.25rem;
+		padding: var(--row-pad) 1.5rem var(--row-pad) calc(var(--ferris-width) + 1rem);
+	}
+
+	.tip-disclosure[open] > summary {
+		margin-bottom: 0.25rem;
+	}
+
+	.tip-label {
+		color: var(--color-muted-soft);
+		font-family: var(--font-mono);
+		font-size: 0.6875rem;
+		font-weight: 500;
+		letter-spacing: 0.09em;
+		line-height: 1.4;
+		text-transform: uppercase;
+	}
+
+	@media (max-width: 30rem) {
+		--ferris-width: 3.5rem;
 	}
 }
