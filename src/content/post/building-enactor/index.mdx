@@ -59,7 +59,7 @@ Let's take a slightly simpler example to understand how this works.
 	<figcaption>Meet Alice, who runs a bookstore.</figcaption>
 </figure>
 
-She's testing the shopping cart on her bookstore's website. She clicks **+** to add a copy of [_Dune_](<https://en.wikipedia.org/wiki/Dune_(novel)>) to her cart. Before the cart finishes updating, she changes her mind and clicks **−**.
+Alice is testing the shopping cart on the bookstore's website and clicks **+** to add a copy of [_Dune_](<https://en.wikipedia.org/wiki/Dune_(novel)>). Before the cart finishes updating, Alice clicks **−** to remove the book.
 
 We'll model Alice's cart as an **Actor**. Every time she clicks **+** or **−**, we send a **Message** to the cart's **Inbox**. Only the cart can update its **State** (in our case, the number of copies of each book in the cart).
 
