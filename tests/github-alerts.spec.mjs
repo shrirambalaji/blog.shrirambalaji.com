@@ -1,8 +1,8 @@
 import { expect, test } from "@playwright/test";
-import { createMarkdownProcessor } from "@astrojs/markdown-remark";
+import { createSatteriMarkdownProcessor } from "@astrojs/markdown-satteri";
 import config from "../astro.config.mjs";
 
-const processor = await createMarkdownProcessor(config.markdown);
+const processor = await createSatteriMarkdownProcessor(config.markdown.processor.options);
 
 for (const type of ["NOTE", "TIP", "IMPORTANT", "WARNING", "CAUTION"]) {
 	test(`GitHub ${type} renders like the existing directive`, async () => {

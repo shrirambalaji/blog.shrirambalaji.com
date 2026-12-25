@@ -231,7 +231,7 @@ impl Actor for Cart {
 
 Enactor runs one Arty task for Alice's cart. Here's the part of the [actor loop](https://github.com/microsoft/oxidizer/blob/main/crates/enactor/src/system.rs) that takes messages from the inbox and calls `handle`, with a few details left out.
 
-```rust title="enactor/src/system.rs"
+```rust title="enactor/src/system.rs" wrap
 while let Some(message) = inbox.recv().await { // [!annotate] If the inbox is empty, the task waits for a message.
     actor.handle(message, &mut ctx).await; // [!annotate] The loop waits for `handle` to finish before it takes the next message.
 }
