@@ -97,12 +97,4 @@ const image = await getImage({ src: cover, width: 224, format: "webp" });
 		background: #6f2814;
 		transform: translateZ(calc(var(--depth) / -2));
 	}
-	@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
-		.book {
-			transition: transform 420ms var(--ease-out-ui);
-		}
-		.dune-book:hover .book {
-			transform: rotateY(-13deg);
-		}
-	}
 </style>

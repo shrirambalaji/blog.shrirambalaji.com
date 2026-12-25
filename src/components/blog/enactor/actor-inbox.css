@@ -2,10 +2,8 @@ actor-inbox {
 	--edge: color-mix(in srgb, currentColor 15%, transparent);
 	--muted: light-dark(#62626e, #a3a3b2);
 	--paper: hsl(var(--theme-bg));
-	--surface: light-dark(#fff, color-mix(in srgb, currentColor 4%, hsl(var(--theme-bg))));
 	--green: light-dark(#0a7438, #59d78b);
 	--red: light-dark(#be2939, #ff777e);
-	/* The store card and the actor share one inset, so the book lines up with the inbox. */
 	--inset: clamp(0.75rem, 3cqi, 1.25rem);
 	display: block;
 	margin: 2rem 0;
@@ -28,16 +26,9 @@ actor-inbox {
 		align-items: center;
 	}
 
-	.storefront {
-		border: 1px solid var(--edge);
-		border-radius: 0.875rem;
-		background: var(--surface);
-		box-shadow: 0 1px 2px light-dark(rgb(20 20 40 / 0.05), transparent);
-	}
 	.cart-heading {
 		justify-content: space-between;
 		border-bottom: 1px solid var(--edge);
-		padding-inline: var(--inset);
 	}
 	.cart-heading strong {
 		gap: 0.5rem;
@@ -49,10 +40,12 @@ actor-inbox {
 		grid-template-columns: auto minmax(0, 1fr) auto minmax(4.75rem, auto);
 		align-items: center;
 		gap: clamp(0.75rem, 2.8cqi, 1.25rem);
-		padding: 1.125rem var(--inset) 1.375rem;
+		padding-block: 1.125rem 1.375rem;
 	}
 	.dune-book {
 		--book-width: clamp(3.25rem, 9.5cqi, 4rem);
+		/* The near edge of the turned book reaches past its box. */
+		margin-left: 0.25rem;
 	}
 	.details {
 		display: grid;
@@ -160,7 +153,7 @@ actor-inbox {
 		align-items: end;
 		border: 1px dashed color-mix(in srgb, currentColor 38%, transparent);
 		border-radius: 0.875rem;
-		margin-top: 1.375rem;
+		margin-top: 0.875rem;
 		padding: 1.75rem var(--inset) 1.25rem;
 		font-size: 0.875rem;
 	}
@@ -196,31 +189,29 @@ actor-inbox {
 		line-height: 1.28;
 		text-align: center;
 	}
-	/* The inbox is a tray with four places. An empty place shows as a dashed outline. */
+	ol,
+	.current,
+	.state {
+		border: 1px solid var(--stroke);
+	}
 	ol {
 		display: flex;
 		flex-direction: row-reverse;
-		gap: var(--gap);
-		padding: var(--gap);
 		list-style: none;
-		background: color-mix(in srgb, currentColor 5%, transparent);
-		box-shadow: inset 0 0 0 1px var(--edge);
 	}
 	li {
 		display: grid;
 		flex: 1 1 0;
 		min-width: 0;
-		border: 1px dashed color-mix(in srgb, currentColor 20%, transparent);
-		border-radius: 0.4375rem;
+		padding: var(--gap);
 	}
-	li:has(.msg) {
-		border-color: transparent;
+	li + li {
+		border-right: 1px solid var(--edge);
 	}
 	.current,
 	.state {
 		display: grid;
 		place-content: center;
-		border: 1px solid var(--stroke);
 	}
 	.current {
 		grid-template: 1fr / 1fr;
@@ -230,7 +221,6 @@ actor-inbox {
 	}
 	.current .msg {
 		place-self: stretch;
-		margin: 1px;
 	}
 	.idle,
 	.empty .state {
@@ -248,8 +238,7 @@ actor-inbox {
 		gap: 0.0625rem;
 		min-width: 0;
 		border-radius: 0.4375rem;
-		background: color-mix(in srgb, var(--action) 13%, var(--paper));
-		box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--action) 36%, transparent);
+		background: color-mix(in srgb, var(--action) 14%, var(--paper));
 		font-size: clamp(0.75rem, 1.9cqi, 0.8125rem);
 		white-space: nowrap;
 	}

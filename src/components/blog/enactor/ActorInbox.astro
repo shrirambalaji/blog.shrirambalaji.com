@@ -70,7 +70,8 @@ const unitPrice = 12;
 				<span class="label">State</span>
 				<strong class="state">
 					<DuneBook flat />
-					<span class="book">Empty</span> <span class="quantity"></span>
+					<span class="book">Empty</span>{" "}
+					<span class="quantity"></span>
 				</strong>
 			</div>
 		</div>
@@ -78,12 +79,12 @@ const unitPrice = 12;
 			Select + to send the first message.
 		</figcaption>
 		{
-			/* Kept on one line: the text of a message must read `+Add("Dune", 1)` with no spaces added. */
+			/* Written as a string: the text of a message must read `+Add("Dune", 1)` with no spaces added. */
 			(["Add", "Remove"] as const).map((name) => (
-				<template data-message={name}>
-					{/* prettier-ignore */}
-					<span class="msg" data-action={name.toLowerCase()} aria-label={`${name}("Dune", 1)`}><><span class="call"><><b>{name === "Add" ? "+" : "−"}</b><span class="name">{name}</span></></span><span class="args"><span>("Dune", </span>1<span>)</span></span></></span>
-				</template>
+				<template
+					data-message={name}
+					set:html={`<span class="msg" data-action="${name.toLowerCase()}" aria-label="${name}(&quot;Dune&quot;, 1)"><span class="call"><b>${name === "Add" ? "+" : "−"}</b><span class="name">${name}</span></span><span class="args"><span>("Dune", </span>1<span>)</span></span></span>`}
+				/>
 			))
 		}
 	</figure>
@@ -119,7 +120,6 @@ const unitPrice = 12;
 			const transfer = this.querySelector<HTMLElement>(".transfer")!;
 			const current = this.querySelector<HTMLElement>(".current")!;
 			const cart = this.querySelector<HTMLElement>(".cart")!;
-			const state = cart.querySelector<HTMLElement>(".state")!;
 			const book = cart.querySelector<HTMLElement>(".book")!;
 			const quantity = cart.querySelector<HTMLElement>(".quantity")!;
 			const caption = this.querySelector("figcaption")!;
@@ -169,17 +169,6 @@ const unitPrice = 12;
 				active.element.remove();
 				active = undefined;
 				flight = undefined;
-				if (!reduced.matches) {
-					const tint = getComputedStyle(transfer).color;
-					// The state box takes the colour of the message for a moment, so the eye lands on the change.
-					state.animate(
-						[
-							{ backgroundColor: `color-mix(in srgb, ${tint} 26%, transparent)` },
-							{ backgroundColor: "transparent" },
-						],
-						{ duration: 700, easing: "ease-out" },
-					);
-				}
 				if (inbox.length) receive();
 				else update();
 			};
@@ -270,7 +259,6 @@ const unitPrice = 12;
 				window.clearTimeout(timer);
 				flight?.cancel();
 				flight = undefined;
-				state.getAnimations().forEach((a) => a.cancel());
 				active?.element.remove();
 				active = undefined;
 				inbox.length = 0;
