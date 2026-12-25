@@ -36,7 +36,7 @@ const image = await getImage({ src: cover, width: 224, format: "webp" });
 	}
 	.dune-book {
 		--width: var(--book-width, 4.5rem);
-		--depth: calc(var(--width) * 0.17);
+		--depth: calc(var(--width) * 0.25);
 		display: block;
 		position: relative;
 		width: var(--width);
@@ -62,7 +62,7 @@ const image = await getImage({ src: cover, width: 224, format: "webp" });
 	}
 	.book {
 		transform-style: preserve-3d;
-		transform: rotateY(-27deg);
+		transform: rotateY(-33deg);
 	}
 	.front,
 	.sheen {
@@ -84,7 +84,8 @@ const image = await getImage({ src: cover, width: 224, format: "webp" });
 		);
 		box-shadow: inset 0 0 0 0.5px rgb(255 255 255 / 0.25);
 	}
-	.pages {
+	/* Needs the extra class to beat the shared `inset: 0` above. */
+	.book .pages {
 		inset: 1.4% auto 1.4% calc(100% - var(--depth) / 2 - 1.5px);
 		width: var(--depth);
 		transform: rotateY(90deg);
