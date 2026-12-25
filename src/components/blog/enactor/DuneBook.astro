@@ -1,31 +1,108 @@
 ---
+import { getImage } from "astro:assets";
 import cover from "../../../content/post/building-enactor/dune.jpg";
+
+interface Props {
+	/** Render only the cover, for small uses such as a message or the cart state. */
+	flat?: boolean;
+}
+
+const { flat = false } = Astro.props;
+const image = await getImage({ src: cover, width: 224, format: "webp" });
 ---
 
-<svg class="dune-book" viewBox="0 0 70 112" width="70" height="112" aria-hidden="true">
-	<defs>
-		<linearGradient id="dune-binding">
-			<stop stop-color="#000" stop-opacity=".55"></stop>
-			<stop offset=".035" stop-color="#fff" stop-opacity=".24"></stop>
-			<stop offset=".071" stop-color="#111" stop-opacity=".12"></stop>
-			<stop offset=".083" stop-color="#111" stop-opacity=".37"></stop>
-			<stop offset=".105" stop-color="#fff" stop-opacity=".08"></stop>
-			<stop offset=".25" stop-color="#fff" stop-opacity="0"></stop>
-			<stop offset="1" stop-color="#111" stop-opacity=".06"></stop>
-		</linearGradient>
-		<linearGradient id="dune-pages" x2="0" y2="1">
-			<stop stop-color="#fff9e9"></stop>
-			<stop offset="1" stop-color="#c5b9a7"></stop>
-		</linearGradient>
-	</defs>
-	<path fill="#8d3119" d="M3 5 11 1 68 5V106L60 111 3 106Z"></path>
-	<path fill="url(#dune-pages)" d="M3 5 11 1 67 5 59 10Z"></path>
-	<path fill="#ddcfba" d="M59 10 67 5V105L59 110Z"></path>
-	<path stroke="#877967" stroke-width=".5" opacity=".55" d="M61 9V108M63 8V107M65 7V106M9 3l55 4"
-	></path>
-	<g transform="matrix(1 .08 0 1 2 5)">
-		<image href={cover.src} width="58" height="101" preserveAspectRatio="none" />
-		<rect width="58" height="101" fill="url(#dune-binding)" stroke="#ffffff30" stroke-width=".7"
-		></rect>
-	</g>
-</svg>
+{
+	flat ? (
+		<img class="dune-cover" src={image.src} width="559" height="1000" alt="" decoding="async" />
+	) : (
+		<span class="dune-book" aria-hidden="true">
+			<span class="book">
+				<span class="back" />
+				<span class="pages" />
+				<img class="front" src={image.src} width="559" height="1000" alt="" decoding="async" />
+				<span class="sheen" />
+			</span>
+		</span>
+	)
+}
+
+<style>
+	.dune-cover {
+		display: block;
+		width: var(--cover-width, 1rem);
+		height: auto;
+		border-radius: 1px 2px 2px 1px;
+		box-shadow: 0 0 0 0.5px rgb(255 255 255 / 0.22);
+	}
+	.dune-book {
+		--width: var(--book-width, 4.5rem);
+		--depth: calc(var(--width) * 0.17);
+		display: block;
+		position: relative;
+		width: var(--width);
+		aspect-ratio: 559 / 1000;
+		perspective: calc(var(--width) * 8);
+	}
+	/* The shadow the book casts on the page. */
+	.dune-book::after {
+		content: "";
+		position: absolute;
+		inset: auto -14% -7% 4%;
+		height: 12%;
+		border-radius: 50%;
+		background: light-dark(rgb(40 30 20 / 0.34), rgb(0 0 0 / 0.7));
+		filter: blur(5px);
+		z-index: -1;
+	}
+	.book,
+	.book > * {
+		display: block;
+		position: absolute;
+		inset: 0;
+	}
+	.book {
+		transform-style: preserve-3d;
+		transform: rotateY(-27deg);
+	}
+	.front,
+	.sheen {
+		width: 100%;
+		height: 100%;
+		border-radius: 1px 3px 3px 1px;
+		transform: translateZ(calc(var(--depth) / 2));
+	}
+	/* The crease beside the spine, and a thin edge so the black sky shows on a dark page. */
+	.sheen {
+		background: linear-gradient(
+			90deg,
+			rgb(0 0 0 / 0.42),
+			rgb(255 255 255 / 0.28) 3.5%,
+			rgb(0 0 0 / 0.16) 7%,
+			rgb(255 255 255 / 0.06) 11%,
+			transparent 26%,
+			rgb(0 0 0 / 0.1)
+		);
+		box-shadow: inset 0 0 0 0.5px rgb(255 255 255 / 0.25);
+	}
+	.pages {
+		inset: 1.4% auto 1.4% calc(100% - var(--depth) / 2 - 1.5px);
+		width: var(--depth);
+		transform: rotateY(90deg);
+		background:
+			linear-gradient(90deg, rgb(0 0 0 / 0.16), transparent 22%, transparent 78%, rgb(0 0 0 / 0.2)),
+			repeating-linear-gradient(90deg, #fffaee 0 1px, #d8ccb8 1px 2px);
+	}
+	.back {
+		border-radius: 1px 3px 3px 1px;
+		background: #6f2814;
+		transform: translateZ(calc(var(--depth) / -2));
+	}
+	@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+		.book {
+			transition: transform 420ms var(--ease-out-ui);
+		}
+		.dune-book:hover .book {
+			transform: rotateY(-13deg);
+		}
+	}
+</style>

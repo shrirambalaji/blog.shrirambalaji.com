@@ -20,7 +20,9 @@ for (const [name, width, scheme] of [
 	await shot("idle");
 	const add = el.locator('[value="add"]');
 	await add.click();
-	await page.waitForTimeout(250);
+	await page.waitForTimeout(90);
+	await shot("fly");
+	await page.waitForTimeout(160);
 	await add.click();
 	await page.waitForTimeout(250);
 	await el.locator('[value="remove"]').click();

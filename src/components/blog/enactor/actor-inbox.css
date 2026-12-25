@@ -1,9 +1,12 @@
 actor-inbox {
-	--edge: color-mix(in srgb, currentColor 24%, transparent);
-	--muted: light-dark(#62626e, #aaaab7);
+	--edge: color-mix(in srgb, currentColor 15%, transparent);
+	--muted: light-dark(#62626e, #a3a3b2);
 	--paper: hsl(var(--theme-bg));
+	--surface: light-dark(#fff, color-mix(in srgb, currentColor 4%, hsl(var(--theme-bg))));
 	--green: light-dark(#0a7438, #59d78b);
 	--red: light-dark(#be2939, #ff777e);
+	/* The store card and the actor share one inset, so the book lines up with the inbox. */
+	--inset: clamp(0.75rem, 3cqi, 1.25rem);
 	display: block;
 	margin: 2rem 0;
 	text-align: left;
@@ -24,32 +27,36 @@ actor-inbox {
 		display: flex;
 		align-items: center;
 	}
+
+	.storefront {
+		border: 1px solid var(--edge);
+		border-radius: 0.875rem;
+		background: var(--surface);
+		box-shadow: 0 1px 2px light-dark(rgb(20 20 40 / 0.05), transparent);
+	}
 	.cart-heading {
 		justify-content: space-between;
 		border-bottom: 1px solid var(--edge);
+		padding-inline: var(--inset);
 	}
 	.cart-heading strong {
 		gap: 0.5rem;
-		font-size: 1.0625rem;
+		font-size: 0.875rem;
 		font-weight: 600;
-		letter-spacing: -0.02em;
 	}
 	.product {
 		display: grid;
-		grid-template-columns: auto minmax(0, 1fr) auto minmax(5rem, 15%);
+		grid-template-columns: auto minmax(0, 1fr) auto minmax(4.75rem, auto);
 		align-items: center;
 		gap: clamp(0.75rem, 2.8cqi, 1.25rem);
-		padding-block: 1.25rem;
+		padding: 1.125rem var(--inset) 1.375rem;
 	}
 	.dune-book {
-		display: block;
-		width: clamp(3.25rem, 11cqi, 4.375rem);
-		height: auto;
-		filter: drop-shadow(0 3px 3px rgb(0 0 0 / 0.16));
+		--book-width: clamp(3.25rem, 9.5cqi, 4rem);
 	}
 	.details {
 		display: grid;
-		gap: 0.15rem;
+		gap: 0.125rem;
 		font-size: 0.875rem;
 		color: var(--muted);
 	}
@@ -57,16 +64,17 @@ actor-inbox {
 	.subtotal {
 		font-size: 1.0625rem;
 		font-weight: 600;
-		letter-spacing: -0.02em;
+		letter-spacing: -0.015em;
 		color: hsl(var(--theme-accent-2));
 	}
 	.price {
-		margin-top: 0.45rem;
+		margin-top: 0.5rem;
 		font-size: 0.8125rem;
 	}
 	.subtotal {
 		text-align: right;
 	}
+
 	button {
 		justify-content: center;
 		min-width: 44px;
@@ -84,31 +92,46 @@ actor-inbox {
 		font-size: 0.8125rem;
 	}
 	.stepper {
-		font-size: 1.0625rem;
-		font-weight: 550;
+		border: 1px solid var(--edge);
+		border-radius: 99rem;
+		background: var(--paper);
+		padding: 0.1875rem;
+		font-weight: 600;
+	}
+	/* The round face is 36px. The button itself reaches 44px so it is easy to hit. */
+	.stepper button {
+		position: relative;
+		min-width: 2.25rem;
+		min-height: 2.25rem;
+		border-radius: 50%;
+	}
+	.stepper button::before {
+		content: "";
+		position: absolute;
+		inset: -0.25rem;
 	}
 	.stepper output {
-		min-width: 2.2ch;
+		min-width: 2.25ch;
 		text-align: center;
 	}
 	.stepper svg {
-		width: 1.625rem;
-		height: 1.625rem;
-	}
-	.stepper path {
-		stroke-width: 1.55;
+		width: 1.125rem;
+		height: 1.125rem;
 	}
 	button:disabled {
-		opacity: 0.42;
+		opacity: 0.38;
 		cursor: default;
 	}
 	button:focus-visible {
 		outline: 2px solid currentColor;
 		outline-offset: 1px;
 	}
-	@media (hover: hover) {
+	@media (hover: hover) and (pointer: fine) {
 		.reset:enabled:hover {
 			color: inherit;
+		}
+		.stepper button:enabled:hover {
+			background: color-mix(in srgb, currentColor 9%, transparent);
 		}
 		[value="add"]:enabled:hover {
 			color: var(--green);
@@ -118,27 +141,27 @@ actor-inbox {
 		}
 	}
 	@media (prefers-reduced-motion: no-preference) {
-		button svg {
-			transition: transform 140ms var(--ease-out-ui);
+		button {
+			transition: scale 140ms var(--ease-out-ui);
 		}
-		button:enabled:active svg {
-			transform: scale(0.9);
+		button:enabled:active {
+			scale: 0.94;
 		}
 	}
 
 	.actor {
-		--height: 4rem;
-		--entry: 0.625rem;
-		--stroke: color-mix(in srgb, currentColor 70%, transparent);
-		--inset: clamp(0.625rem, 2.75cqi, 1.25rem);
+		--height: 4.25rem;
+		--gap: 0.25rem;
+		--stroke: color-mix(in srgb, currentColor 46%, transparent);
 		display: grid;
 		position: relative;
-		grid-template-columns: minmax(0, 1fr) 7% 19% 7% 17%;
+		/* The handler is as wide as one inbox slot: it holds one message at a time. */
+		grid-template-columns: minmax(0, 4fr) 6% minmax(0, 1fr) 6% minmax(0, 18%);
 		align-items: end;
-		border: 1px dashed color-mix(in srgb, currentColor 45%, transparent);
+		border: 1px dashed color-mix(in srgb, currentColor 38%, transparent);
 		border-radius: 0.875rem;
-		margin-top: 0.875rem;
-		padding: 1.625rem var(--inset) 1.25rem;
+		margin-top: 1.375rem;
+		padding: 1.75rem var(--inset) 1.25rem;
 		font-size: 0.875rem;
 	}
 	.title {
@@ -149,11 +172,14 @@ actor-inbox {
 		padding-inline: 0.45rem;
 		background: var(--paper);
 		font-weight: 600;
-		font-size: 0.9375rem;
+		font-size: 0.875rem;
 	}
 	.label {
 		display: block;
 		margin-bottom: 0.5rem;
+		color: var(--muted);
+		font-size: 0.8125rem;
+		white-space: nowrap;
 	}
 	.queue,
 	.handler,
@@ -164,49 +190,80 @@ actor-inbox {
 	ol,
 	.current,
 	.state {
-		display: flex;
+		box-sizing: border-box;
 		height: var(--height);
-		border: 1px solid var(--stroke);
-		border-radius: 0.5rem;
+		border-radius: 0.625rem;
 		line-height: 1.28;
 		text-align: center;
 	}
+	/* The inbox is a tray with four places. An empty place shows as a dashed outline. */
 	ol {
-		list-style: none;
+		display: flex;
 		flex-direction: row-reverse;
+		gap: var(--gap);
+		padding: var(--gap);
+		list-style: none;
+		background: color-mix(in srgb, currentColor 5%, transparent);
+		box-shadow: inset 0 0 0 1px var(--edge);
 	}
 	li {
 		display: grid;
-		place-items: center;
-		flex: 1 1 25%;
+		flex: 1 1 0;
 		min-width: 0;
+		border: 1px dashed color-mix(in srgb, currentColor 20%, transparent);
+		border-radius: 0.4375rem;
 	}
-	li + li {
-		border-right: 1px solid var(--edge);
+	li:has(.msg) {
+		border-color: transparent;
 	}
 	.current,
 	.state {
-		flex-direction: column;
-		justify-content: center;
-		align-items: center;
+		display: grid;
+		place-content: center;
+		border: 1px solid var(--stroke);
+	}
+	.current {
+		grid-template: 1fr / 1fr;
+		place-content: stretch;
+		place-items: center;
+		padding: var(--gap);
+	}
+	.current .msg {
+		place-self: stretch;
+		margin: 1px;
 	}
 	.idle,
-	.empty {
+	.empty .state {
 		color: var(--muted);
 	}
 	.current:has(.msg) .idle {
 		display: none;
 	}
+
 	.msg {
+		display: grid;
 		position: relative;
 		z-index: 2;
-		background: var(--paper);
+		place-content: center;
+		gap: 0.0625rem;
+		min-width: 0;
+		border-radius: 0.4375rem;
+		background: color-mix(in srgb, var(--action) 13%, var(--paper));
+		box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--action) 36%, transparent);
 		font-size: clamp(0.75rem, 1.9cqi, 0.8125rem);
 		white-space: nowrap;
 	}
 	.msg b {
 		margin-right: 0.2em;
 		font-weight: 650;
+		color: var(--action);
+	}
+	.name {
+		font-weight: 600;
+	}
+	.args {
+		font-size: 0.9em;
+		color: color-mix(in srgb, currentColor 68%, transparent);
 	}
 	[data-action="add"] {
 		--action: var(--green);
@@ -214,25 +271,23 @@ actor-inbox {
 	[data-action="remove"] {
 		--action: var(--red);
 	}
-	.msg b,
-	.transfer {
-		color: var(--action);
-	}
+
 	.arrow {
 		fill: none;
-		stroke: currentColor;
+		stroke: var(--stroke);
 		stroke-width: 1.4;
 		stroke-linecap: round;
 		stroke-linejoin: round;
-		z-index: 1;
+		box-sizing: border-box;
+		width: 100%;
 		height: 1rem;
-		width: calc(100% + var(--entry));
+		padding-inline: 0.25rem;
 		margin-bottom: calc(var(--height) / 2 - 0.5rem);
-		background: linear-gradient(var(--paper), var(--paper)) center / 100% 0.75rem no-repeat;
 	}
+	/* The update the handler writes to the state. It ends at the tip of the arrow. */
 	.transfer {
 		position: absolute;
-		left: calc(var(--entry) - 2px);
+		left: -0.25rem;
 		bottom: calc(var(--height) / 2);
 		translate: -50% 50%;
 		z-index: 3;
@@ -241,19 +296,29 @@ actor-inbox {
 		width: 0.625rem;
 		aspect-ratio: 1;
 		border-radius: 50%;
-		background: currentColor;
+		background: var(--action);
 		box-shadow: 0 0 0 2px var(--paper);
 	}
-	.cart:not(.empty) {
-		color: light-dark(#0066cf, #69b4ff);
-	}
 	.state {
-		padding-left: var(--entry);
-		border-color: currentColor;
-		font-weight: 500;
+		grid-template-columns: auto auto;
+		column-gap: 0.5rem;
+		align-items: center;
+		text-align: left;
+		font-weight: 600;
+	}
+	.cart:not(.empty) .state {
+		border-color: color-mix(in srgb, currentColor 72%, transparent);
+	}
+	.state .dune-cover {
+		--cover-width: 1.25rem;
+		grid-row: span 2;
+	}
+	.empty .dune-cover,
+	.quantity:empty {
+		display: none;
 	}
 	.quantity {
-		color: color-mix(in srgb, currentColor 55%, var(--muted));
+		color: var(--muted);
 		font-size: 0.75rem;
 		font-weight: 450;
 		white-space: nowrap;
@@ -266,26 +331,24 @@ actor-inbox {
 		color: var(--muted);
 		font-size: 0.875rem;
 	}
+
+	/* The slots are too narrow for the arguments. Show the name of the message only. */
 	@container (max-width: 39rem) {
-		.queue .msg span {
+		.args {
 			display: none;
-		}
-		.queue .msg::after {
-			content: "Dune";
-			display: block;
-			font-size: 0.6875rem;
 		}
 		.actor {
 			font-size: 0.8125rem;
-			grid-template-columns: minmax(0, 1fr) 6% 6.25rem 6% 5.5rem;
+			grid-template-columns: minmax(0, 4fr) 5.5% minmax(0, 1fr) 5.5% minmax(5.75rem, 18%);
 		}
 	}
-	@container (max-width: 29rem) {
+	/* On a phone a slot fits "+1" and no more. */
+	@container (max-width: 34rem) {
 		.product {
 			grid-template-columns: auto 1fr auto;
 			grid-template-rows: 1fr auto;
-			gap: 0 0.625rem;
-			padding-block: 1rem;
+			gap: 0 0.75rem;
+			padding-block: 1rem 1.25rem;
 		}
 		.details,
 		.dune-book {
@@ -294,58 +357,70 @@ actor-inbox {
 		.details {
 			font-size: 0.8125rem;
 		}
+		.stepper {
+			align-self: end;
+			justify-content: center;
+		}
 		.subtotal {
+			align-self: start;
+			margin-top: 0.5rem;
 			font-size: 0.9375rem;
 			text-align: center;
-			margin-bottom: 0.5rem;
-		}
-		.stepper {
-			justify-content: center;
-			font-size: 0.9375rem;
-		}
-		.stepper svg {
-			width: 1.375rem;
-			height: 1.375rem;
 		}
 		.actor {
-			--height: 3.625rem;
-			--entry: 0.375rem;
-			grid-template-columns: minmax(0, 1fr) 6.5% 23% 6.5% 23%;
+			--height: 3.5rem;
+			--gap: 0.1875rem;
+			grid-template-columns: minmax(0, 4fr) 6% minmax(2.75rem, 1fr) 6% minmax(4.75rem, 24%);
 			padding-block: 1.5rem 0.875rem;
+			font-size: 0.75rem;
+		}
+		.label {
 			font-size: 0.75rem;
 		}
 		.arrow {
 			height: 0.75rem;
+			padding-inline: 0.125rem;
 			margin-bottom: calc(var(--height) / 2 - 0.375rem);
 		}
-		.msg b {
-			margin-right: 0;
+		.transfer {
+			left: -0.125rem;
 		}
-		.current .msg span {
+		.msg {
+			display: flex;
+			align-items: center;
+			justify-content: center;
+			font-size: 0.8125rem;
+			font-weight: 600;
+		}
+		.msg b {
+			margin-right: 0.05em;
+		}
+		.name,
+		.args span {
 			display: none;
 		}
-		.current .msg::after {
-			content: "Dune";
-			display: block;
-			font-size: 0.6875rem;
+		.args {
+			display: inline;
+			font-size: inherit;
+			color: inherit;
+		}
+		.state {
+			column-gap: 0.375rem;
+		}
+		.state .dune-cover {
+			--cover-width: 1rem;
 		}
 		.quantity {
 			font-size: 0.6875rem;
-		}
-		.state {
-			padding-left: 0.2rem;
 		}
 		figcaption {
 			min-height: 2.8em;
 			font-size: 0.8125rem;
 		}
 	}
-	@container (max-width: 24rem) {
-		.queue .msg::after {
-			content: none;
-		}
-		.actor {
-			--inset: 0.5rem;
+	@container (max-width: 21rem) {
+		.state .dune-cover {
+			display: none;
 		}
 	}
 }

@@ -1,0 +1,37 @@
+import { chromium } from "@playwright/test";
+const [out, base = "http://127.0.0.1:4322", width = "1000", scheme = "dark"] = process.argv.slice(2);
+const browser = await chromium.launch({ channel: "chrome-beta" });
+const page = await browser.newPage({ viewport: { width: +width, height: 900 }, colorScheme: scheme, deviceScaleFactor: 2 });
+const errors = [];
+page.on("pageerror", (e) => errors.push(e.message));
+await page.goto(`${base}/writing/posts/building-enactor/`, { waitUntil: "networkidle" });
+const el = page.locator("actor-inbox");
+await el.scrollIntoViewIfNeeded();
+const shot = (tag) => el.screenshot({ path: `${out}/f-${width}-${scheme}-${tag}.png` });
+const freeze = (t) =>
+	el.evaluate((e, t) => e.getAnimations({ subtree: true }).forEach((a) => { a.pause(); if (t != null) a.currentTime = t; }), t);
+const resume = () => el.evaluate((e) => e.getAnimations({ subtree: true }).forEach((a) => a.play()));
+const add = el.locator('[value="add"]');
+await page.mouse.move(5, 5);
+await shot("0-idle");
+await add.click();
+await page.mouse.move(5, 5);
+for (const t of [50, 140, 260]) { await freeze(t); await shot(`1-fly${t}`); }
+await resume();
+await page.waitForTimeout(700);
+await add.click();
+await el.locator('[value="remove"]').click();
+await page.mouse.move(5, 5);
+await page.waitForTimeout(500);
+await shot("2-handling");
+await page.waitForFunction(() => document.querySelector("actor-inbox .transfer").getAnimations().some((a) => a.currentTime > 900));
+await freeze();
+await el.locator(".transfer").evaluate((e) => { const [a] = e.getAnimations(); a.currentTime = 700 + 640 * 0.7; });
+await shot("3-dot");
+await resume();
+await page.waitForTimeout(450);
+await shot("4-flash");
+await page.waitForTimeout(5000);
+await shot("5-done");
+console.log(errors);
+await browser.close();

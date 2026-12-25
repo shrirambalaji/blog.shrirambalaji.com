@@ -193,6 +193,15 @@
   },
   "active": "940f4be3c240ea5c",
   "lastOpenFiles": [
+    "test-results/cache-coherence-the-cache--955e3-duced-motion-and-a-keyboard-chrome-beta/error-context.md",
+    "test-results/cache-coherence-the-cache--955e3-duced-motion-and-a-keyboard-chrome-beta",
+    "test-results/cache-coherence-Core-2-can-5a1dd-d-count-after-Core-1-writes-chrome-beta/error-context.md",
+    "test-results/cache-coherence-Core-2-can-5a1dd-d-count-after-Core-1-writes-chrome-beta",
+    "test-results",
+    "test-results/site-the-cart-processes-messages-in-arrival-order-chrome-beta/error-context.md",
+    "test-results/site-the-cart-processes-messages-in-arrival-order-chrome-beta",
+    "test-results/site-the-cart-accepts-keyboard-input-with-reduced-motion-chrome-beta/error-context.md",
+    "test-results/site-the-cart-accepts-keyboard-input-with-reduced-motion-chrome-beta",
     "src/components/blog/enactor/DuneBook.astro",
     "src/content/post/building-enactor/dune.jpg",
     "test-results/codeblocks-Enactor-connect-7dbac-s-to-the-Rust-code-at-360px-chrome-beta/error-context.md",
@@ -200,12 +209,6 @@
     "src/content/post/building-enactor/rust-frames.css",
     "src/styles/codeblocks.css",
     "dist/pagefind/fragment/en-us_5b22b80.pf_fragment",
-    "dist/pagefind/index/en-us_f0e280e.pf_index",
-    "dist/pagefind/index/en-us_66cdc4e.pf_index",
-    "dist/pagefind/fragment/en-us_fb90c07.pf_fragment",
-    "dist/pagefind/fragment/en-us_e7d5608.pf_fragment",
-    "dist/pagefind/fragment/en-us_e557379.pf_fragment",
-    "dist/pagefind/fragment/en-us_e328e8b.pf_fragment",
     "dist/_astro/cover.CkZbssAQ_1f28Di.webp",
     "dist/_astro/cover.BdILyK0L_Gi4U8.webp",
     "dist/_astro/001-writing-a-linker-map-parser.Cik1WvBU_Z1CvQgb.webp",
@@ -216,7 +219,6 @@
     "dist/_astro/cover.BdILyK0L_1gadFw.webp",
     "dist/_astro/001-writing-a-linker-map-parser.Cik1WvBU_Z8JWCN.webp",
     "test-results/site-article-content-uses-the-shared-editorial-system-chrome-beta/error-context.md",
-    "test-results/site-the-cart-processes-messages-in-arrival-order-chrome-beta/error-context.md",
     "test-results/codeblocks-Enactor-code-annotations-and-steps-work-at-1280px-chrome-beta/error-context.md",
     "test-results/codeblocks-Enactor-code-annotations-and-steps-work-at-360px-chrome-beta/error-context.md",
     "test-results/site-the-cart-processes-messages-in-arrival-order-chrome-beta-repeat1/error-context.md",
@@ -237,8 +239,6 @@
     "Untitled.md",
     "src/content/post/rust-aoc-day-04.md",
     "src/content/post/rust-aoc-day-02.md",
-    "src/content/post/Untitled.md",
-    "Pasted image 20230921000042.png.md",
-    "Readme.md"
+    "src/content/post/Untitled.md"
   ]
 }

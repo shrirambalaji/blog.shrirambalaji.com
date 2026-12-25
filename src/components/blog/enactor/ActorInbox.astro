@@ -3,8 +3,8 @@ import "./actor-inbox.css";
 import DuneBook from "./DuneBook.astro";
 import Reload from "@coolicons/svg/line/round/reload.svg";
 import ShoppingCart from "@coolicons/svg/line/round/shopping-cart.svg";
-import Plus from "@coolicons/svg/line/round/circle-plus.svg";
-import Minus from "@coolicons/svg/line/round/circle-minus.svg";
+import Plus from "@coolicons/svg/line/round/plus.svg";
+import Minus from "@coolicons/svg/line/round/minus.svg";
 
 const unitPrice = 12;
 ---
@@ -13,7 +13,7 @@ const unitPrice = 12;
 	<figure>
 		<div class="storefront" role="group" aria-label="Alice’s cart">
 			<div class="cart-heading">
-				<strong><ShoppingCart width="19" height="19" aria-hidden="true" /> Alice’s cart</strong>
+				<strong><ShoppingCart width="17" height="17" aria-hidden="true" /> Alice’s cart</strong>
 				<button class="reset" type="button" disabled>
 					<Reload width="15" height="15" aria-hidden="true" /> Reset
 				</button>
@@ -68,27 +68,21 @@ const unitPrice = 12;
 			<div class="cart empty">
 				<span class="transfer" aria-hidden="true"></span>
 				<span class="label">State</span>
-				<strong class="state"><span class="book">Empty</span> <span class="quantity"></span></strong
-				>
+				<strong class="state">
+					<DuneBook flat />
+					<span class="book">Empty</span> <span class="quantity"></span>
+				</strong>
 			</div>
 		</div>
 		<figcaption aria-live="polite" aria-atomic="true">
 			Select + to send the first message.
 		</figcaption>
 		{
+			/* Kept on one line: the text of a message must read `+Add("Dune", 1)` with no spaces added. */
 			(["Add", "Remove"] as const).map((name) => (
 				<template data-message={name}>
-					<span class="msg" data-action={name.toLowerCase()} aria-label={`${name}("Dune", 1)`}>
-						<>
-							<b>{name === "Add" ? "+" : "−"}</b>
-							<span>
-								{name}
-								<br />
-								("Dune",{" "}
-							</span>
-						</>
-						1<span>)</span>
-					</span>
+					{/* prettier-ignore */}
+					<span class="msg" data-action={name.toLowerCase()} aria-label={`${name}("Dune", 1)`}><><span class="call"><><b>{name === "Add" ? "+" : "−"}</b><span class="name">{name}</span></></span><span class="args"><span>("Dune", </span>1<span>)</span></span></></span>
 				</template>
 			))
 		}
@@ -101,6 +95,17 @@ const unitPrice = 12;
 	const buttonSound = { theme: "press", volume: 0.32 } as const;
 	const cartSound = { theme: "default", emphasis: "subtle", volume: 0.14 } as const;
 	const reduced = matchMedia("(prefers-reduced-motion: reduce)");
+	const easeOut = "cubic-bezier(0.23, 1, 0.32, 1)";
+	const easeInOut = "cubic-bezier(0.65, 0, 0.35, 1)";
+	// How long the handler holds a message before it updates the state.
+	const handling = 700;
+	// How long the update takes to reach the state.
+	const writing = 560;
+
+	const centre = (element: Element) => {
+		const { left, top, width, height } = element.getBoundingClientRect();
+		return { x: left + width / 2, y: top + height / 2 };
+	};
 
 	class ActorInbox extends HTMLElement {
 		private cancel?: () => void;
@@ -114,6 +119,7 @@ const unitPrice = 12;
 			const transfer = this.querySelector<HTMLElement>(".transfer")!;
 			const current = this.querySelector<HTMLElement>(".current")!;
 			const cart = this.querySelector<HTMLElement>(".cart")!;
+			const state = cart.querySelector<HTMLElement>(".state")!;
 			const book = cart.querySelector<HTMLElement>(".book")!;
 			const quantity = cart.querySelector<HTMLElement>(".quantity")!;
 			const caption = this.querySelector("figcaption")!;
@@ -163,6 +169,17 @@ const unitPrice = 12;
 				active.element.remove();
 				active = undefined;
 				flight = undefined;
+				if (!reduced.matches) {
+					const tint = getComputedStyle(transfer).color;
+					// The state box takes the colour of the message for a moment, so the eye lands on the change.
+					state.animate(
+						[
+							{ backgroundColor: `color-mix(in srgb, ${tint} 26%, transparent)` },
+							{ backgroundColor: "transparent" },
+						],
+						{ duration: 700, easing: "ease-out" },
+					);
+				}
 				if (inbox.length) receive();
 				else update();
 			};
@@ -171,46 +188,47 @@ const unitPrice = 12;
 				active = inbox.shift();
 				if (!active) return;
 				const { element, delta } = active;
-				const start = element.getBoundingClientRect();
+				// A message can still be on its way from the button. Start each move from where it is now.
+				const moving = [active, ...inbox].map((message) => message.element);
+				const from = moving.map(centre);
+				for (const message of moving) message.getAnimations().forEach((a) => a.cancel());
 				current.append(element);
 				inbox.forEach((message, index) => slots[index].append(message.element));
+				transfer.dataset.action = delta > 0 ? "add" : "remove";
 				update();
 				if (reduced.matches) {
 					timer = window.setTimeout(finish, 900);
 					return;
 				}
 
-				const end = element.getBoundingClientRect();
-				const shift = start.left + start.width / 2 - end.left - end.width / 2;
-				element.animate([{ translate: `${shift}px` }, { translate: "0px" }], {
-					duration: 270,
-					easing: "ease-out",
+				const to = moving.map(centre);
+				moving.forEach((message, index) => {
+					message.animate(
+						[
+							{ translate: `${from[index].x - to[index].x}px ${from[index].y - to[index].y}px` },
+							{ translate: "0px 0px" },
+						],
+						{ duration: index ? 240 : 300, easing: easeOut },
+					);
 				});
-				const step = slots[0].getBoundingClientRect().left - slots[1].getBoundingClientRect().left;
-				for (const message of inbox) {
-					message.element.animate([{ translate: `-${step}px` }, { translate: "0px" }], {
-						duration: 220,
-						easing: "ease-out",
-					});
-				}
 
-				const tip = transfer.getBoundingClientRect();
-				const origin = `translateX(${end.left + end.width / 2 - tip.left - tip.width / 2}px)`;
-				transfer.dataset.action = delta > 0 ? "add" : "remove";
+				// The update leaves the handler's edge. The message stays until the state has it.
+				const edge = current.getBoundingClientRect().right;
+				const origin = `translateX(${edge - centre(transfer).x}px)`;
 				element.animate(
 					[
-						{ transform: "scale(1)", opacity: 1 },
-						{ transform: "scale(0.25)", opacity: 0 },
+						{ scale: 1, opacity: 1 },
+						{ scale: 0.94, opacity: 0 },
 					],
-					{ delay: 800, duration: 180, fill: "forwards" },
+					{ delay: handling + writing - 160, duration: 160, easing: "ease-out", fill: "forwards" },
 				);
 				flight = transfer.animate(
 					[
 						{ transform: origin, opacity: 0 },
-						{ transform: origin, opacity: 1, offset: 0.25 },
+						{ transform: origin, opacity: 1, offset: 0.25, easing: easeInOut },
 						{ transform: "translateX(0)", opacity: 1 },
 					],
-					{ delay: 800, duration: 720, easing: "linear" },
+					{ delay: handling, duration: writing },
 				);
 				flight.onfinish = finish;
 			};
@@ -225,8 +243,21 @@ const unitPrice = 12;
 				slots[inbox.length].append(element);
 				inbox.push({ delta, element, name });
 				reset.disabled = false;
+				if (!reduced.matches) {
+					// The message leaves the button that sent it and lands in the inbox.
+					const from = centre(delta > 0 ? add : remove);
+					const to = centre(element);
+					element.animate(
+						[
+							{ translate: `${from.x - to.x}px ${from.y - to.y}px`, scale: 0.5, opacity: 0 },
+							{ opacity: 1, offset: 0.2 },
+							{ translate: "0px 0px", scale: 1, opacity: 1 },
+						],
+						{ duration: 460, easing: "cubic-bezier(0.33, 1, 0.68, 1)" },
+					);
+				}
 				update();
-				if (!active && inbox.length === 1) timer = window.setTimeout(receive, 500);
+				if (!active && inbox.length === 1) timer = window.setTimeout(receive, 520);
 				if (!event.detail && (delta > 0 ? add : remove).disabled) {
 					(add.disabled ? reset : add).focus({ preventScroll: true });
 				}
@@ -239,6 +270,7 @@ const unitPrice = 12;
 				window.clearTimeout(timer);
 				flight?.cancel();
 				flight = undefined;
+				state.getAnimations().forEach((a) => a.cancel());
 				active?.element.remove();
 				active = undefined;
 				inbox.length = 0;
