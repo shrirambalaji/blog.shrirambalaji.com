@@ -32,6 +32,17 @@ for (const { width, colorScheme } of [
 			"Cart::default()",
 			"|()| Cart::default()",
 		]);
+		const worker = article.locator("figure").filter({ hasText: "let worker = cx.control()" });
+		await worker.getByRole("button", { name: "Annotation 1" }).press("Enter");
+		await expect(
+			worker.getByText("The last worker in the list can be the current worker.").first(),
+		).toBeVisible();
+		await page.keyboard.press("Escape");
+		for (const snippet of [worker, article.locator("figure").filter({ hasText: "cart.tell(" })]) {
+			expect(
+				await snippet.locator("pre").evaluate((pre) => pre.scrollWidth <= pre.clientWidth),
+			).toBe(true);
+		}
 		expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
 			width,
 		);
@@ -45,6 +56,17 @@ for (const { width, colorScheme } of [
 		await expect(article).not.toContainText(/\[!(mention|link|annotate)\b/);
 
 		const activeLine = article.locator(".scb-mention-on").first();
+		for (const [mention, code] of [
+			["message-add", "Add(Book, u32)"],
+			["message-remove", "Remove(Book, u32)"],
+			["send-add", "cart.tell(Message::Add"],
+			["send-remove", "cart.tell(Message::Remove"],
+			["cart-worker", ".thread(worker)"],
+		]) {
+			await article.locator(`a[href="#mention:${mention}"]`).focus();
+			await expect(activeLine).toContainText(code);
+		}
+
 		await article.getByRole("link", { name: "adds a copy of Dune" }).hover();
 		await expect(activeLine).toContainText("Message::Add");
 		await article.getByRole("link", { name: "removes it", exact: true }).click();
@@ -64,13 +86,24 @@ for (const { width, colorScheme } of [
 		await expect(activeLine).toContainText("make: fn(D) -> A");
 		const links = article.locator("pre a.scb-link");
 		await expect(links).toHaveText([
+			"HashMap",
 			"Actor",
 			"Context",
 			"ActorSystem",
 			"ActorRef",
+			"tell",
+			"tell",
+			"spawn",
+			"spawn_with",
+			"thread",
 			"spawn_with",
 			"ThreadAware",
 		]);
+		const system = article.locator("pre").filter({ hasText: "let cart = system.spawn_with(" });
+		await expect(system.getByRole("link", { name: "spawn_with" })).toHaveAttribute(
+			"href",
+			/struct\.ActorSystem\.html#method\.spawn_with$/,
+		);
 		const method = signature.getByRole("link", { name: "spawn_with" });
 		await expect(method).toHaveAttribute("href", /struct\.ActorBuilder\.html#method\.spawn_with$/);
 		await method.focus();

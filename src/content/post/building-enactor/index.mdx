@@ -68,12 +68,12 @@ struct Book {
 }
 
 enum Message {
-    Add(Book, u32),
-    Remove(Book, u32),
+    Add(Book, u32), // [!mention message-add]
+    Remove(Book, u32), // [!mention message-remove]
 }
 ```
 
-You can click **Add**, then **Remove** before the first update finishes. Each inbox slot holds one message.
+Both [`Add`](#mention:message-add) and [`Remove`](#mention:message-remove) carry a book and a quantity. Try **Add 1**, then **Remove 1** before the first update finishes. Each inbox slot holds one message.
 
 <ActorInbox />
 
@@ -182,6 +182,7 @@ use std::collections::HashMap;
 
 #[derive(Default)]
 struct Cart {
+    // [!link /HashMap/ https://doc.rust-lang.org/std/collections/struct.HashMap.html] Each book is a key. Its value is the number of copies in the cart.
     books: HashMap<Book, u32>,
 }
 ```
@@ -258,7 +259,7 @@ If the task owns the cart, how does Alice send it a message?
 
 We create an `ActorSystem` from the current Arty task's context, `cx`. [`spawn`](https://docs.rs/enactor/0.4.0/enactor/struct.ActorSystem.html#method.spawn) takes an existing actor by value and returns an [`ActorRef`](https://docs.rs/enactor/0.4.0/enactor/struct.ActorRef.html).
 
-```rust title="main.rs"
+```rust title="main.rs" wrap
 use enactor::{ActorRef, ActorSystem};
 
 // [!link /ActorSystem/ https://docs.rs/enactor/0.4.0/enactor/struct.ActorSystem.html] Starts actors on Arty workers.
@@ -266,14 +267,14 @@ let system = ActorSystem::new(&cx);
 // [!link /ActorRef/ https://docs.rs/enactor/0.4.0/enactor/struct.ActorRef.html] Alice uses this handle to send messages to her cart.
 let cart: ActorRef<Message> = system.spawn(Cart::default());
 
-// Request 1: Alice adds a copy of Dune
-cart.tell(Message::Add(Book { title: "Dune".into() }, 1)).await?;
+// [!link /tell/ https://docs.rs/enactor/0.4.0/enactor/struct.ActorRef.html#method.tell] Waits for space if the inbox is full. A successful send means the inbox accepted the message.
+cart.tell(Message::Add(Book { title: "Dune".into() }, 1)).await?; // [!mention send-add]
 
-// Request 2: Alice changes her mind and removes it
-cart.tell(Message::Remove(Book { title: "Dune".into() }, 1)).await?;
+// [!link /tell/ https://docs.rs/enactor/0.4.0/enactor/struct.ActorRef.html#method.tell] Sends the second message to the same inbox. The cart can still be processing Add.
+cart.tell(Message::Remove(Book { title: "Dune".into() }, 1)).await?; // [!mention send-remove]
 ```
 
-Each request constructs its own `Book` and hands ownership to the message. Both messages identify the same entry in the cart because `Book` derives `Hash` and `Eq` from its title.
+Each message owns a separate `Book`. Both refer to the same entry in the cart because `Book` derives `Hash` and `Eq` from its title.
 
 <FerrisAsks>
 
@@ -281,7 +282,7 @@ So what does the `.await` after `tell` wait for?
 
 </FerrisAsks>
 
-If the inbox is full, `tell` waits for space. As soon as the inbox accepts `Add`, Alice can send `Remove`.
+If the inbox is full, `tell` waits for space. As soon as the inbox accepts [`Add`](#mention:send-add), Alice can send [`Remove`](#mention:send-remove).
 
 ### Two messages, how many tasks?
 
@@ -306,6 +307,7 @@ If the cart stays on one worker, why does `spawn` require `Send`?
 Look at what we pass to `spawn`.
 
 ```rust "Cart::default()"
+// [!link /spawn/ https://docs.rs/enactor/0.4.0/enactor/struct.ActorSystem.html#method.spawn] Takes an existing actor. The actor must implement Send.
 let cart = system.spawn(
     Cart::default(),
 );
@@ -316,6 +318,7 @@ By the time we call [`spawn`](https://github.com/microsoft/oxidizer/blob/ffc8d2f
 What if we let the task create the cart?
 
 ```rust "|()| Cart::default()"
+// [!link /spawn_with/ https://docs.rs/enactor/0.4.0/enactor/struct.ActorSystem.html#method.spawn_with] Calls the constructor inside the actor task and returns an ActorRef.
 let cart = system.spawn_with(
     (),
     |()| Cart::default(),
@@ -330,19 +333,20 @@ Our cart only holds a `HashMap<Book, u32>`. I'd use `spawn` for it. I wanted Ena
 
 Both calls above start the cart on the worker that the `ActorSystem` is bound to. To pick a worker explicitly, we can use the [actor builder](https://docs.rs/enactor/0.4.0/enactor/struct.ActorBuilder.html#method.thread).
 
-```rust title="main.rs"
+```rust title="main.rs" wrap
 let worker = cx.control()
     .workers()
-    .last()
+    .last() // [!annotate] The last worker in the list can be the current worker.
     .expect("at least one worker");
 
 let cart = system
     .builder()
-    .thread(worker)
+    // [!link /thread/ https://docs.rs/enactor/0.4.0/enactor/struct.ActorBuilder.html#method.thread] Selects a worker from the same Arty runtime for this actor.
+    .thread(worker) // [!mention cart-worker]
     .spawn_with((), |()| Cart::default());
 ```
 
-Once we call `.thread(worker)`, the builder no longer has a `spawn` method. Compare the two bounds on [`spawn_with`](https://github.com/microsoft/oxidizer/blob/ffc8d2f9a44064213469694e83e5c3bf02368019/crates/enactor/src/spawn.rs#L215-L223).
+Once we call [`.thread(worker)`](#mention:cart-worker), the builder no longer has a `spawn` method. Compare the two bounds on [`spawn_with`](https://github.com/microsoft/oxidizer/blob/ffc8d2f9a44064213469694e83e5c3bf02368019/crates/enactor/src/spawn.rs#L215-L223).
 
 ```rust annotations="side" wrap
 // [!link /spawn_with/ https://docs.rs/enactor/0.4.0/enactor/struct.ActorBuilder.html#method.spawn_with] Runs the constructor on the worker that will run the actor.

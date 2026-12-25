@@ -193,6 +193,8 @@
   },
   "active": "940f4be3c240ea5c",
   "lastOpenFiles": [
+    "src/content/post/building-enactor/rust-frames.css",
+    "src/styles/codeblocks.css",
     "dist/pagefind/fragment/en-us_5b22b80.pf_fragment",
     "dist/pagefind/index/en-us_f0e280e.pf_index",
     "dist/pagefind/index/en-us_66cdc4e.pf_index",
@@ -202,8 +204,6 @@
     "dist/pagefind/fragment/en-us_e328e8b.pf_fragment",
     "dist/pagefind/fragment/en-us_dc48aca.pf_fragment",
     "dist/pagefind/fragment/en-us_cea25b9.pf_fragment",
-    "dist/pagefind/fragment/en-us_bdb010d.pf_fragment",
-    "dist/pagefind/fragment/en-us_b03944e.pf_fragment",
     "dist/_astro/cover.CkZbssAQ_1f28Di.webp",
     "dist/_astro/cover.BdILyK0L_Gi4U8.webp",
     "dist/_astro/001-writing-a-linker-map-parser.Cik1WvBU_Z1CvQgb.webp",
