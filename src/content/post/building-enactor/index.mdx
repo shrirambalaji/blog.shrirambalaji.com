@@ -16,6 +16,8 @@ coverImage:
 draft: true
 ---
 
+import "./rust-frames.css";
+import { CodeWalkthrough } from "starlight-codeblocks/components";
 import Alice from "./alice.svg";
 import SourceQuote from "../../../components/blog/SourceQuote.astro";
 import ActorInbox from "../../../components/blog/enactor/ActorInbox.astro";
@@ -60,7 +62,7 @@ Let's try to understand actors with Alice's bookstore. Alice is testing the shop
 
 In this example, we model Alice's cart as an **Actor**. Each click sends a **Message** to the cart's **Inbox**. Only the cart actor can update its **State**, the number of copies of each book in the cart.
 
-```rust
+```rust title="cart.rs"
 #[derive(Debug, PartialEq, Eq, Hash)]
 struct Book {
     title: String,
@@ -176,7 +178,7 @@ For Alice, the cart is the `Actor`. An `ActorSystem` starts it on a worker, and 
 
 Both `Add` and `Remove` take ownership of a `Book`. In this example, two books with the same title are equal. The cart maps each book to its quantity.
 
-```rust
+```rust title="cart.rs"
 use std::collections::HashMap;
 
 #[derive(Default)]
@@ -199,7 +201,7 @@ A message can still be in the inbox after the function that sent it returns. The
 
 Now the cart can implement `Actor`.
 
-```rust
+```rust title="cart.rs"
 use enactor::{Actor, Context};
 
 impl Actor for Cart {
@@ -229,13 +231,11 @@ impl Actor for Cart {
 
 Enactor runs one Arty task for Alice's cart. Here's the part of the [actor loop](https://github.com/microsoft/oxidizer/blob/main/crates/enactor/src/system.rs) that takes messages from the inbox and calls `handle`, with a few details left out.
 
-```rust
-while let Some(message) = inbox.recv().await {
-    actor.handle(message, &mut ctx).await;
+```rust title="enactor/src/system.rs"
+while let Some(message) = inbox.recv().await { // [!annotate] If the inbox is empty, the task waits for a message.
+    actor.handle(message, &mut ctx).await; // [!annotate] The loop waits for `handle` to finish before it takes the next message.
 }
 ```
-
-The first `.await` waits for a message. The second waits for the cart to finish handling it.
 
 <FerrisAsks mood="worried">
 
@@ -255,7 +255,7 @@ If the task owns the cart, how does Alice send it a message?
 
 We create an `ActorSystem` from the current Arty task's context, `cx`. [`spawn`](https://docs.rs/enactor/0.4.0/enactor/struct.ActorSystem.html#method.spawn) takes an existing actor by value and returns an [`ActorRef`](https://docs.rs/enactor/0.4.0/enactor/struct.ActorRef.html).
 
-```rust
+```rust title="main.rs"
 use enactor::{ActorRef, ActorSystem};
 
 let system = ActorSystem::new(&cx);
@@ -298,24 +298,26 @@ If the cart stays on one worker, why does `spawn` require `Send`?
 
 </FerrisAsks>
 
-When does Rust create the cart in this call?
+Compare where we create the cart with `spawn` and `spawn_with`.
 
-```rust "Cart::default()"
+<CodeWalkthrough controls="top" stepper="labels">
+
+```rust title="main.rs" step="spawn" "Cart::default()"
 let cart = system.spawn(
     Cart::default(),
 );
 ```
 
-By the time we call [`spawn`](https://github.com/microsoft/oxidizer/blob/ffc8d2f9a44064213469694e83e5c3bf02368019/crates/enactor/src/system.rs#L193-L210), the cart already exists. Enactor [captures it in the closure](https://github.com/microsoft/oxidizer/blob/ffc8d2f9a44064213469694e83e5c3bf02368019/crates/enactor/src/system.rs#L443-L450) that starts the task. [Arty requires that closure to be `Send`](https://github.com/microsoft/oxidizer/blob/ffc8d2f9a44064213469694e83e5c3bf02368019/crates/arty/src/task/scheduler.rs#L82-L86), even on the current worker. So the cart has to be `Send` too.
-
-What if we let the task create the cart?
-
-```rust "|()| Cart::default()"
+```rust title="main.rs" step="spawn_with" "|()| Cart::default()"
 let cart = system.spawn_with(
     (),
     |()| Cart::default(),
 );
 ```
+
+</CodeWalkthrough>
+
+By the time we call [`spawn`](https://github.com/microsoft/oxidizer/blob/ffc8d2f9a44064213469694e83e5c3bf02368019/crates/enactor/src/system.rs#L193-L210), the cart already exists. Enactor [captures it in the closure](https://github.com/microsoft/oxidizer/blob/ffc8d2f9a44064213469694e83e5c3bf02368019/crates/enactor/src/system.rs#L443-L450) that starts the task. [Arty requires that closure to be `Send`](https://github.com/microsoft/oxidizer/blob/ffc8d2f9a44064213469694e83e5c3bf02368019/crates/arty/src/task/scheduler.rs#L82-L86), even on the current worker. So the cart has to be `Send` too.
 
 With `spawn_with`, [Enactor calls the constructor inside the task](https://github.com/microsoft/oxidizer/blob/ffc8d2f9a44064213469694e83e5c3bf02368019/crates/enactor/src/system.rs#L501-L509). The actor can hold a [`!Send` value like `Rc<T>`](https://doc.rust-lang.org/std/rc/struct.Rc.html) across an `.await`. Messages can arrive from another thread, so they still need to be `Send`.
 
@@ -325,7 +327,7 @@ Our cart only holds a `HashMap<Book, u32>`. I'd use `spawn` for it. I wanted Ena
 
 Both calls above start the cart on the worker that the `ActorSystem` is bound to. To pick a worker explicitly, we can use the [actor builder](https://docs.rs/enactor/0.4.0/enactor/struct.ActorBuilder.html#method.thread).
 
-```rust
+```rust title="main.rs"
 let worker = cx.control()
     .workers()
     .last()

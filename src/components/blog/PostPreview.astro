@@ -11,22 +11,26 @@ type Props<Tag extends HTMLTag> = Polymorphic<{ as: Tag }> & {
 
 const { post, as: Tag = "div", withDesc = false, ...rest } = Astro.props;
 const postDate = post.data.updatedDate ?? post.data.publishDate;
+const series =
+	post.data.series && "seriesCount" in post.data && typeof post.data.seriesCount === "number"
+		? { name: post.data.series, count: post.data.seriesCount }
+		: undefined;
 ---
 
 <FormattedDate date={postDate} class="post-date" />
 <Tag {...rest}>
 	<a href={`/writing/posts/${post.id}`} class="editorial-link post-title" rel="prefetch">
-		{post.data.seriesCount ? post.data.series : post.data.title}
+		{series?.name ?? post.data.title}
 	</a>
 	{
-		post.data.seriesCount && (
+		series && (
 			<>
 				<span class="series-separator" aria-hidden="true">
 					{" "}
 					·{" "}
 				</span>
-				<a href={`/writing/series/${slugify(post.data.series)}`} class="series-link" rel="prefetch">
-					Series · {post.data.seriesCount} posts
+				<a href={`/writing/series/${slugify(series.name)}`} class="series-link" rel="prefetch">
+					Series · {series.count} posts
 				</a>
 			</>
 		)

@@ -1,0 +1,25 @@
+.expressive-code .frame.has-title:has(> pre[data-language="rust"]) {
+	.header {
+		background: light-dark(#e9eaf0, #343449);
+	}
+
+	.header .title {
+		display: flex;
+		align-items: center;
+		gap: 0.5rem;
+		padding: 0.5rem 1.5rem 0.5rem 1rem;
+		border-top-right-radius: 0;
+		background: var(--theme-code-bg);
+		background-clip: padding-box;
+		color: hsl(var(--theme-text));
+		font: 600 0.875rem/1.4 var(--font-sans);
+	}
+
+	.header .title::before {
+		content: "";
+		width: 1em;
+		height: 1em;
+		background: light-dark(#58676f, #9aabaf);
+		mask: url("../../../icons/rust.svg") center / contain no-repeat;
+	}
+}
