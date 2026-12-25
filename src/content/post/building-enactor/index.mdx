@@ -26,7 +26,6 @@ import FerrisAsks from "../../../components/blog/FerrisAsks.astro";
 import CoreLayout from "../../../components/blog/enactor/CoreLayout.astro";
 import NumaLocality from "../../../components/blog/enactor/NumaLocality.astro";
 import TaskQueue from "../../../components/blog/enactor/TaskQueue.astro";
-import ThreadPool from "../../../components/blog/enactor/ThreadPool.astro";
 import TaskTimeline from "../../../components/blog/enactor/TaskTimeline.astro";
 
 ## Why actors?
@@ -108,7 +107,7 @@ Now suppose Alice stops clicking. After `Remove`, the cart tries to receive anot
 >
 > When you call an `async fn` in Rust, you get a **Future**. It's _lazy_. The function body only starts to run when something polls that future.
 >
-> When we spawn a task, we give the **executor** a future to run. For the cart, that future runs the whole message loop. The executor calls [`poll`](https://doc.rust-lang.org/std/future/trait.Future.html#tymethod.poll) to ask “Are we there yet?” The future returns `Poll::Ready` with a result or `Poll::Pending` if it needs another poll.
+> The **executor** polls a task's top-level future. For the cart, that future runs the whole message loop. The executor calls [`poll`](https://doc.rust-lang.org/std/future/trait.Future.html#tymethod.poll) to ask “Are we there yet?” The future returns `Poll::Ready` with a result or `Poll::Pending` if it needs another poll.
 >
 > An [`.await` can complete without yielding](https://doc.rust-lang.org/reference/expressions/await-expr.html). If the future we're awaiting returns `Ready`, execution continues in the same poll. If it returns `Pending`, the enclosing async function suspends.
 >
@@ -118,9 +117,9 @@ Now suppose Alice stops clicking. After `Remove`, the cart tries to receive anot
 >
 > </details>
 
-When Alice clicks **Add** again, will the cart task resume on the same worker?
+Say the worker is running another task when Alice clicks **Add** again. The cart task is ready to run. Does it have to wait for the same worker?
 
-With [Arty](https://github.com/microsoft/oxidizer/blob/ffc8d2f9a44064213469694e83e5c3bf02368019/crates/arty/src/lib.rs#L17-L25), yes. A task stays on the same worker for its lifetime.
+With [Arty](https://github.com/microsoft/oxidizer/blob/ffc8d2f9a44064213469694e83e5c3bf02368019/crates/arty/src/lib.rs#L17-L25), yes. The cart stays on that worker for its lifetime. It can run again once the other task yields or finishes.
 
 Arty is Microsoft's thread-per-core async runtime, part of the [Oxidizer project](https://github.com/microsoft/oxidizer). We wanted an actor framework that could run on it. At the time, Kameo and Actix used Tokio, and Ractor supported both Tokio and async-std.
 
@@ -132,104 +131,41 @@ Hence, I built Enactor.
 
 ## What is a thread-per-core runtime?
 
-So far, we’ve talked about which worker runs Alice’s cart. Which CPU core runs that worker?
+Arty keeps the cart on the same worker. What keeps that worker on the same CPU core?
 
-<SourceQuote
-	author="Pekka Enberg, Ashwin Rao and Sasu Tarkoma"
-	title="The Impact of Thread-Per-Core Architecture on Application Tail Latency"
-	href="https://penberg.org/papers/tpc-ancs19.pdf#page=2"
->
-	In the thread-per-core application architecture, each thread is pinned to a CPU core which is
-	dedicated for that thread.
-</SourceQuote>
+Think of the checkout counters in Alice's bookstore. Each bookseller represents a **worker thread**. Together, the booksellers on shift represent the **thread pool**.
 
-A **thread-per-core runtime** uses one worker thread per core. Arty uses a [thread pool](https://github.com/microsoft/oxidizer/blob/main/crates/arty/docs/DESIGN.md#threads) to start its workers. A **thread pool** is a group of worker threads that the runtime can reuse across tasks.
+Each counter represents a core. If a bookseller stays at the same counter for the whole shift, that's **pinning**.
 
-Think of the checkout counters in Alice's bookstore. Let's say each bookseller represents a **worker thread**. Together, the booksellers on shift represent the **thread pool**.
-
-If a bookseller stays at the same counter for the whole shift, that's the idea behind **pinning**. The counter is a CPU core. A pinned worker runs only on its assigned core. The OS can still run other threads on that core.
-
-By default, [`#[arty::main]` starts one async worker](https://github.com/microsoft/oxidizer/blob/main/crates/arty/src/lib.rs#L89-L92). For this example, let's use `#[arty::main(workers = 2)]` on a machine with two cores and one logical processor per core. Arty's [built-in thread pool](https://github.com/microsoft/oxidizer/blob/main/crates/arty/docs/DESIGN.md#threads) pins each worker to a separate core.
+[`#[arty::main]` starts one async worker by default](https://github.com/microsoft/oxidizer/blob/main/crates/arty/src/lib.rs#L89-L92). Say we ask for two workers on a machine with two cores and one logical processor per core. [Arty's built-in pool](https://github.com/microsoft/oxidizer/blob/main/crates/arty/docs/DESIGN.md#threads) pins one worker thread to each core. That's **thread-per-core**. The OS can still run other threads on those cores.
 
 <Bookstore scene="pool" />
 
-Each worker has its own queue. When we call `spawn_anywhere`, the pool [puts the task in the next worker’s queue](https://github.com/microsoft/oxidizer/blob/98b973998281f0a15d8f720cbb3fe90c81a2039b/crates/arty/src/runtime/thread_pool.rs#L252-L260), taking turns.
-
-<TaskQueue />
-
-In this example, each task runs from start to finish without yielding. Task 3 waits for Worker 1, even when Worker 2 is free.
-
-Now recall Alice's cart. Say its task is Task 1 on Worker 1. When the inbox is empty, Task 1 yields and Worker 1 starts running Task 2. What happens if Alice sends `Add` while Task 2 is still running?
-
-<ThreadPool />
-
-Task 1 is now **ready to run**. Worker 1 can run it again once Task 2 yields or finishes.
-
 ### Why stay on the same core?
 
-When Alice’s cart handles `Add` on Core 1, it updates the count for _Dune_. Core 1 can keep a copy of that count in a small, fast area of memory called a **cache**.
-
-Now suppose the cart yields before `Remove` arrives. When it resumes on Core 1, the count may still be in that core’s L1 data cache or L2 cache. Reusing that copy is one benefit of **cache locality**.
+When Alice adds _Dune_ to her cart, Core 1 can keep a copy of the count in its L1 or L2 cache. If the cart resumes on Core 1 to handle `Remove`, it may still find the count there. That's one benefit of **cache locality**.
 
 <CoreLayout />
 
-> [!TIP]
->
-> <details class="tip-disclosure ferris-tip" open>
->
-> <summary>
-> 	<span class="tip-label">Ferris' tip</span> <span class="tip-title">What if two cores cache the same count?</span>
-> </summary>
->
-> Suppose two threads on different cores share a counter. Both cores have a copy of the same **cache line**, the block of memory that contains the count.
->
-> Add one on Core 1, then read the count on Core 2.
->
-> <CacheCoherence />
->
-> In this example, Core 1 needs [exclusive access to the cache line](https://www.gem5.org/documentation/general_docs/ruby/MESI_Two_Level/) to write to it. The hardware marks Core 2’s copy as invalid. Core 2 must get a fresh copy before it can read the count again. That’s **cache coherence**.
->
-> If the cores take turns writing, ownership of the line can move back and forth. Keeping the cart actor on one core can reduce that traffic.
->
-> </details>
-
 ### What if one worker gets most of the work?
 
-Back at Alice's bookstore, everyone has lined up at the first counter. Can the second bookseller help?
+Arty's built-in pool gives each worker a queue. With `spawn_anywhere`, it [assigns new tasks to workers in turn](https://github.com/microsoft/oxidizer/blob/main/crates/arty/docs/DESIGN.md#threads). Try starting three tasks. What happens if the second one finishes first?
+
+<TaskQueue />
+
+Each task here runs to completion without yielding. Worker 2 finishes first, but Task 3 still has to wait for Worker 1.
+
+Back at Alice's bookstore, there's a line at Counter 1. Can the second bookseller help?
 
 <Bookstore scene="queue" />
 
-In Arty, [a task stays on the worker where it started](https://github.com/microsoft/oxidizer/blob/main/crates/arty/docs/DESIGN.md#worker-model). Even if Worker 2 is idle, Alice’s cart has to wait until the task running on Worker 1 yields or finishes.
+[Tokio's multithreaded scheduler](https://docs.rs/tokio/latest/tokio/runtime/index.html#multi-thread-scheduler) lets an idle worker take a ready task from another worker's queue. That's **work stealing**.
 
-[Tokio’s multithreaded scheduler](https://docs.rs/tokio/latest/tokio/runtime/index.html#multi-thread-scheduler) lets an idle worker take a ready task from another worker’s queue. This is called **work stealing**.
-
-Justin Jaffray [describes this trade-off](https://buttondown.com/jaffray/archive/the-death-of-thread-per-core/) in detail. Since Arty won’t move the cart later, it’s worth thinking about where to start it.
-
-> [!TIP]
->
-> <details class="tip-disclosure ferris-tip" open>
->
-> <summary>
-> 	<span class="tip-label">Ferris' tip</span> <span class="tip-title">How does Arty use NUMA nodes?</span>
-> </summary>
->
-> Suppose Task 1 needs to read the cart’s data from main memory. Does it matter where that memory is?
->
-> On some machines, a group of CPU cores and the memory closest to them form a **NUMA node**. A core can usually read its own node’s memory faster than memory on another node. We call this [non-uniform memory access (NUMA)](https://docs.kernel.org/mm/numa.html).
->
-> Say we start two Arty workers, each on a different node. Task 1’s data is in Node 1’s memory. Try starting Task 1 on each worker and follow the arrow.
->
-> <NumaLocality />
->
-> Arty uses the [`many_cpus`](https://docs.rs/many_cpus/latest/many_cpus/) crate to [record each pinned worker’s NUMA node](https://github.com/microsoft/oxidizer/blob/1e8e79766f8a52ecfb44bb5981d495ba5ad05f01/crates/arty/src/runtime/thread/attach.rs#L256-L269). If we know where the data is, we can start Task 1 on a worker on the same node. That’s one way to make a Rust application **NUMA-aware**.
->
-> Read this wonderful article on [NUMA by Abhinav Upadhyay](https://blog.codingconfessions.com/i/190799146/numa-non-uniform-memory-access-the-physical-topology-of-memory) to understand this deeper.
->
-> </details>
+[Arty keeps each task on its worker](https://github.com/microsoft/oxidizer/blob/main/crates/arty/docs/DESIGN.md#worker-model). That can leave a worker idle, a [trade-off Justin Jaffray explores in detail](https://buttondown.com/jaffray/archive/the-death-of-thread-per-core/). It also means we can keep state in the cart that Rust won't let us move between threads.
 
 ## Building Enactor
 
-Let's build the cart from Alice's bookstore. Here are the core types:
+Let's build Alice's cart with Enactor. We'll use four types.
 
 - [`Actor`](https://docs.rs/enactor/0.4.0/enactor/trait.Actor.html) is a trait. It names the message type and defines the handler for each message.
 - [`ActorSystem`](https://docs.rs/enactor/0.4.0/enactor/struct.ActorSystem.html) starts actors on Arty workers.
@@ -238,7 +174,7 @@ Let's build the cart from Alice's bookstore. Here are the core types:
 
 For Alice, the cart is the `Actor`. An `ActorSystem` starts it on a worker, and Alice holds an `ActorRef` to it. We'll write the cart first.
 
-Both `Add` and `Remove` take ownership of a `Book`. For this (contrived) example, two books with the same title are equal. The cart maps each book to its quantity.
+Both `Add` and `Remove` take ownership of a `Book`. In this example, two books with the same title are equal. The cart maps each book to its quantity.
 
 ```rust
 use std::collections::HashMap;
@@ -317,7 +253,7 @@ If the task owns the cart, how does Alice send it a message?
 
 </FerrisAsks>
 
-We create an `ActorSystem` from the current Arty task's context, `cx`. [`spawn`](https://docs.rs/enactor/0.4.0/enactor/struct.ActorSystem.html#method.spawn) takes an existing actor by value and returns an [`ActorRef`](https://docs.rs/enactor/0.4.0/enactor/struct.ActorRef.html). This is where Enactor requires `A: Actor + Send`, even when we start the actor on the current worker.
+We create an `ActorSystem` from the current Arty task's context, `cx`. [`spawn`](https://docs.rs/enactor/0.4.0/enactor/struct.ActorSystem.html#method.spawn) takes an existing actor by value and returns an [`ActorRef`](https://docs.rs/enactor/0.4.0/enactor/struct.ActorRef.html).
 
 ```rust
 use enactor::{ActorRef, ActorSystem};
@@ -344,7 +280,7 @@ If the inbox is full, `tell` waits for space. As soon as the inbox accepts `Add`
 
 ### Two messages, how many tasks?
 
-Remember when Worker 1 was busy running Task 2? Alice's cart was waiting at `inbox.recv().await`. This time, let's send both requests before Worker 1 gets back to the cart.
+Say Alice's cart is Task 1 on Worker 1. The cart is waiting at `inbox.recv().await`, so Worker 1 runs Task 2. Send `Add` and `Remove` before Task 2 finishes.
 
 <CartQueues />
 
@@ -353,3 +289,117 @@ The cart's inbox holds **messages**. Worker 1's ready queue holds **tasks**.
 When the cart waits on an empty inbox, the channel [stores the task's `Waker`](https://github.com/microsoft/oxidizer/blob/ffc8d2f9a44064213469694e83e5c3bf02368019/crates/performables/src/sync/channel.rs#L497-L531). Sending `Add` [wakes the cart task](https://github.com/microsoft/oxidizer/blob/ffc8d2f9a44064213469694e83e5c3bf02368019/crates/performables/src/sync/channel.rs#L300-L326). By the time Alice sends `Remove`, [the task is already ready to run](https://github.com/microsoft/oxidizer/blob/ffc8d2f9a44064213469694e83e5c3bf02368019/crates/arty_executor/src/wake.rs#L148-L182).
 
 Why use one task per cart? If we started a task for each message, we'd have to keep the two updates in order ourselves. With one task, the loop finishes `Add` before it takes `Remove` from the inbox.
+
+### Where do we create the cart?
+
+<FerrisAsks mood="skeptical">
+
+If the cart stays on one worker, why does `spawn` require `Send`?
+
+</FerrisAsks>
+
+When does Rust create the cart in this call?
+
+```rust "Cart::default()"
+let cart = system.spawn(
+    Cart::default(),
+);
+```
+
+By the time we call [`spawn`](https://github.com/microsoft/oxidizer/blob/ffc8d2f9a44064213469694e83e5c3bf02368019/crates/enactor/src/system.rs#L193-L210), the cart already exists. Enactor [captures it in the closure](https://github.com/microsoft/oxidizer/blob/ffc8d2f9a44064213469694e83e5c3bf02368019/crates/enactor/src/system.rs#L443-L450) that starts the task. [Arty requires that closure to be `Send`](https://github.com/microsoft/oxidizer/blob/ffc8d2f9a44064213469694e83e5c3bf02368019/crates/arty/src/task/scheduler.rs#L82-L86), even on the current worker. So the cart has to be `Send` too.
+
+What if we let the task create the cart?
+
+```rust "|()| Cart::default()"
+let cart = system.spawn_with(
+    (),
+    |()| Cart::default(),
+);
+```
+
+With `spawn_with`, [Enactor calls the constructor inside the task](https://github.com/microsoft/oxidizer/blob/ffc8d2f9a44064213469694e83e5c3bf02368019/crates/enactor/src/system.rs#L501-L509). The actor can hold a [`!Send` value like `Rc<T>`](https://doc.rust-lang.org/std/rc/struct.Rc.html) across an `.await`. Messages can arrive from another thread, so they still need to be `Send`.
+
+Our cart only holds a `HashMap<Book, u32>`. I'd use `spawn` for it. I wanted Enactor to support both cases without making `Send` a requirement of the [`Actor` trait](https://docs.rs/enactor/0.4.0/enactor/trait.Actor.html).
+
+### Which worker runs the cart?
+
+Both calls above start the cart on the worker that the `ActorSystem` is bound to. To pick a worker explicitly, we can use the [actor builder](https://docs.rs/enactor/0.4.0/enactor/struct.ActorBuilder.html#method.thread).
+
+```rust
+let worker = cx.control()
+    .workers()
+    .last()
+    .expect("at least one worker");
+
+let cart = system
+    .builder()
+    .thread(worker)
+    .spawn_with((), |()| Cart::default());
+```
+
+Once we call `.thread(worker)`, the builder no longer has a `spawn` method. Compare the two bounds on [`spawn_with`](https://github.com/microsoft/oxidizer/blob/ffc8d2f9a44064213469694e83e5c3bf02368019/crates/enactor/src/spawn.rs#L215-L223).
+
+```rust {"1":7} {"2":8}
+pub fn spawn_with<A, D>(
+    self,
+    data: D,
+    make: fn(D) -> A,
+) -> SpawnedActor<A::Message>
+where
+    A: Actor,
+    D: ThreadAware + 'static,
+{ /* ... */ }
+```
+
+1. `A` is the actor. We create it on its worker, so it can be `!Send`.
+2. `D` is the data we give the constructor. It can cross threads, so it must be `Send`. [`ThreadAware`](https://github.com/microsoft/oxidizer/blob/main/crates/thread_aware_core/src/thread_aware.rs#L130-L151) extends `Send` and adds a method called `relocate`.
+
+Why pass `data` and `make` separately? Why not let a closure capture whatever it needs?
+
+Take Arty's task context, `cx`. If we pass it as `data` to another worker, Arty calls `relocate` before Enactor calls `make`. The [context updates its scheduler, clock and I/O handles](https://github.com/microsoft/oxidizer/blob/main/crates/arty/src/task/context.rs#L69-L86) for that worker.
+
+If a closure captured `cx`, Arty couldn't call `relocate` on that capture. That's why [`make` is a function pointer](https://github.com/microsoft/oxidizer/blob/ffc8d2f9a44064213469694e83e5c3bf02368019/crates/enactor/src/spawn.rs#L192-L220). It can't capture anything.
+
+Our cart needs no initial data, so we pass `()`. Rust can convert `|()| Cart::default()` to a function pointer because it captures nothing.
+
+> [!TIP]
+>
+> <details class="tip-disclosure ferris-tip" open>
+>
+> <summary>
+> 	<span class="tip-label">Ferris' tip</span> <span class="tip-title">When does the choice of worker matter?</span>
+> </summary>
+>
+> Suppose the cart needs data from main memory. On some machines, a group of cores and the memory closest to them form a **NUMA node**. A core can usually read local memory faster than memory on another node. That's [non-uniform memory access (NUMA)](https://docs.kernel.org/mm/numa.html).
+>
+> In this example, Task 1's data stays on Node 1. Start the task on each worker and compare the two reads.
+>
+> <NumaLocality />
+>
+> Arty [records each pinned worker's NUMA node](https://github.com/microsoft/oxidizer/blob/1e8e79766f8a52ecfb44bb5981d495ba5ad05f01/crates/arty/src/runtime/thread/attach.rs#L256-L269). If we know where the data is, we can choose a worker on the same node. That's one way to make an application **NUMA-aware**.
+>
+> </details>
+
+## Further reading
+
+[Abhinav Upadhyay explains how memory placement affects access time](https://blog.codingconfessions.com/i/190799146/numa-non-uniform-memory-access-the-physical-topology-of-memory). There's also a cost when two cores take turns writing to the same cache line.
+
+> [!TIP]
+>
+> <details class="tip-disclosure ferris-tip" open>
+>
+> <summary>
+> 	<span class="tip-label">Ferris' tip</span> <span class="tip-title">What if two cores cache the same count?</span>
+> </summary>
+>
+> Suppose two threads on different cores share a counter. Both cores have a copy of the same **cache line**, the block of memory that contains the count.
+>
+> Add one on Core 1, then read the count on Core 2.
+>
+> <CacheCoherence />
+>
+> In this example, Core 1 needs [exclusive access to the cache line](https://www.gem5.org/documentation/general_docs/ruby/MESI_Two_Level/) to write to it. The hardware marks Core 2’s copy as invalid. Core 2 must get a fresh copy before it can read the count again. That’s **cache coherence**.
+>
+> If the cores take turns writing, ownership of the line can move back and forth. Keeping the cart actor on one core can reduce that traffic.
+>
+> </details>
