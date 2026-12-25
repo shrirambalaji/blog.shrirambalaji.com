@@ -83,7 +83,7 @@ const unitPrice = 12;
 			(["Add", "Remove"] as const).map((name) => (
 				<template
 					data-message={name}
-					set:html={`<span class="msg" data-action="${name.toLowerCase()}" aria-label="${name}(&quot;Dune&quot;, 1)"><span class="call"><b>${name === "Add" ? "+" : "−"}</b><span class="name">${name}</span></span><span class="args"><span>("Dune", </span>1<span>)</span></span></span>`}
+					set:html={`<span class="msg tile" data-action="${name.toLowerCase()}" aria-label="${name}(&quot;Dune&quot;, 1)"><span class="call"><b>${name === "Add" ? "+" : "−"}</b><span class="name">${name}</span></span><span class="args"><span>("Dune", </span>1<span>)</span></span></span>`}
 				/>
 			))
 		}
@@ -96,16 +96,25 @@ const unitPrice = 12;
 	const buttonSound = { theme: "press", volume: 0.32 } as const;
 	const cartSound = { theme: "default", emphasis: "subtle", volume: 0.14 } as const;
 	const reduced = matchMedia("(prefers-reduced-motion: reduce)");
+	// The same curve as --ease-out-ui in global.css.
 	const easeOut = "cubic-bezier(0.23, 1, 0.32, 1)";
-	const easeInOut = "cubic-bezier(0.65, 0, 0.35, 1)";
+	// How long a message takes to fly from its button to the inbox, and how long it rests there.
+	const sending = 400;
+	const resting = 300;
 	// How long the handler holds a message before it updates the state.
-	const handling = 700;
+	const handling = 600;
 	// How long the update takes to reach the state.
-	const writing = 560;
+	const writing = 320;
 
-	const centre = (element: Element) => {
+	// Where an element is on screen right now, in the middle of an animation or not.
+	const measure = (element: Element) => {
 		const { left, top, width, height } = element.getBoundingClientRect();
-		return { x: left + width / 2, y: top + height / 2 };
+		return {
+			x: left + width / 2,
+			y: top + height / 2,
+			width,
+			opacity: getComputedStyle(element).opacity,
+		};
 	};
 
 	class ActorInbox extends HTMLElement {
@@ -120,6 +129,7 @@ const unitPrice = 12;
 			const transfer = this.querySelector<HTMLElement>(".transfer")!;
 			const current = this.querySelector<HTMLElement>(".current")!;
 			const cart = this.querySelector<HTMLElement>(".cart")!;
+			const state = cart.querySelector<HTMLElement>(".state")!;
 			const book = cart.querySelector<HTMLElement>(".book")!;
 			const quantity = cart.querySelector<HTMLElement>(".quantity")!;
 			const caption = this.querySelector("figcaption")!;
@@ -164,13 +174,38 @@ const unitPrice = 12;
 
 			const finish = () => {
 				if (!active) return;
-				copies += active.delta;
-				play(active.delta > 0 ? "open" : "close", cartSound);
-				active.element.remove();
+				const { element: spent, delta } = active;
+				const wasEmpty = copies === 0;
+				copies += delta;
+				play(delta > 0 ? "open" : "close", cartSound);
 				active = undefined;
 				flight = undefined;
+				if (reduced.matches) spent.remove();
+				else {
+					// The handler is free at once. The next message slides over the old one.
+					// With nothing waiting, the old one fades back to Idle.
+					const covered = inbox.length > 0;
+					spent.className = "tile spent";
+					spent.setAttribute("aria-hidden", "true");
+					spent.animate([{ opacity: 1 }, { opacity: covered ? 1 : 0 }], {
+						duration: covered ? 300 : 160,
+						easing: "ease-out",
+					}).onfinish = () => spent.remove();
+				}
 				if (inbox.length) receive();
 				else update();
+				if (reduced.matches) return;
+				// The new count rises into place after Add and drops into place after Remove.
+				const changed = wasEmpty !== (copies === 0) ? [...state.children] : [quantity];
+				for (const part of changed) {
+					part.animate(
+						[
+							{ translate: `0 ${delta > 0 ? 6 : -6}px`, opacity: 0 },
+							{ translate: "0 0", opacity: 1 },
+						],
+						{ duration: 200, easing: easeOut },
+					);
+				}
 			};
 
 			const receive = () => {
@@ -179,7 +214,7 @@ const unitPrice = 12;
 				const { element, delta } = active;
 				// A message can still be on its way from the button. Start each move from where it is now.
 				const moving = [active, ...inbox].map((message) => message.element);
-				const from = moving.map(centre);
+				const from = moving.map(measure);
 				for (const message of moving) message.getAnimations().forEach((a) => a.cancel());
 				current.append(element);
 				inbox.forEach((message, index) => slots[index].append(message.element));
@@ -190,33 +225,37 @@ const unitPrice = 12;
 					return;
 				}
 
-				const to = moving.map(centre);
+				const to = moving.map(measure);
 				moving.forEach((message, index) => {
 					message.animate(
 						[
-							{ translate: `${from[index].x - to[index].x}px ${from[index].y - to[index].y}px` },
-							{ translate: "0px 0px" },
+							{
+								translate: `${from[index].x - to[index].x}px ${from[index].y - to[index].y}px`,
+								scale: from[index].width / to[index].width,
+								opacity: from[index].opacity,
+							},
+							{ translate: "0px 0px", scale: 1, opacity: 1 },
 						],
 						{ duration: index ? 240 : 300, easing: easeOut },
 					);
 				});
 
-				// The update runs along the arrow, clear of the handler. The message stays until the state has it.
-				const tail = current.getBoundingClientRect().right + transfer.offsetWidth;
-				const origin = `translateX(${tail - centre(transfer).x}px)`;
-				element.animate([{ opacity: 1 }, { opacity: 0 }], {
-					delay: handling + writing - 160,
-					duration: 160,
-					easing: "ease-out",
-					fill: "forwards",
+				// The update leaves the handler and runs along the arrow. It fades as the state takes it.
+				const tail = current.getBoundingClientRect().right + transfer.offsetWidth / 2 + 2;
+				const origin = `translateX(${tail - measure(transfer).x}px)`;
+				flight = transfer.animate([{ transform: origin }, { transform: "translateX(0)" }], {
+					delay: handling,
+					duration: writing,
+					easing: easeOut,
 				});
-				flight = transfer.animate(
+				transfer.animate(
 					[
-						{ transform: origin, opacity: 0 },
-						{ opacity: 1, offset: 0.2 },
-						{ transform: "translateX(0)", opacity: 1 },
+						{ opacity: 0 },
+						{ opacity: 1, offset: 0.15 },
+						{ opacity: 1, offset: 0.6 },
+						{ opacity: 0 },
 					],
-					{ delay: handling, duration: writing, easing: easeInOut },
+					{ delay: handling, duration: writing },
 				);
 				flight.onfinish = finish;
 			};
@@ -233,19 +272,22 @@ const unitPrice = 12;
 				reset.disabled = false;
 				if (!reduced.matches) {
 					// The message leaves the button that sent it and lands in the inbox.
-					const from = centre(delta > 0 ? add : remove);
-					const to = centre(element);
+					const from = measure(delta > 0 ? add : remove);
+					const to = measure(element);
 					element.animate(
 						[
 							{ translate: `${from.x - to.x}px ${from.y - to.y}px`, scale: 0.5, opacity: 0 },
-							{ opacity: 1, offset: 0.2 },
+							{ opacity: 1, offset: 0.1 },
 							{ translate: "0px 0px", scale: 1, opacity: 1 },
 						],
-						{ duration: 460, easing: "cubic-bezier(0.33, 1, 0.68, 1)" },
+						{ duration: sending, easing: easeOut },
 					);
 				}
 				update();
-				if (!active && inbox.length === 1) timer = window.setTimeout(receive, 520);
+				// The first message rests in the inbox for a moment before the handler takes it.
+				if (!active && inbox.length === 1) {
+					timer = window.setTimeout(receive, reduced.matches ? 520 : sending + resting);
+				}
 				if (!event.detail && (delta > 0 ? add : remove).disabled) {
 					(add.disabled ? reset : add).focus({ preventScroll: true });
 				}
@@ -258,6 +300,9 @@ const unitPrice = 12;
 				window.clearTimeout(timer);
 				flight?.cancel();
 				flight = undefined;
+				transfer.getAnimations().forEach((a) => a.cancel());
+				state.getAnimations({ subtree: true }).forEach((a) => a.cancel());
+				current.querySelectorAll(".spent").forEach((spent) => spent.remove());
 				active?.element.remove();
 				active = undefined;
 				inbox.length = 0;

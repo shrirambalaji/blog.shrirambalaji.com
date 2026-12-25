@@ -138,7 +138,7 @@ actor-inbox {
 			transition: scale 140ms var(--ease-out-ui);
 		}
 		button:enabled:active {
-			scale: 0.94;
+			scale: 0.96;
 		}
 	}
 
@@ -217,15 +217,22 @@ actor-inbox {
 		place-content: stretch;
 		place-items: center;
 	}
+	/* The next message arrives on top of the one that has just been handled. */
+	.current > * {
+		grid-area: 1 / 1;
+	}
+	.current .spent {
+		z-index: 1;
+	}
 	/* A message fills its place. Only the corners that meet the box are round. */
-	.current .msg {
+	.current .tile {
 		place-self: stretch;
 		border-radius: var(--inner);
 	}
-	li:first-child .msg {
+	li:first-child .tile {
 		border-radius: 0 var(--inner) var(--inner) 0;
 	}
-	li:last-child .msg {
+	li:last-child .tile {
 		border-radius: var(--inner) 0 0 var(--inner);
 	}
 	.idle,
@@ -236,7 +243,7 @@ actor-inbox {
 		display: none;
 	}
 
-	.msg {
+	.tile {
 		display: grid;
 		position: relative;
 		z-index: 2;
@@ -247,7 +254,7 @@ actor-inbox {
 		font-size: clamp(0.75rem, 1.9cqi, 0.8125rem);
 		white-space: nowrap;
 	}
-	.msg b {
+	.tile b {
 		margin-right: 0.2em;
 		font-weight: 650;
 		color: var(--action);
@@ -278,10 +285,10 @@ actor-inbox {
 		padding-inline: 0.25rem;
 		margin-bottom: calc(var(--height) / 2 - 0.5rem);
 	}
-	/* The update the handler writes to the state. It ends at the tip of the arrow. */
+	/* The update the handler writes to the state. It rides the arrow and fades at its tip. */
 	.transfer {
 		position: absolute;
-		left: -0.25rem;
+		left: -0.5rem;
 		bottom: calc(var(--height) / 2);
 		translate: -50% 50%;
 		z-index: 3;
@@ -291,7 +298,6 @@ actor-inbox {
 		aspect-ratio: 1;
 		border-radius: 50%;
 		background: var(--action);
-		box-shadow: 0 0 0 2px var(--paper);
 	}
 	.state {
 		grid-template-columns: auto auto;
@@ -376,16 +382,16 @@ actor-inbox {
 			margin-bottom: calc(var(--height) / 2 - 0.375rem);
 		}
 		.transfer {
-			left: -0.125rem;
+			left: -0.375rem;
 		}
-		.msg {
+		.tile {
 			display: flex;
 			align-items: center;
 			justify-content: center;
 			font-size: 0.8125rem;
 			font-weight: 600;
 		}
-		.msg b {
+		.tile b {
 			margin-right: 0.05em;
 		}
 		.name,
