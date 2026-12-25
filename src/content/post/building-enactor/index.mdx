@@ -103,27 +103,9 @@ Why do we need an async runtime to implement an actor in the first place?
 
 Well, we don't. You could use `std::thread::spawn` to start a thread for Alice's cart and have it wait for messages on a channel. But say we have a few 1000 shopping carts. I'd much rather avoid spawning an OS thread per cart (especially when most of them are just waiting for a message).
 
-> insert a tip about concurrency here.
 
-We could instead spawn an async **task** per cart. Each task waits for a message, processes it and goes back to waiting for the next one. This way, a single OS thread (a **worker**) can run tasks for multiple carts.
+We could instead spawn an async **task** per cart. Each task runs a **message processing loop** where it waits for a message, processes it and goes back to waiting for the next one. This way, a single OS thread (a **worker**) can run tasks for multiple carts.
 
-So where does the dependency on a _specific_ runtime come in? Let's see what happens when we spawn our cart.
-
-- In **Kameo**, [`PreparedActor::spawn`](https://docs.rs/kameo/0.22.2/src/kameo/actor/spawn.rs.html#159-175) calls `tokio::spawn` by default. The [future we pass to `tokio::spawn`](https://docs.rs/tokio/latest/tokio/task/fn.spawn.html) has to be `Send`, since Tokio can move the task across threads.
-- In **Actix**, [`Context::run`](https://docs.rs/actix/0.13.5/src/actix/context.rs.html#145-150) calls `actix_rt::spawn`, which in turn calls [`tokio::task::spawn_local`](https://docs.rs/actix-rt/2.16.1/src/actix_rt/lib.rs.html#213-219). The task [stays on the same thread](https://docs.rs/tokio/latest/tokio/task/fn.spawn_local.html), so the future can be `!Send`.
-- **Ractor** calls [`concurrency::spawn_named`](https://docs.rs/ractor/0.16.6/src/ractor/actor.rs.html#826-831) to run the actor's message loop. By default, this calls [`tokio::task::spawn`](https://docs.rs/ractor/0.16.6/src/ractor/concurrency/tokio_primitives.rs.html#56-76). If we enable the [`async-std` feature](https://docs.rs/ractor/0.16.6/src/ractor/concurrency.rs.html#61-81), we get a different implementation of `spawn_named`.
-
-You can see this dependency in other places as well. Say we wanted to reserve the last copy of _Dune_ for 10 minutes. In Ractor, the cart could use [`send_after`](https://docs.rs/ractor/0.16.6/src/ractor/time.rs.html#145-159) to send itself a message when the reservation expires. If you follow the call to `concurrency::sleep`, you'll end up at [`tokio::time::sleep`](https://docs.rs/ractor/0.16.6/src/ractor/concurrency/tokio_primitives.rs.html#19-22) (with the default features).
-
-Now, you _can_ [run Tokio alongside Arty](https://github.com/microsoft/oxidizer/blob/ffc8d2f9a44064213469694e83e5c3bf02368019/crates/arty_tokio/src/lib.rs#L8-L33). But if I call `tokio::spawn` from an Arty task, my cart still runs on a Tokio worker. And what about `spawn_local` (the one Actix uses)? [`arty_tokio` doesn't support it](https://github.com/microsoft/oxidizer/blob/ffc8d2f9a44064213469694e83e5c3bf02368019/crates/arty_tokio/src/lib.rs#L30-L33).
-
-In Enactor, we use [Arty's scheduler](https://github.com/microsoft/oxidizer/blob/ffc8d2f9a44064213469694e83e5c3bf02368019/crates/enactor/src/system.rs#L437-L452) to spawn the task that runs the cart's [message loop](https://github.com/microsoft/oxidizer/blob/ffc8d2f9a44064213469694e83e5c3bf02368019/crates/enactor/src/system.rs#L519-L523). And if we wanted to implement the same reservation using [`Context::start_timer`](https://github.com/microsoft/oxidizer/blob/ffc8d2f9a44064213469694e83e5c3bf02368019/crates/enactor/src/actor/context.rs#L226-L228), we'd use [Arty's clock](https://github.com/microsoft/oxidizer/blob/ffc8d2f9a44064213469694e83e5c3bf02368019/crates/enactor/src/lib.rs#L142-L150).
-
-What I was particularly interested in was _where_ the task could resume. Let's go back to `Add` and `Remove`.
-
-Once we're done processing `Add`, we call `inbox.recv().await` to get the next message. If `Remove` is already in the inbox, we can process it without giving up the thread (even though there's an `.await` in there).
-
-Now, unless Alice has changed her mind again, the inbox is empty. The cart task *yields* and Arty can run another cart's task on the same worker.
 
 > [!TIP]
 >
@@ -136,15 +118,35 @@ Now, unless Alice has changed her mind again, the inbox is empty. The cart task 
 >
 > When you call an `async fn` in Rust, you get a **Future**. Futures are _lazy_, so we haven't actually run any of the code in the function yet.
 >
-> The **executor** polls the top-level future ie. a **task**. For the cart, that future runs the whole message loop. The executor calls [`poll`](https://doc.rust-lang.org/std/future/trait.Future.html#tymethod.poll) to ask “Are we there yet?” The future returns `Poll::Ready` with a result or `Poll::Pending` if it needs another poll.
+> The **executor** polls the top-level future ie. a **task**. For the cart, that future runs the whole message loop. The executor calls [`poll`](https://doc.rust-lang.org/std/future/trait.Future.html#tymethod.poll) to ask “Are we done yet?” The future returns `Poll::Ready` with a result or `Poll::Pending` if it needs another poll.
 >
 > This is also why [an `.await` doesn't necessarily yield](https://doc.rust-lang.org/reference/expressions/await-expr.html). If the future we're awaiting returns `Ready`, we continue in the same poll. If it returns `Pending`, we suspend the enclosing async function.
+>
+> So an important rule of thumb in rust with futures is to understand, if you don't call .await, its not going to do anything!
 >
 > <TaskTimeline />
 >
 > In the diagram, Task 1 needs more data, so its future returns `Pending`. The executor can run Task 2 on the same thread. When the data arrives, a wakeup tells the executor to poll Task 1 again. In this example, the next poll returns `Ready` and Task 1 finishes.
 >
 > </details>
+
+
+Most actor libraries depend on an async runtime to work:
+- In **Kameo**, [`PreparedActor::spawn`](https://docs.rs/kameo/0.22.2/src/kameo/actor/spawn.rs.html#159-175) calls `tokio::spawn` by default. The [future we pass to `tokio::spawn`](https://docs.rs/tokio/latest/tokio/task/fn.spawn.html) has to be `Send`, since Tokio can move the task across threads.
+- In **Actix**, [`Context::run`](https://docs.rs/actix/0.13.5/src/actix/context.rs.html#145-150) calls `actix_rt::spawn`, which in turn calls [`tokio::task::spawn_local`](https://docs.rs/actix-rt/2.16.1/src/actix_rt/lib.rs.html#213-219). The task [stays on the same thread](https://docs.rs/tokio/latest/tokio/task/fn.spawn_local.html), so the future can be `!Send`.
+- **Ractor** calls [`concurrency::spawn_named`](https://docs.rs/ractor/0.16.6/src/ractor/actor.rs.html#826-831) to run the actor's message loop. By default, this calls [`tokio::task::spawn`](https://docs.rs/ractor/0.16.6/src/ractor/concurrency/tokio_primitives.rs.html#56-76). If we enable the [`async-std` feature](https://docs.rs/ractor/0.16.6/src/ractor/concurrency.rs.html#61-81), we get a different implementation of `spawn_named`.
+
+In Enactor, we use [Arty's scheduler](https://github.com/microsoft/oxidizer/blob/ffc8d2f9a44064213469694e83e5c3bf02368019/crates/enactor/src/system.rs#L437-L452) to spawn the task that runs the cart's [message loop](https://github.com/microsoft/oxidizer/blob/ffc8d2f9a44064213469694e83e5c3bf02368019/crates/enactor/src/system.rs#L519-L523).
+
+What I was particularly interested in was _where_ the task could resume. Let's go back to `Add` and `Remove`.
+
+Once we're done processing `Add`, we call `inbox.recv().await` to get the next message. The message loop does only one thing, it receives every message in the inbox and handles every case.
+
+> !insert rust tip on actors, on how this works well with fp? or matching or whatever. just somethign profond.
+
+If `Remove` is already in the inbox, we can process it without giving up the thread (even though there's an `.await` in there).
+
+Now, unless Alice has changed her mind again, the inbox is empty. The cart task *yields* and Arty can run another cart's task on the same worker.
 
 Say Alice clicks **+** again. The inbox wakes up her cart's task, but the worker is busy running another cart's task. Can we get a different worker to pick up Alice's cart?
 
@@ -154,7 +156,7 @@ With [Arty](https://github.com/microsoft/oxidizer/blob/ffc8d2f9a44064213469694e8
 
 But if we're going to [create the actor on a worker](https://github.com/microsoft/oxidizer/blob/ffc8d2f9a44064213469694e83e5c3bf02368019/crates/enactor/src/system.rs#L212-L219) and run it on the same worker for the rest of its life, why should the actor have to be `Send`?
 
-I wanted to be able to write `!Send` actors as well. So I ended up building Enactor.
+I ended up building Enactor to make it work more natively with Arty.
 
 ## What is a thread-per-core runtime?
 
@@ -254,7 +256,7 @@ When Alice [adds a copy of _Dune_](#mention:cart-add), we create an entry in the
 
 ### Who `handle`s things?
 
-We've implemented `handle`, but we haven't called it anywhere. Here's the part of Enactor's [actor loop](https://github.com/microsoft/oxidizer/blob/main/crates/enactor/src/system.rs) that does that for us (I've left out a few details). The entire loop runs in a single Arty task.
+We've implemented `handle`, but we haven't called it anywhere. Here's the part of Enactor's [message loop](https://github.com/microsoft/oxidizer/blob/main/crates/enactor/src/system.rs) that does that for us (I've left out a few details). The entire loop runs in a single Arty task.
 
 ```rust title="enactor/src/system.rs" wrap
 while let Some(message) = inbox.recv().await { // [!annotate] If the inbox is empty, the task waits for a message.
