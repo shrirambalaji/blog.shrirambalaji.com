@@ -1,8 +1,15 @@
 import { expect, test } from "@playwright/test";
 
+test.beforeEach(async ({ page }) => {
+	await page.goto("/writing/posts/building-enactor");
+	const tip = page.locator("details").filter({ has: page.locator("cache-coherence") });
+	await expect(tip).toHaveJSProperty("open", false);
+	await tip.locator("summary").press("Enter");
+	await expect(tip.locator("cache-coherence")).toBeVisible();
+});
+
 test("Core 2 cannot use its old count after Core 1 writes", async ({ page }) => {
 	await page.emulateMedia({ reducedMotion: "no-preference" });
-	await page.goto("/writing/posts/building-enactor");
 	const demo = page.locator("cache-coherence");
 	const write = demo.getByRole("button", { name: "Add 1 on Core 1" });
 	const read = demo.getByRole("button", { name: "Read on Core 2" });
@@ -38,7 +45,6 @@ test("Core 2 cannot use its old count after Core 1 writes", async ({ page }) => 
 test("the cache diagram works with reduced motion and a keyboard", async ({ page }) => {
 	await page.setViewportSize({ width: 320, height: 720 });
 	await page.emulateMedia({ reducedMotion: "reduce" });
-	await page.goto("/writing/posts/building-enactor");
 	const demo = page.locator("cache-coherence");
 	const write = demo.getByRole("button", { name: "Add 1 on Core 1" });
 	const read = demo.getByRole("button", { name: "Read on Core 2" });

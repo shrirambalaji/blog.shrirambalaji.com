@@ -132,7 +132,7 @@ Hence, I built Enactor.
 
 ## What is a thread-per-core runtime?
 
-**Thread-per-core** is a way to build an application around its CPU cores.
+So far, we’ve talked about which worker runs Alice’s cart. Which CPU core runs that worker?
 
 <SourceQuote
 	author="Pekka Enberg, Ashwin Rao and Sasu Tarkoma"
@@ -140,13 +140,10 @@ Hence, I built Enactor.
 	href="https://penberg.org/papers/tpc-ancs19.pdf#page=2"
 >
 	In the thread-per-core application architecture, each thread is pinned to a CPU core which is
-	dedicated for that thread. This thread is designed to fully utilize the CPU core on which it is
-	running.
+	dedicated for that thread.
 </SourceQuote>
 
-A **thread-per-core runtime** applies the same principle to async tasks. In Arty, tasks never move between threads, and workers _can be_ pinned to cores. So each worker has its own queue of tasks, and a task stays on the worker where it started.
-
-Arty uses a [thread pool](https://github.com/microsoft/oxidizer/blob/main/crates/arty/docs/DESIGN.md#threads) to create the workers we talked about earlier. A **thread pool** is a set of worker threads that the runtime can reuse and each worker can run many tasks, one at a time.
+A **thread-per-core runtime** uses one worker thread per selected core. Arty uses a [thread pool](https://github.com/microsoft/oxidizer/blob/main/crates/arty/docs/DESIGN.md#threads) to start its workers. A **thread pool** is a group of worker threads that the runtime can reuse across tasks.
 
 Think of the checkout counters in Alice's bookstore. Each bookseller is a worker. Together, the booksellers on shift make up the thread pool. Each can work on one cart at a time.
 
@@ -170,70 +167,29 @@ Task 1 is now **ready to run**. Worker 1 can run it again once Task 2 yields or 
 
 ### Why stay on the same core?
 
-The Orleans paper describes **data locality** at the server level. A server can keep Alice's cart in memory. It can then handle `Add` and `Remove` without fetching the cart from storage each time.
+When Alice’s cart handles `Add` on Core 1, it updates the count for _Dune_. Core 1 can keep a copy of that count in a small, fast area of memory called a **cache**.
 
-<SourceQuote
-	author="Microsoft Research, 2014"
-	title="Orleans: Distributed Virtual Actors for Programmability and Scalability"
-	href="https://www.microsoft.com/en-us/research/wp-content/uploads/2016/02/Orleans-MSR-TR-2014-41.pdf#page=1"
->
-	Actors allow building a stateful middle tier that has the performance benefits of a cache with
-	data locality and the semantic and consistency benefits of encapsulated entities via
-	application-specific operations.
-</SourceQuote>
-
-What can we reuse if the cart also runs on the same CPU core?
-
-A CPU core keeps copies of recently used data in small, fast areas of memory called **caches**. When Task 1 resumes on Core 1, some of the cart's data may still be in the **L1 data cache** or **L2 cache**. Reusing that data on the same core improves **cache locality**.
+Now suppose the cart yields before `Remove` arrives. When it resumes on Core 1, the count may still be in that core’s L1 data cache or L2 cache. Reusing that copy is one benefit of **cache locality**.
 
 <CoreLayout />
-
-### What if two cores cache the same data?
-
-Before Alice adds _Dune_, the count is zero. Suppose two threads on different cores read that count from the same variable. Both cores can cache the small block of memory that holds the count. We call that block a **cache line**.
-
-<FerrisAsks>
-
-What stops Core 2 from reading zero after Core 1 writes 1?
-
-</FerrisAsks>
-
-<CacheCoherence />
-
-The hardware keeps cached copies of the same memory location consistent. We call this **cache coherence**.
-
-In this example, Core 1 needs [exclusive access to the cache line](https://www.gem5.org/documentation/general_docs/ruby/MESI_Two_Level/) before it can write. The hardware marks Core 2’s copy as **invalid**. The next time Core 2 reads the count, it has to get a fresh copy of the line.
-
-<SourceQuote
-	author="Sergey Slotin"
-	title="Algorithms for Modern Hardware: Cache Lines"
-	href="https://en.algorithmica.org/hpc/cpu-cache/cache-lines/"
->
-The basic units of data transfer in the CPU cache system are not individual bits and bytes, but cache lines. On most architectures, the **size of a cache line is 64 bytes**, meaning that all memory is divided in blocks of 64 bytes, and whenever you request (read or write) a single byte, you are also fetching all its 63 cache line neighbors whether you want them or not.
-
-</SourceQuote>
-
-If the two cores take turns updating the count, ownership of the cache line can move back and forth between them. With Enactor, only the cart actor updates the count. Keeping that actor on one core can reduce this traffic.
 
 > [!TIP]
 >
 > <details class="tip-disclosure ferris-tip">
 >
 > <summary>
-> 	<span class="tip-label">Ferris' tip</span> <span class="tip-title">NUMA Awareness in Arty</span>
+> 	<span class="tip-label">Ferris' tip</span> <span class="tip-title">What if two cores cache the same count?</span>
 > </summary>
 >
-> What if Task 1 can’t find its data in the CPU caches? It has to get the data from main memory.
+> Suppose two threads on different cores share a counter. Both cores have a copy of the same **cache line**, the block of memory that contains the count.
 >
-> On some machines, a group of CPU cores and the memory closest to them form a **NUMA node**. A core can usually read its own node’s memory faster than memory on another node. We call this [non-uniform memory access (NUMA)](https://docs.kernel.org/mm/numa.html).
+> Add one on Core 1, then read the count on Core 2.
 >
-> In Arty's case, let's say we configure it with 2 workers, each pinned to a core on a different node. The data Task 1 needs is in Node 1’s memory. Try starting Task 1 on each worker. The arrow shows how the data gets to the worker.
+> <CacheCoherence />
 >
-> <NumaLocality />
+> In this example, Core 1 needs [exclusive access to the cache line](https://www.gem5.org/documentation/general_docs/ruby/MESI_Two_Level/) to write to it. The hardware marks Core 2’s copy as invalid. Core 2 must get a fresh copy before it can read the count again. That’s **cache coherence**.
 >
-> Arty uses the [`many_cpus`](https://docs.rs/many_cpus/latest/many_cpus/) crate to [record each pinned worker’s NUMA node](https://github.com/microsoft/oxidizer/blob/1e8e79766f8a52ecfb44bb5981d495ba5ad05f01/crates/arty/src/runtime/thread/attach.rs#L256-L269). If we know where the data is, we can start Task 1 on a worker on the same node. That’s one way to make a Rust application **NUMA-aware**.
->
-> Read this wonderful article on [NUMA by Abhinav Upadhyay](https://blog.codingconfessions.com/i/190799146/numa-non-uniform-memory-access-the-physical-topology-of-memory) to understand this deeper.
+> If the cores take turns writing, ownership of the line can move back and forth. Keeping the cart actor on one core can reduce that traffic.
 >
 > </details>
 
@@ -243,9 +199,33 @@ Back at Alice's bookstore, everyone has lined up at the first counter. Can the s
 
 <Bookstore scene="queue" />
 
-We can [configure Arty to start more workers](https://github.com/microsoft/oxidizer/blob/1e8e79766f8a52ecfb44bb5981d495ba5ad05f01/crates/arty/src/lib.rs#L94-L97). If we add a second worker at startup, can it pick up Task 1 while Worker 1 is busy? [No. Arty keeps each task on the worker where it started](https://github.com/microsoft/oxidizer/blob/main/crates/arty/docs/DESIGN.md#worker-model). If we want Task 2 to run on Worker 2, we have to start it there.
+In Arty, [a task stays on the worker where it started](https://github.com/microsoft/oxidizer/blob/main/crates/arty/docs/DESIGN.md#worker-model). Even if Worker 2 is idle, Alice’s cart has to wait until the task running on Worker 1 yields or finishes.
 
-On the contrary, [Tokio’s scheduler](https://docs.rs/tokio/latest/tokio/runtime/index.html#multi-thread-scheduler) uses something called **work stealing**. An idle worker can take a ready task from another worker’s queue. **Arty won’t move either task to balance the load automatically.** Justin Jaffray [describes this trade-off](https://buttondown.com/jaffray/archive/the-death-of-thread-per-core/) in detail.
+[Tokio’s multithreaded scheduler](https://docs.rs/tokio/latest/tokio/runtime/index.html#multi-thread-scheduler) lets an idle worker take a ready task from another worker’s queue. This is called **work stealing**.
+
+Justin Jaffray [describes this trade-off](https://buttondown.com/jaffray/archive/the-death-of-thread-per-core/) in detail. Since Arty won’t move the cart later, it’s worth thinking about where to start it.
+
+> [!TIP]
+>
+> <details class="tip-disclosure ferris-tip">
+>
+> <summary>
+> 	<span class="tip-label">Ferris' tip</span> <span class="tip-title">How does Arty use NUMA nodes?</span>
+> </summary>
+>
+> Suppose Task 1 needs to read the cart’s data from main memory. Does it matter where that memory is?
+>
+> On some machines, a group of CPU cores and the memory closest to them form a **NUMA node**. A core can usually read its own node’s memory faster than memory on another node. We call this [non-uniform memory access (NUMA)](https://docs.kernel.org/mm/numa.html).
+>
+> Say we start two Arty workers, each on a different node. Task 1’s data is in Node 1’s memory. Try starting Task 1 on each worker and follow the arrow.
+>
+> <NumaLocality />
+>
+> Arty uses the [`many_cpus`](https://docs.rs/many_cpus/latest/many_cpus/) crate to [record each pinned worker’s NUMA node](https://github.com/microsoft/oxidizer/blob/1e8e79766f8a52ecfb44bb5981d495ba5ad05f01/crates/arty/src/runtime/thread/attach.rs#L256-L269). If we know where the data is, we can start Task 1 on a worker on the same node. That’s one way to make a Rust application **NUMA-aware**.
+>
+> Read this wonderful article on [NUMA by Abhinav Upadhyay](https://blog.codingconfessions.com/i/190799146/numa-non-uniform-memory-access-the-physical-topology-of-memory) to understand this deeper.
+>
+> </details>
 
 ## Building Enactor
 
