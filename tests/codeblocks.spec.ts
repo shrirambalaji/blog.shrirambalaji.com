@@ -4,7 +4,9 @@ for (const { width, colorScheme } of [
 	{ width: 1280, colorScheme: "dark" },
 	{ width: 360, colorScheme: "light" },
 ] as const) {
-	test(`Enactor code annotations and steps work at ${width}px`, async ({ page }) => {
+	test(`Enactor shows both cart examples and opens code annotations at ${width}px`, async ({
+		page,
+	}) => {
 		await page.setViewportSize({ width, height: 800 });
 		await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
 		await page.goto("/writing/posts/building-enactor");
@@ -22,13 +24,14 @@ for (const { width, colorScheme } of [
 		await page.keyboard.press("Escape");
 		await expect(explanation).toBeHidden();
 
-		const steps = article.locator("[data-scb-steps]");
-		await expect(steps.locator("pre:visible")).toContainText("system.spawn(");
-		await steps.getByRole("button", { name: "Step 2: spawn_with" }).click();
-		await expect(steps.locator("pre:visible")).toContainText("system.spawn_with(");
-		await expect(steps.locator("mark:visible")).toHaveText("|()| Cart::default()");
-		await steps.getByRole("button", { name: "Step 1: spawn" }).press("Enter");
-		await expect(steps.locator("pre:visible")).toContainText("system.spawn(");
+		const examples = article
+			.locator("pre")
+			.filter({ hasText: /let cart = system\.spawn(_with)?\(/ });
+		await expect(examples).toHaveCount(2);
+		await expect(examples.locator("mark:visible")).toHaveText([
+			"Cart::default()",
+			"|()| Cart::default()",
+		]);
 		expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
 			width,
 		);

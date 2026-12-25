@@ -17,7 +17,6 @@ draft: true
 ---
 
 import "./rust-frames.css";
-import { CodeWalkthrough } from "starlight-codeblocks/components";
 import Alice from "./alice.svg";
 import SourceQuote from "../../../components/blog/SourceQuote.astro";
 import ActorInbox from "../../../components/blog/enactor/ActorInbox.astro";
@@ -298,26 +297,24 @@ If the cart stays on one worker, why does `spawn` require `Send`?
 
 </FerrisAsks>
 
-Compare where we create the cart with `spawn` and `spawn_with`.
+Look at what we pass to `spawn`.
 
-<CodeWalkthrough controls="top" stepper="labels">
-
-```rust title="main.rs" step="spawn" "Cart::default()"
+```rust "Cart::default()"
 let cart = system.spawn(
     Cart::default(),
 );
 ```
 
-```rust title="main.rs" step="spawn_with" "|()| Cart::default()"
+By the time we call [`spawn`](https://github.com/microsoft/oxidizer/blob/ffc8d2f9a44064213469694e83e5c3bf02368019/crates/enactor/src/system.rs#L193-L210), the cart already exists. Enactor [captures it in the closure](https://github.com/microsoft/oxidizer/blob/ffc8d2f9a44064213469694e83e5c3bf02368019/crates/enactor/src/system.rs#L443-L450) that starts the task. [Arty requires that closure to be `Send`](https://github.com/microsoft/oxidizer/blob/ffc8d2f9a44064213469694e83e5c3bf02368019/crates/arty/src/task/scheduler.rs#L82-L86), even on the current worker. So the cart has to be `Send` too.
+
+What if we let the task create the cart?
+
+```rust "|()| Cart::default()"
 let cart = system.spawn_with(
     (),
     |()| Cart::default(),
 );
 ```
-
-</CodeWalkthrough>
-
-By the time we call [`spawn`](https://github.com/microsoft/oxidizer/blob/ffc8d2f9a44064213469694e83e5c3bf02368019/crates/enactor/src/system.rs#L193-L210), the cart already exists. Enactor [captures it in the closure](https://github.com/microsoft/oxidizer/blob/ffc8d2f9a44064213469694e83e5c3bf02368019/crates/enactor/src/system.rs#L443-L450) that starts the task. [Arty requires that closure to be `Send`](https://github.com/microsoft/oxidizer/blob/ffc8d2f9a44064213469694e83e5c3bf02368019/crates/arty/src/task/scheduler.rs#L82-L86), even on the current worker. So the cart has to be `Send` too.
 
 With `spawn_with`, [Enactor calls the constructor inside the task](https://github.com/microsoft/oxidizer/blob/ffc8d2f9a44064213469694e83e5c3bf02368019/crates/enactor/src/system.rs#L501-L509). The actor can hold a [`!Send` value like `Rc<T>`](https://doc.rust-lang.org/std/rc/struct.Rc.html) across an `.await`. Messages can arrive from another thread, so they still need to be `Send`.
 
