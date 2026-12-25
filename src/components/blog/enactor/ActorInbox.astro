@@ -124,7 +124,8 @@ const unitPrice = 12;
 	const buttonSound = { theme: "press", volume: 0.32 } as const;
 	const cartSound = { theme: "default", emphasis: "subtle", volume: 0.14 } as const;
 
-	const HANDLE_MS = 880;
+	const HANDLE_MS = 2000;
+	const BETWEEN_MESSAGES_MS = 800;
 	const TRANSFER_MS = 280;
 
 	class ActorInbox extends HTMLElement {
@@ -167,7 +168,6 @@ const unitPrice = 12;
 			let mode: "preview" | "paused" | "running" = "preview";
 			let currentAnim: Animation | undefined;
 			let wireAnim: Animation | undefined;
-			let stateBumpAnim: Animation | undefined;
 			let wirePathD = "";
 			let wireCoords = { startX: 0, midY: 18, endX: 0, height: 38 };
 
@@ -233,23 +233,6 @@ const unitPrice = 12;
 				);
 			};
 
-			const pulseState = (message: Message) => {
-				if (reduced.matches) return;
-				stateBumpAnim?.cancel();
-				stateBox.dataset.flash = message;
-				stateBumpAnim = stateBox.animate(
-					[
-						{ transform: "scale(1)" },
-						{ transform: "scale(1.06)", offset: 0.35 },
-						{ transform: "scale(1)" },
-					],
-					{ duration: 280, easing: "cubic-bezier(0.22, 1, 0.36, 1)" },
-				);
-				stateBumpAnim.onfinish = () => {
-					delete stateBox.dataset.flash;
-				};
-			};
-
 			const update = () => {
 				const total = copies + (active ? delta(active) : 0) + inbox.reduce((n, m) => n + delta(m), 0);
 				requested.value = String(total);
@@ -307,61 +290,48 @@ const unitPrice = 12;
 				}
 			};
 
+			const transfer = (dot: HTMLElement, delay: number) => {
+				const line = dot.parentElement!.querySelector(".connector-line")!.getBoundingClientRect();
+				const vertical = line.height > line.width;
+				const x = vertical ? 0 : line.width / 2;
+				const y = vertical ? line.height / 2 : 0;
+				const effect = new KeyframeEffect(
+					reduced.matches ? null : dot,
+					[
+						{ transform: `translate(${-x}px, ${-y}px)`, opacity: 0 },
+						{ opacity: 1, offset: 0.18 },
+						{ opacity: 1, offset: 0.82 },
+						{ transform: `translate(${x}px, ${y}px)`, opacity: 0 },
+					],
+					{ delay, duration: TRANSFER_MS, easing: "ease-in-out" },
+				);
+				return new Animation(effect, document.timeline);
+			};
+
 			const startHandling = () => {
 				if (!active) return;
 				const finishing = active;
 				writeDot.dataset.action = finishing;
-				const effect = new KeyframeEffect(
-					reduced.matches ? null : writeDot,
-					[
-						{ left: "0%", opacity: 0 },
-						{ opacity: 1, offset: 0.18 },
-						{ opacity: 1, offset: 0.82 },
-						{ left: "100%", opacity: 0 },
-					],
-					{ delay: HANDLE_MS, duration: TRANSFER_MS, easing: "ease-in-out" },
-				);
-				currentAnim = new Animation(effect, document.timeline);
+				currentAnim = transfer(writeDot, HANDLE_MS);
 				currentAnim.onfinish = () => {
 					currentAnim = undefined;
 					copies += delta(finishing);
 					play(finishing === "Add" ? "open" : "close", cartSound);
 					active = undefined;
-					pulseState(finishing);
 					update();
-					if (mode === "running") advance();
+					if (mode === "running" && inbox.length) startReceiving(BETWEEN_MESSAGES_MS);
 				};
 				if (mode === "running") currentAnim.play();
 				else currentAnim.pause();
 			};
 
-			const startReceiving = () => {
+			const startReceiving = (delay = 90) => {
 				const next = inbox[0];
 				if (!next) {
 					return;
 				}
 				receiveDot.dataset.action = next;
-				const connector = receiveDot.parentElement!;
-				const vertical = connector.offsetHeight > connector.offsetWidth;
-				const keyframes = vertical
-					? [
-							{ top: "0%", left: "50%", opacity: 0 },
-							{ opacity: 1, offset: 0.18 },
-							{ opacity: 1, offset: 0.82 },
-							{ top: "100%", left: "50%", opacity: 0 },
-						]
-					: [
-							{ left: "0%", top: "50%", opacity: 0 },
-							{ opacity: 1, offset: 0.18 },
-							{ opacity: 1, offset: 0.82 },
-							{ left: "100%", top: "50%", opacity: 0 },
-						];
-				const effect = new KeyframeEffect(
-					reduced.matches ? null : receiveDot,
-					keyframes,
-					{ delay: 90, duration: TRANSFER_MS, easing: "ease-in-out" },
-				);
-				currentAnim = new Animation(effect, document.timeline);
+				currentAnim = transfer(receiveDot, delay);
 				currentAnim.onfinish = () => {
 					currentAnim = undefined;
 					active = inbox.shift();
@@ -443,7 +413,6 @@ const unitPrice = 12;
 			this.cleanup = () => {
 				cancelCurrentAnim();
 				wireAnim?.cancel();
-				stateBumpAnim?.cancel();
 				resizeObserver.disconnect();
 			};
 

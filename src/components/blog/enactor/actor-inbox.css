@@ -388,11 +388,11 @@ actor-inbox {
 		position: absolute;
 		z-index: 2;
 		top: 50%;
-		left: 0;
+		left: 50%;
 		width: 0.5rem;
 		height: 0.5rem;
 		border-radius: 50%;
-		transform: translate(-50%, -50%);
+		translate: -50% -50%;
 		opacity: 0;
 		pointer-events: none;
 	}
@@ -473,15 +473,6 @@ actor-inbox {
 		border-radius: 0.625rem;
 		border: 1px solid var(--border);
 		background: var(--surface-top);
-		transition: border-color 200ms ease;
-	}
-
-	.state[data-flash="Add"] {
-		border-color: var(--add-border);
-	}
-
-	.state[data-flash="Remove"] {
-		border-color: var(--remove-border);
 	}
 
 	.state strong {
