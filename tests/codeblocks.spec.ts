@@ -77,28 +77,18 @@ for (const { width, colorScheme } of [
 		await expect(notes).toHaveCount(2);
 		await notes.last().press("Enter");
 		await expect(signature.locator("pre .scb-annotation-pin")).toContainText("D: ThreadAware");
-		const codeBox = (await signature.locator("pre").boundingBox())!;
-		const noteBox = (await notes.first().boundingBox())!;
-		if (width >= 600) expect(noteBox.x).toBeGreaterThanOrEqual(codeBox.x + codeBox.width);
-		else expect(noteBox.y).toBeGreaterThanOrEqual(codeBox.y + codeBox.height);
+		// Read both positions in the same frame while the page scrolls to the selected line.
+		const { codeBox, noteBox } = await signature.evaluate((block) => ({
+			codeBox: block.querySelector("pre")!.getBoundingClientRect().toJSON(),
+			noteBox: block.querySelector("li")!.getBoundingClientRect().toJSON(),
+		}));
+		if (width >= 600) expect(noteBox.left).toBeGreaterThanOrEqual(codeBox.right);
+		else expect(noteBox.top).toBeGreaterThanOrEqual(codeBox.bottom);
 
 		await article.locator('a[href="#mention:cart-make"]').focus();
 		await expect(activeLine).toContainText("make: fn(D) -> A");
 		const links = article.locator("pre a.scb-link");
-		await expect(links).toHaveText([
-			"HashMap",
-			"Actor",
-			"Context",
-			"ActorSystem",
-			"ActorRef",
-			"tell",
-			"tell",
-			"spawn",
-			"spawn_with",
-			"thread",
-			"spawn_with",
-			"ThreadAware",
-		]);
+		await expect(links).toHaveText(["tell", "spawn", "spawn_with", "spawn_with", "ThreadAware"]);
 		const system = article.locator("pre").filter({ hasText: "let cart = system.spawn_with(" });
 		await expect(system.getByRole("link", { name: "spawn_with" })).toHaveAttribute(
 			"href",

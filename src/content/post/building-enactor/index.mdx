@@ -182,7 +182,6 @@ use std::collections::HashMap;
 
 #[derive(Default)]
 struct Cart {
-    // [!link /HashMap/ https://doc.rust-lang.org/std/collections/struct.HashMap.html] Each book is a key. Its value is the number of copies in the cart.
     books: HashMap<Book, u32>,
 }
 ```
@@ -204,14 +203,12 @@ Now the cart can implement `Actor`.
 ```rust title="cart.rs"
 use enactor::{Actor, Context};
 
-// [!link /Actor/ https://docs.rs/enactor/0.4.0/enactor/trait.Actor.html] Defines the messages the cart accepts and how it handles them.
 impl Actor for Cart {
     type Message = Message;
 
     async fn handle(
         &mut self,
         message: Self::Message,
-        // [!link /Context/ https://docs.rs/enactor/0.4.0/enactor/struct.Context.html] The handler can get the cart's own ActorRef or stop the cart.
         _ctx: &mut Context<Self::Message>,
     ) {
         match message {
@@ -262,15 +259,12 @@ We create an `ActorSystem` from the current Arty task's context, `cx`. [`spawn`]
 ```rust title="main.rs" wrap
 use enactor::{ActorRef, ActorSystem};
 
-// [!link /ActorSystem/ https://docs.rs/enactor/0.4.0/enactor/struct.ActorSystem.html] Starts actors on Arty workers.
 let system = ActorSystem::new(&cx);
-// [!link /ActorRef/ https://docs.rs/enactor/0.4.0/enactor/struct.ActorRef.html] Alice uses this handle to send messages to her cart.
 let cart: ActorRef<Message> = system.spawn(Cart::default());
 
 // [!link /tell/ https://docs.rs/enactor/0.4.0/enactor/struct.ActorRef.html#method.tell] Waits for space if the inbox is full. A successful send means the inbox accepted the message.
 cart.tell(Message::Add(Book { title: "Dune".into() }, 1)).await?; // [!mention send-add]
 
-// [!link /tell/ https://docs.rs/enactor/0.4.0/enactor/struct.ActorRef.html#method.tell] Sends the second message to the same inbox. The cart can still be processing Add.
 cart.tell(Message::Remove(Book { title: "Dune".into() }, 1)).await?; // [!mention send-remove]
 ```
 
@@ -341,7 +335,6 @@ let worker = cx.control()
 
 let cart = system
     .builder()
-    // [!link /thread/ https://docs.rs/enactor/0.4.0/enactor/struct.ActorBuilder.html#method.thread] Selects a worker from the same Arty runtime for this actor.
     .thread(worker) // [!mention cart-worker]
     .spawn_with((), |()| Cart::default());
 ```

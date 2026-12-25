@@ -1,3 +1,41 @@
+.article-prose {
+	--enactor-code-accent: light-dark(#625095, #bcb0e9);
+	--enactor-code-tint: color-mix(in srgb, var(--enactor-code-accent) 10%, transparent);
+
+	a[href^="#mention:"] {
+		--sl-color-text-accent: var(--enactor-code-accent);
+		color: var(--enactor-code-accent);
+		text-decoration-color: color-mix(in srgb, currentColor 65%, transparent);
+
+		code {
+			color: inherit;
+		}
+	}
+
+	.expressive-code > :is(.frame, .scb-side) {
+		--ec-codeblocks-accent: var(--enactor-code-accent);
+		--ec-codeblocks-focusRing: var(--enactor-code-accent);
+		--ec-codeblocksCodeLinks-underline: color-mix(
+			in srgb,
+			var(--enactor-code-accent) 65%,
+			transparent
+		);
+		--ec-codeblocksCodeLinks-hoverBg: var(--enactor-code-tint);
+		--ec-codeblocksMentions-bar: var(--enactor-code-accent);
+		--ec-codeblocksMentions-bg: var(--enactor-code-tint);
+		--ec-codeblocksAnnotations-markerBg: var(--enactor-code-accent);
+		--ec-codeblocksAnnotations-markerHoverBg: light-dark(#483873, #d6cdf7);
+		--ec-codeblocksAnnotations-markerFg: var(--theme-code-bg);
+		--ec-codeblocksAnnotations-lineBg: var(--enactor-code-tint);
+		--ec-codeblocks-popoverBg: light-dark(#fff, #22222f);
+		--ec-codeblocks-popoverBrd: var(--nav-active-underline);
+
+		.scb-link:is(:hover, :focus-visible) {
+			text-decoration-color: var(--enactor-code-accent);
+		}
+	}
+}
+
 .expressive-code .frame.has-title:has(> pre[data-language="rust"]) {
 	.header {
 		background: light-dark(#e9eaf0, #343449);
