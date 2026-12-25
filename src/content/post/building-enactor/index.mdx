@@ -101,7 +101,9 @@ We wanted to run our actors on Arty, Microsoft's thread-per-core async runtime (
 
 Why do we need an async runtime to implement an actor in the first place?
 
-Well, we don't. I could use `std::thread::spawn` to start a thread for Alice's cart and have it wait for messages on a channel. But say we have a few thousand shopping carts. I'd much rather avoid spawning an OS thread per cart (especially when most of them are just waiting for a message).
+Well, we don't. You could use `std::thread::spawn` to start a thread for Alice's cart and have it wait for messages on a channel. But say we have a few 1000 shopping carts. I'd much rather avoid spawning an OS thread per cart (especially when most of them are just waiting for a message).
+
+> insert a tip about concurrency here.
 
 We could instead spawn an async **task** per cart. Each task waits for a message, processes it and goes back to waiting for the next one. This way, a single OS thread (a **worker**) can run tasks for multiple carts.
 
@@ -134,7 +136,7 @@ Now, unless Alice has changed her mind again, the inbox is empty. The cart task 
 >
 > When you call an `async fn` in Rust, you get a **Future**. Futures are _lazy_, so we haven't actually run any of the code in the function yet.
 >
-> The **executor** polls a task's top-level future. For the cart, that future runs the whole message loop. The executor calls [`poll`](https://doc.rust-lang.org/std/future/trait.Future.html#tymethod.poll) to ask “Are we there yet?” The future returns `Poll::Ready` with a result or `Poll::Pending` if it needs another poll.
+> The **executor** polls the top-level future ie. a **task**. For the cart, that future runs the whole message loop. The executor calls [`poll`](https://doc.rust-lang.org/std/future/trait.Future.html#tymethod.poll) to ask “Are we there yet?” The future returns `Poll::Ready` with a result or `Poll::Pending` if it needs another poll.
 >
 > This is also why [an `.await` doesn't necessarily yield](https://doc.rust-lang.org/reference/expressions/await-expr.html). If the future we're awaiting returns `Ready`, we continue in the same poll. If it returns `Pending`, we suspend the enclosing async function.
 >
