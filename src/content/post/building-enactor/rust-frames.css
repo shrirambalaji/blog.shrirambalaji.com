@@ -23,3 +23,36 @@
 		mask: url("../../../icons/rust.svg") center / contain no-repeat;
 	}
 }
+
+.expressive-code .scb-side {
+	.scb-annotation-notes li {
+		padding: 0.5rem 0.5rem 0.5rem 2rem;
+		border: 0;
+		font-family: var(--font-sans);
+		line-height: 1.55;
+	}
+
+	.scb-annotation-note-num {
+		display: inline-grid;
+		place-items: center;
+		width: 1rem;
+		height: 1rem;
+		margin-inline: -1.5rem 0.5rem;
+		border-radius: 50%;
+		background: var(--scb-anno-bg);
+		color: var(--scb-anno-fg);
+		font: 600 0.6875rem/1 var(--font-mono);
+	}
+
+	.scb-annotation-notes code {
+		padding: 0;
+		background: none;
+		font: 500 var(--code-font-size) var(--font-mono);
+	}
+
+	@container (max-width: 340px) {
+		pre {
+			--ec-codePadInl: 0.75rem;
+		}
+	}
+}

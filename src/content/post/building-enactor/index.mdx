@@ -203,28 +203,32 @@ Now the cart can implement `Actor`.
 ```rust title="cart.rs"
 use enactor::{Actor, Context};
 
+// [!link /Actor/ https://docs.rs/enactor/0.4.0/enactor/trait.Actor.html] Defines the messages the cart accepts and how it handles them.
 impl Actor for Cart {
     type Message = Message;
 
     async fn handle(
         &mut self,
         message: Self::Message,
+        // [!link /Context/ https://docs.rs/enactor/0.4.0/enactor/struct.Context.html] The handler can get the cart's own ActorRef or stop the cart.
         _ctx: &mut Context<Self::Message>,
     ) {
         match message {
-            Message::Add(book, quantity) => {
-                let books = self.books.entry(book).or_default();
-                *books = books.saturating_add(quantity);
-            }
-            Message::Remove(book, quantity) => {
-                if let Some(books) = self.books.get_mut(&book) {
-                    *books = books.saturating_sub(quantity);
-                }
-            }
+            Message::Add(book, quantity) => { // [!mention cart-add]
+                let books = self.books.entry(book).or_default(); // [!mention cart-add]
+                *books = books.saturating_add(quantity); // [!mention cart-add]
+            } // [!mention cart-add]
+            Message::Remove(book, quantity) => { // [!mention cart-remove]
+                if let Some(books) = self.books.get_mut(&book) { // [!mention cart-remove]
+                    *books = books.saturating_sub(quantity); // [!mention cart-remove]
+                } // [!mention cart-remove]
+            } // [!mention cart-remove]
         }
     }
 }
 ```
+
+When Alice [adds a copy of _Dune_](#mention:cart-add), the cart creates an entry and sets the count to one. When she [removes it](#mention:cart-remove), the count drops to zero. The entry stays in the map.
 
 ### Who `handle`s things?
 
@@ -257,7 +261,9 @@ We create an `ActorSystem` from the current Arty task's context, `cx`. [`spawn`]
 ```rust title="main.rs"
 use enactor::{ActorRef, ActorSystem};
 
+// [!link /ActorSystem/ https://docs.rs/enactor/0.4.0/enactor/struct.ActorSystem.html] Starts actors on Arty workers.
 let system = ActorSystem::new(&cx);
+// [!link /ActorRef/ https://docs.rs/enactor/0.4.0/enactor/struct.ActorRef.html] Alice uses this handle to send messages to her cart.
 let cart: ActorRef<Message> = system.spawn(Cart::default());
 
 // Request 1: Alice adds a copy of Dune
@@ -338,22 +344,23 @@ let cart = system
 
 Once we call `.thread(worker)`, the builder no longer has a `spawn` method. Compare the two bounds on [`spawn_with`](https://github.com/microsoft/oxidizer/blob/ffc8d2f9a44064213469694e83e5c3bf02368019/crates/enactor/src/spawn.rs#L215-L223).
 
-```rust {"1":7} {"2":8}
+```rust annotations="side" wrap
+// [!link /spawn_with/ https://docs.rs/enactor/0.4.0/enactor/struct.ActorBuilder.html#method.spawn_with] Runs the constructor on the worker that will run the actor.
 pub fn spawn_with<A, D>(
     self,
-    data: D,
-    make: fn(D) -> A,
+    data: D, // [!mention cart-data]
+    make: fn(D) -> A, // [!mention cart-make]
 ) -> SpawnedActor<A::Message>
 where
-    A: Actor,
-    D: ThreadAware + 'static,
+    A: Actor, // [!annotate] `A` is the actor. We create it on its worker, so it can be `!Send`.
+    // [!link /ThreadAware/ https://docs.rs/thread_aware_core/0.1.6/thread_aware_core/trait.ThreadAware.html] Extends Send and adds the relocate method.
+    D: ThreadAware + 'static, // [!annotate] `D` is the data we pass to the constructor. It can cross threads, so it must be `Send`.
 { /* ... */ }
 ```
 
-1. `A` is the actor. We create it on its worker, so it can be `!Send`.
-2. `D` is the data we give the constructor. It can cross threads, so it must be `Send`. [`ThreadAware`](https://github.com/microsoft/oxidizer/blob/main/crates/thread_aware_core/src/thread_aware.rs#L130-L151) extends `Send` and adds a method called `relocate`.
+[`ThreadAware`](https://github.com/microsoft/oxidizer/blob/main/crates/thread_aware_core/src/thread_aware.rs#L130-L151) extends `Send` and adds a method called `relocate`.
 
-Why pass `data` and `make` separately? Why not let a closure capture whatever it needs?
+Why pass [`data`](#mention:cart-data) and [`make`](#mention:cart-make) separately? Why not let a closure capture whatever it needs?
 
 Take Arty's task context, `cx`. If we pass it as `data` to another worker, Arty calls `relocate` before Enactor calls `make`. The [context updates its scheduler, clock and I/O handles](https://github.com/microsoft/oxidizer/blob/main/crates/arty/src/task/context.rs#L69-L86) for that worker.
 

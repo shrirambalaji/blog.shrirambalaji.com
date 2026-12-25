@@ -36,4 +36,44 @@ for (const { width, colorScheme } of [
 			width,
 		);
 	});
+
+	test(`Enactor connects the prose and notes to the Rust code at ${width}px`, async ({ page }) => {
+		await page.setViewportSize({ width, height: 800 });
+		await page.emulateMedia({ colorScheme });
+		await page.goto("/writing/posts/building-enactor");
+		const article = page.locator(".article-prose");
+		await expect(article).not.toContainText(/\[!(mention|link|annotate)\b/);
+
+		const activeLine = article.locator(".scb-mention-on").first();
+		await article.getByRole("link", { name: "adds a copy of Dune" }).hover();
+		await expect(activeLine).toContainText("Message::Add");
+		await article.getByRole("link", { name: "removes it", exact: true }).click();
+		await expect(activeLine).toContainText("Message::Remove");
+
+		const signature = article.locator(".scb-side");
+		const notes = signature.getByRole("listitem");
+		await expect(notes).toHaveCount(2);
+		await notes.last().press("Enter");
+		await expect(signature.locator("pre .scb-annotation-pin")).toContainText("D: ThreadAware");
+		const codeBox = (await signature.locator("pre").boundingBox())!;
+		const noteBox = (await notes.first().boundingBox())!;
+		if (width >= 600) expect(noteBox.x).toBeGreaterThanOrEqual(codeBox.x + codeBox.width);
+		else expect(noteBox.y).toBeGreaterThanOrEqual(codeBox.y + codeBox.height);
+
+		await article.locator('a[href="#mention:cart-make"]').focus();
+		await expect(activeLine).toContainText("make: fn(D) -> A");
+		const links = article.locator("pre a.scb-link");
+		await expect(links).toHaveText([
+			"Actor",
+			"Context",
+			"ActorSystem",
+			"ActorRef",
+			"spawn_with",
+			"ThreadAware",
+		]);
+		const method = signature.getByRole("link", { name: "spawn_with" });
+		await expect(method).toHaveAttribute("href", /struct\.ActorBuilder\.html#method\.spawn_with$/);
+		await method.focus();
+		await expect(signature.locator(".scb-api-card")).toContainText("Runs the constructor");
+	});
 }

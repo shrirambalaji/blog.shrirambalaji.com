@@ -22,7 +22,7 @@ export default defineConfig({
 	},
 	integrations: [
 		codeblocks({
-			only: ["annotations", "walkthrough"],
+			only: ["annotations", "mentions", "codeLinks", "walkthrough"],
 			expressiveCode: {
 				themes: ["github-dark", "min-light"],
 				useDarkModeMediaQuery: false,
@@ -30,6 +30,7 @@ export default defineConfig({
 					showCopyToClipboardButton: false,
 				},
 				styleOverrides: {
+					codeblocksMentions: { fadeOpacity: "0.68" },
 					codeBackground: "var(--theme-code-bg)",
 					codeFontSize: "var(--code-font-size)",
 					borderColor: "var(--theme-code-border)",
