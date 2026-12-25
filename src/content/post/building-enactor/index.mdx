@@ -50,7 +50,7 @@ That's what I liked about the **[actor model](https://www.brianstorti.com/the-ac
 	An **Actor** is an independent unit of computation that communicates with other actors by sending and receiving messages asynchronously.
 </SourceQuote>
 
-In the case, of a stream processing engine, each stage of the engine can be modelled as an actor and pass the results on to the next stage as messages. You could also have multiple actors working in parallel within a stage, as Rinaldi et al. describe in [High-Throughput Stream Processing with Actors](https://pages.di.unipi.it/mencagli/downloads/Preprint-AGERE-2020.pdf#page=2).
+In our case, we could model each stage of the pipeline as an actor and pass the results along as messages. You could also have multiple actors working in parallel within a stage, as Rinaldi et al. describe in [High-Throughput Stream Processing with Actors](https://pages.di.unipi.it/mencagli/downloads/Preprint-AGERE-2020.pdf#page=2).
 
 Let's take a slightly simpler example to understand how this works.
 
@@ -101,11 +101,9 @@ We wanted to run our actors on Arty, Microsoft's thread-per-core async runtime (
 
 Why do we need an async runtime to implement an actor in the first place?
 
-Well, we don't. You could use `std::thread::spawn` to start a thread for Alice's cart and have it wait for messages on a channel. But say we have a few 1000 shopping carts. I'd much rather avoid spawning an OS thread per cart (especially when most of them are just waiting for a message).
+Well, we don't. You could use [`std::thread::spawn`](https://doc.rust-lang.org/std/thread/fn.spawn.html) and a channel. But I'd much rather avoid spawning a few thousand OS threads for shopping carts (especially when most of them are just waiting for a message).
 
-
-We could instead spawn an async **task** per cart. Each task runs a **message processing loop** where it waits for a message, processes it and goes back to waiting for the next one. This way, a single OS thread (a **worker**) can run tasks for multiple carts.
-
+We could instead spawn an async **task** per cart. Each task runs a **message processing loop** where it waits for a message, processes it and waits for the next one. A single OS thread (a **worker**) can then run tasks for multiple carts.
 
 > [!TIP]
 >
@@ -116,22 +114,20 @@ We could instead spawn an async **task** per cart. Each task runs a **message pr
 > 	<span class="tip-title">How Rust runs async tasks</span>
 > </summary>
 >
-> When you call an `async fn` in Rust, you get a **Future**. Futures are _lazy_, so we haven't actually run any of the code in the function yet.
+> Calling an `async fn` in Rust gives you a **Future**. It's _lazy_, so none of the code in the function runs until the first poll.
 >
-> The **executor** polls the top-level future ie. a **task**. For the cart, that future runs the whole message loop. The executor calls [`poll`](https://doc.rust-lang.org/std/future/trait.Future.html#tymethod.poll) to ask “Are we done yet?” The future returns `Poll::Ready` with a result or `Poll::Pending` if it needs another poll.
+> The **executor** calls [`poll`](https://doc.rust-lang.org/std/future/trait.Future.html#tymethod.poll) on the task's top-level future to ask “Are we done yet?” For our cart, that future runs the entire message loop.
 >
-> This is also why [an `.await` doesn't necessarily yield](https://doc.rust-lang.org/reference/expressions/await-expr.html). If the future we're awaiting returns `Ready`, we continue in the same poll. If it returns `Pending`, we suspend the enclosing async function.
->
-> So an important rule of thumb in rust with futures is to understand, if you don't call .await, its not going to do anything!
+> [An `.await` doesn't necessarily yield](https://doc.rust-lang.org/reference/expressions/await-expr.html). If the future we're awaiting returns `Poll::Ready`, we continue in the same poll. If it returns `Poll::Pending`, the enclosing async function suspends.
 >
 > <TaskTimeline />
 >
-> In the diagram, Task 1 needs more data, so its future returns `Pending`. The executor can run Task 2 on the same thread. When the data arrives, a wakeup tells the executor to poll Task 1 again. In this example, the next poll returns `Ready` and Task 1 finishes.
+> Task 1 needs more data and returns `Pending`, so the executor can run Task 2 on the same thread. Once the data arrives, a wakeup tells the executor to poll Task 1 again. This time it returns `Ready`.
 >
 > </details>
 
+Let's see how Kameo, Actix and Ractor spawn a task.
 
-Most actor libraries depend on an async runtime to work:
 - In **Kameo**, [`PreparedActor::spawn`](https://docs.rs/kameo/0.22.2/src/kameo/actor/spawn.rs.html#159-175) calls `tokio::spawn` by default. The [future we pass to `tokio::spawn`](https://docs.rs/tokio/latest/tokio/task/fn.spawn.html) has to be `Send`, since Tokio can move the task across threads.
 - In **Actix**, [`Context::run`](https://docs.rs/actix/0.13.5/src/actix/context.rs.html#145-150) calls `actix_rt::spawn`, which in turn calls [`tokio::task::spawn_local`](https://docs.rs/actix-rt/2.16.1/src/actix_rt/lib.rs.html#213-219). The task [stays on the same thread](https://docs.rs/tokio/latest/tokio/task/fn.spawn_local.html), so the future can be `!Send`.
 - **Ractor** calls [`concurrency::spawn_named`](https://docs.rs/ractor/0.16.6/src/ractor/actor.rs.html#826-831) to run the actor's message loop. By default, this calls [`tokio::task::spawn`](https://docs.rs/ractor/0.16.6/src/ractor/concurrency/tokio_primitives.rs.html#56-76). If we enable the [`async-std` feature](https://docs.rs/ractor/0.16.6/src/ractor/concurrency.rs.html#61-81), we get a different implementation of `spawn_named`.
@@ -140,11 +136,9 @@ In Enactor, we use [Arty's scheduler](https://github.com/microsoft/oxidizer/blob
 
 What I was particularly interested in was _where_ the task could resume. Let's go back to `Add` and `Remove`.
 
-Once we're done processing `Add`, we call `inbox.recv().await` to get the next message. The message loop does only one thing, it receives every message in the inbox and handles every case.
+Once we're done processing `Add`, we call [`inbox.recv().await`](https://github.com/microsoft/oxidizer/blob/ffc8d2f9a44064213469694e83e5c3bf02368019/crates/enactor/src/inbox/inbox.rs#L120-L128) to get the next message. If `Remove` is already in the inbox, we can process it without giving up the thread (even though there's an `.await` in there).
 
-> !insert rust tip on actors, on how this works well with fp? or matching or whatever. just somethign profond.
-
-If `Remove` is already in the inbox, we can process it without giving up the thread (even though there's an `.await` in there).
+{/* !insert rust tip on actors, on how this works well with fp? or matching or whatever. just somethign profond. */}
 
 Now, unless Alice has changed her mind again, the inbox is empty. The cart task *yields* and Arty can run another cart's task on the same worker.
 
@@ -166,19 +160,19 @@ Let's go back to Alice's bookstore (the physical one this time). Say we have two
 
 Think of each counter as a CPU core and each bookseller as a **worker thread**. The booksellers together form our **thread pool**. If we ask each bookseller to stick to the same counter for the entire shift, we've effectively **pinned** each worker to a core.
 
-By default, [`#[arty::main]` starts one async worker](https://github.com/microsoft/oxidizer/blob/main/crates/arty/src/lib.rs#L89-L92). For simplicity, let's assume we have two cores with one logical processor each. If we ask for two workers, [Arty's built-in pool](https://github.com/microsoft/oxidizer/blob/main/crates/arty/docs/DESIGN.md#threads) pins one worker thread to each core. That's **thread-per-core**. (The OS can still schedule other threads on these cores.)
+By default, [`#[arty::main]` starts one async worker](https://github.com/microsoft/oxidizer/blob/ffc8d2f9a44064213469694e83e5c3bf02368019/crates/arty/src/lib.rs#L92-L97). For simplicity, let's assume we have two cores with one logical processor each. If we ask for two workers, [Arty's built-in pool](https://github.com/microsoft/oxidizer/blob/main/crates/arty/docs/DESIGN.md#threads) pins one worker thread to each core. That's **thread-per-core**. (The OS can still schedule other threads on these cores.)
 
 <Bookstore scene="pool" />
 
 ### Why stay on the same core?
 
-Remember the count we updated when Alice added _Dune_ to her cart? Say we did that on Core 1. By the time we get around to processing `Remove` on the same core, we might still have the count in its L1 or L2 cache. This is one of the benefits of **cache locality**.
+Say we processed `Add` on Core 1. If we process `Remove` on the same core, we might still have the count in its L1 or L2 cache. This is one of the benefits of **cache locality**.
 
 <CoreLayout />
 
 ### What if one worker gets most of the work?
 
-Each worker in Arty's built-in pool has its own queue. With `spawn_anywhere`, Arty [assigns tasks to workers in a round-robin fashion](https://github.com/microsoft/oxidizer/blob/main/crates/arty/docs/DESIGN.md#threads). Try starting three tasks and see what happens when Task 2 finishes.
+Each worker in Arty's built-in pool has its own queue. With [`spawn_anywhere`](https://github.com/microsoft/oxidizer/blob/ffc8d2f9a44064213469694e83e5c3bf02368019/crates/arty/src/task/scheduler.rs#L145-L160), Arty [assigns tasks to workers in a round-robin fashion](https://github.com/microsoft/oxidizer/blob/main/crates/arty/docs/DESIGN.md#threads). Try starting three tasks and see what happens when Task 2 finishes.
 
 <TaskQueue />
 
@@ -194,14 +188,7 @@ We assigned Task 3 to Worker 1, which is still running Task 1. So Task 3 has to 
 
 ## Building Enactor
 
-Let's implement Alice's shopping cart now. Here's what we'll use from Enactor.
-
-- We'll implement the [`Actor`](https://docs.rs/enactor/0.4.0/enactor/trait.Actor.html) trait for our cart. This is where we specify what messages the cart can receive and how to handle them.
-- We'll use an [`ActorSystem`](https://docs.rs/enactor/0.4.0/enactor/struct.ActorSystem.html) to start the cart on an Arty worker.
-- Alice gets an [`ActorRef`](https://docs.rs/enactor/0.4.0/enactor/struct.ActorRef.html) which she can use to send messages to the cart.
-- Along with each message, the handler gets a [`Context`](https://docs.rs/enactor/0.4.0/enactor/struct.Context.html). The cart can use this to get its own `ActorRef`, start child actors or stop itself.
-
-All we need is a `HashMap` to keep track of the number of copies of each book. Both `Add` and `Remove` take ownership of a `Book`. We'll assume that two books with the same title are the same book (let's ignore the different editions of _Dune_ for now).
+Let's implement Alice's shopping cart. All we need is a `HashMap` to keep track of the number of copies of each book. We'll use the title to identify a book (let's ignore the different editions of _Dune_ for now).
 
 ```rust title="cart.rs"
 use std::collections::HashMap;
@@ -212,7 +199,7 @@ struct Cart {
 }
 ```
 
-If you look at the definition of the [`Actor` trait](https://docs.rs/enactor/0.4.0/enactor/trait.Actor.html), you'll notice that the associated [message type](https://docs.rs/enactor/0.4.0/enactor/trait.Message.html) has to be `Send + 'static`.
+To implement the [`Actor` trait](https://github.com/microsoft/oxidizer/blob/ffc8d2f9a44064213469694e83e5c3bf02368019/crates/enactor/src/actor/mod.rs#L64-L76) for `Cart`, our [message type](https://github.com/microsoft/oxidizer/blob/ffc8d2f9a44064213469694e83e5c3bf02368019/crates/enactor/src/message.rs#L6-L13) has to be `Send + 'static`.
 
 <FerrisAsks>
 
@@ -220,21 +207,23 @@ Didn't we want to support `!Send` actors? Why does the message have to be `Send 
 
 </FerrisAsks>
 
-The cart stays on the same worker, but Alice could be sending messages from a different worker altogether. The inbox might have to [move her message across threads](https://github.com/microsoft/oxidizer/blob/main/crates/enactor/src/message.rs), hence the `Send` bound.
+The cart stays on one worker, but Alice could send a message from another worker. Hence the `Send` bound.
 
-What about [`'static`](https://doc.rust-lang.org/rust-by-example/scope/lifetime/static_lifetime.html)? By the time the cart gets around to processing a message, the function that sent it might have already returned. We can't have the message borrow a local variable from that function. Our messages own their `Book` (a reference like `&'static str` would work as well).
+What about [`'static`](https://doc.rust-lang.org/rust-by-example/scope/lifetime/static_lifetime.html)? A message could outlive the function that sent it, so it can't borrow that function's local variables. Our messages own their `Book` (a reference like `&'static str` would work as well).
 
-Let's implement `Actor` for `Cart`.
+Along with each message, `handle` gets a [`Context`](https://docs.rs/enactor/0.4.0/enactor/struct.Context.html). We could use it to spawn child actors or stop the cart. We don't need it here (hence the `_` in `_ctx`).
 
 ```rust title="cart.rs"
 use enactor::{Actor, Context};
 
+// [!link /Actor/ https://github.com/microsoft/oxidizer/blob/ffc8d2f9a44064213469694e83e5c3bf02368019/crates/enactor/src/actor/mod.rs#L64-L76] Defines the message type and the handler for the cart.
 impl Actor for Cart {
     type Message = Message;
 
     async fn handle(
         &mut self,
         message: Self::Message,
+        // [!link /Context/ https://github.com/microsoft/oxidizer/blob/ffc8d2f9a44064213469694e83e5c3bf02368019/crates/enactor/src/actor/context.rs#L57-L62] Gives the handler access to the actor, its system and its timers.
         _ctx: &mut Context<Self::Message>,
     ) {
         match message {
@@ -256,10 +245,12 @@ When Alice [adds a copy of _Dune_](#mention:cart-add), we create an entry in the
 
 ### Who `handle`s things?
 
-We've implemented `handle`, but we haven't called it anywhere. Here's the part of Enactor's [message loop](https://github.com/microsoft/oxidizer/blob/main/crates/enactor/src/system.rs) that does that for us (I've left out a few details). The entire loop runs in a single Arty task.
+We've implemented `handle`, but we haven't called it anywhere. Enactor's [message loop](https://github.com/microsoft/oxidizer/blob/ffc8d2f9a44064213469694e83e5c3bf02368019/crates/enactor/src/system.rs#L519-L523) does that for us (I've left out a few details).
 
 ```rust title="enactor/src/system.rs" wrap
+// [!link /recv/ https://github.com/microsoft/oxidizer/blob/ffc8d2f9a44064213469694e83e5c3bf02368019/crates/enactor/src/inbox/inbox.rs#L120-L128] Waits for the next message or returns None when the inbox closes.
 while let Some(message) = inbox.recv().await { // [!annotate] If the inbox is empty, the task waits for a message.
+    // [!link /handle/ https://github.com/microsoft/oxidizer/blob/ffc8d2f9a44064213469694e83e5c3bf02368019/crates/enactor/src/actor/mod.rs#L68-L76] Handles one message with exclusive access to the cart.
     actor.handle(message, &mut ctx).await; // [!annotate] The loop waits for `handle` to finish before it takes the next message.
 }
 ```
@@ -280,17 +271,20 @@ If the task owns the cart, how does Alice send it a message?
 
 </FerrisAsks>
 
-This is where the `ActorRef` comes in. We use the current Arty task's context (`cx`) to create an `ActorSystem`. When we call [`spawn`](https://docs.rs/enactor/0.4.0/enactor/struct.ActorSystem.html#method.spawn), we move the cart into the system and get back an [`ActorRef`](https://docs.rs/enactor/0.4.0/enactor/struct.ActorRef.html).
+We use the current [Arty task's context](https://github.com/microsoft/oxidizer/blob/ffc8d2f9a44064213469694e83e5c3bf02368019/crates/arty/src/task/context.rs#L21-L33) (`cx`) to create an [`ActorSystem`](https://github.com/microsoft/oxidizer/blob/ffc8d2f9a44064213469694e83e5c3bf02368019/crates/enactor/src/system.rs#L106-L117). When we [`spawn`](https://github.com/microsoft/oxidizer/blob/ffc8d2f9a44064213469694e83e5c3bf02368019/crates/enactor/src/system.rs#L193-L210) the cart, we get back an [`ActorRef`](https://docs.rs/enactor/0.4.0/enactor/struct.ActorRef.html). Alice can use it to send messages to the cart.
 
 ```rust title="main.rs" wrap
 use enactor::{ActorRef, ActorSystem};
 
+// [!link /new/ https://github.com/microsoft/oxidizer/blob/ffc8d2f9a44064213469694e83e5c3bf02368019/crates/enactor/src/system.rs#L106-L117] Binds the actor system to the current Arty worker.
 let system = ActorSystem::new(&cx);
+// [!link /spawn/ https://github.com/microsoft/oxidizer/blob/ffc8d2f9a44064213469694e83e5c3bf02368019/crates/enactor/src/system.rs#L205-L210] Starts the cart and returns a handle for sending messages.
 let cart: ActorRef<Message> = system.spawn(Cart::default());
 
-// [!link /tell/ https://docs.rs/enactor/0.4.0/enactor/struct.ActorRef.html#method.tell] Waits for space if the inbox is full. A successful send means the inbox accepted the message.
+// [!link /tell/ https://github.com/microsoft/oxidizer/blob/ffc8d2f9a44064213469694e83e5c3bf02368019/crates/enactor/src/actor/actor_ref.rs#L177-L181] Waits for space if the inbox is full. A successful send means the inbox accepted the message.
 cart.tell(Message::Add(Book { title: "Dune".into() }, 1)).await?; // [!mention send-add]
 
+// [!link /tell/ https://github.com/microsoft/oxidizer/blob/ffc8d2f9a44064213469694e83e5c3bf02368019/crates/enactor/src/actor/actor_ref.rs#L177-L181] Sends Remove to the same inbox as Add.
 cart.tell(Message::Remove(Book { title: "Dune".into() }, 1)).await?; // [!mention send-remove]
 ```
 
@@ -302,7 +296,7 @@ So what does the `.await` after `tell` wait for?
 
 </FerrisAsks>
 
-If the inbox is full, `tell` waits for space. Once the inbox accepts [`Add`](#mention:send-add), Alice can send [`Remove`](#mention:send-remove). For all we know, the cart might not have even started processing `Add` yet.
+If the inbox is full, [`tell`](https://docs.rs/enactor/0.4.0/enactor/struct.ActorRef.html#method.tell) waits for space. Once the inbox accepts [`Add`](#mention:send-add), Alice can send [`Remove`](#mention:send-remove). For all we know, the cart might not have even started processing `Add` yet.
 
 ### Two messages, how many tasks?
 
@@ -310,11 +304,11 @@ Let's say our cart is Task 1 on Worker 1. We're waiting at `inbox.recv().await` 
 
 <CartQueues />
 
-We sent two **messages**, but we only queued up one **task**. The messages went into the cart's inbox and the task went into Worker 1's ready queue.
+Two **messages** in the cart's inbox, one **task** in Worker 1's ready queue.
 
 When the cart waits on an empty inbox, the channel [stores the task's `Waker`](https://github.com/microsoft/oxidizer/blob/ffc8d2f9a44064213469694e83e5c3bf02368019/crates/performables/src/sync/channel.rs#L497-L531). Sending `Add` [wakes the cart task](https://github.com/microsoft/oxidizer/blob/ffc8d2f9a44064213469694e83e5c3bf02368019/crates/performables/src/sync/channel.rs#L300-L326). By the time Alice sends `Remove`, [the task is already ready to run](https://github.com/microsoft/oxidizer/blob/ffc8d2f9a44064213469694e83e5c3bf02368019/crates/arty_executor/src/wake.rs#L148-L182).
 
-We could've spawned a task for each message, but then we'd have to figure out how to keep the updates in order ourselves. With one task per cart, we get that from the `while let` loop in Enactor.
+With one task per cart, the `while let` loop takes care of the ordering for us.
 
 ### Where do we create the cart?
 
@@ -324,9 +318,7 @@ If the cart stays on one worker, why does `spawn` require `Send`?
 
 </FerrisAsks>
 
-I just spent a good chunk of this post explaining why I wanted to support `!Send` actors, and the first thing I do is call `spawn`, which requires the actor to be `Send`.
-
-Let's take a look at what we're passing to `spawn`.
+I just spent a good chunk of this post explaining why I wanted `!Send` actors, and here I am using `spawn`, which requires `Send`.
 
 ```rust "Cart::default()"
 // [!link /spawn/ https://docs.rs/enactor/0.4.0/enactor/struct.ActorSystem.html#method.spawn] Takes an existing actor. The actor must implement Send.
@@ -353,17 +345,22 @@ Would I use `spawn_with` for this particular cart? Probably not. All we have is 
 
 ### Which worker runs the cart?
 
-In both the examples above, we end up on the worker that the `ActorSystem` is bound to. Say I wanted to pick a specific worker. I could use the [actor builder](https://docs.rs/enactor/0.4.0/enactor/struct.ActorBuilder.html#method.thread) to do that.
+Both examples start the cart on the worker the `ActorSystem` is bound to. What if I wanted to [pick a different worker](https://docs.rs/enactor/0.4.0/enactor/struct.ActorBuilder.html#method.thread)?
 
 ```rust title="main.rs" wrap
+// [!link /control/ https://github.com/microsoft/oxidizer/blob/ffc8d2f9a44064213469694e83e5c3bf02368019/crates/arty/src/task/context.rs#L44-L49] Returns the runtime controls for this Arty task.
 let worker = cx.control()
+    // [!link /workers/ https://github.com/microsoft/oxidizer/blob/ffc8d2f9a44064213469694e83e5c3bf02368019/crates/arty/src/runtime/control.rs#L26-L38] Lists the runtime's async workers.
     .workers()
     .last() // [!annotate] The last worker in the list can be the current worker.
     .expect("at least one worker");
 
 let cart = system
+    // [!link /builder/ https://github.com/microsoft/oxidizer/blob/ffc8d2f9a44064213469694e83e5c3bf02368019/crates/enactor/src/system.rs#L284-L292] Lets us choose a worker and configure the inbox.
     .builder()
+    // [!link /thread/ https://github.com/microsoft/oxidizer/blob/ffc8d2f9a44064213469694e83e5c3bf02368019/crates/enactor/src/spawn.rs#L340-L349] Selects the worker that will run the cart.
     .thread(worker) // [!mention cart-worker]
+    // [!link /spawn_with/ https://github.com/microsoft/oxidizer/blob/ffc8d2f9a44064213469694e83e5c3bf02368019/crates/enactor/src/spawn.rs#L215-L224] Creates the cart on the selected worker.
     .spawn_with((), |()| Cart::default());
 ```
 
@@ -383,15 +380,15 @@ where
 { /* ... */ }
 ```
 
-The actor (`A`) still doesn't have to be `Send`. The data (`D`), on the other hand, has to implement [`ThreadAware`](https://github.com/microsoft/oxidizer/blob/main/crates/thread_aware_core/src/thread_aware.rs#L130-L151), which extends `Send` and adds a method called `relocate`.
+The actor (`A`) can be `!Send`. The data (`D`) has to implement [`ThreadAware`](https://github.com/microsoft/oxidizer/blob/ffc8d2f9a44064213469694e83e5c3bf02368019/crates/thread_aware_core/src/thread_aware.rs#L132-L152), which extends `Send` and adds a method called `relocate`.
 
-Why pass [`data`](#mention:cart-data) and [`make`](#mention:cart-make) separately though? Why not just pass in a closure that captures whatever it needs?
+If a closure captured Arty's task context (`cx`), how would Arty call `relocate` on it?
 
-Take Arty's task context (`cx`) for example. If we pass `cx` as `data` to another worker, Arty calls `relocate` on it before Enactor calls `make`. This gives the context a chance to [update its scheduler, clock and I/O handles](https://github.com/microsoft/oxidizer/blob/main/crates/arty/src/task/context.rs#L69-L86) for that worker.
+That's why we pass [`data`](#mention:cart-data) and [`make`](#mention:cart-make) separately. When we pass `cx` as `data` to another worker, Arty can [update its scheduler, clock and I/O handles](https://github.com/microsoft/oxidizer/blob/ffc8d2f9a44064213469694e83e5c3bf02368019/crates/arty/src/task/context.rs#L75-L94) before Enactor calls `make`.
 
-If we captured `cx` in a closure, how would Arty know to call `relocate` on `cx`? This is why [`make` is a function pointer](https://github.com/microsoft/oxidizer/blob/ffc8d2f9a44064213469694e83e5c3bf02368019/crates/enactor/src/spawn.rs#L192-L220). It can't capture anything.
+[`make` is a function pointer](https://github.com/microsoft/oxidizer/blob/ffc8d2f9a44064213469694e83e5c3bf02368019/crates/enactor/src/spawn.rs#L192-L220), so it can't capture anything.
 
-You might've noticed that `|()| Cart::default()` is a closure as well. Rust can coerce it to a function pointer because it doesn't capture anything. We pass in `()` since we don't need any data to create the cart.
+But isn't `|()| Cart::default()` a closure? It is. Rust can coerce it to a function pointer because it doesn't capture anything. We pass in `()` since our cart needs no initial data.
 
 > [!TIP]
 >

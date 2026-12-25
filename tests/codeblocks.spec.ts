@@ -87,8 +87,26 @@ for (const { width, colorScheme } of [
 
 		await article.locator('a[href="#mention:cart-make"]').focus();
 		await expect(activeLine).toContainText("make: fn(D) -> A");
-		const links = article.locator("pre a.scb-link");
-		await expect(links).toHaveText(["tell", "spawn", "spawn_with", "spawn_with", "ThreadAware"]);
+		await expect(article.locator('pre a.scb-link[href^="https://docs.rs/"]')).toHaveText([
+			"spawn",
+			"spawn_with",
+			"spawn_with",
+			"ThreadAware",
+		]);
+		const sources: [string, string[]][] = [
+			["enactor/src/actor/mod.rs", ["Actor", "handle"]],
+			["enactor/src/actor/context.rs", ["Context"]],
+			["enactor/src/inbox/inbox.rs", ["recv"]],
+			["enactor/src/system.rs", ["new", "spawn", "builder"]],
+			["enactor/src/actor/actor_ref.rs", ["tell", "tell"]],
+			["arty/src/task/context.rs", ["control"]],
+			["arty/src/runtime/control.rs", ["workers"]],
+			["enactor/src/spawn.rs", ["thread", "spawn_with"]],
+		];
+		for (const [file, names] of sources) {
+			const links = article.locator(`pre a.scb-link[href*="/crates/${file}#L"]`);
+			await expect(links).toHaveText(names);
+		}
 		const system = article.locator("pre").filter({ hasText: "let cart = system.spawn_with(" });
 		await expect(system.getByRole("link", { name: "spawn_with" })).toHaveAttribute(
 			"href",
