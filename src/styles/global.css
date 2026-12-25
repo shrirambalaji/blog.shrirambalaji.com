@@ -728,6 +728,13 @@ html[data-serif] .site-main figure:not(.source-quote) {
 	text-wrap: balance;
 }
 
+@media (max-width: 36rem) {
+	[data-page^="/writing/posts/building-enactor"] .article-title {
+		line-height: 1.45;
+		text-wrap: pretty;
+	}
+}
+
 .article-meta,
 .article-tags,
 .article-updated {

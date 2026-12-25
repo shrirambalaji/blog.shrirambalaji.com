@@ -193,6 +193,8 @@
   },
   "active": "940f4be3c240ea5c",
   "lastOpenFiles": [
+    "src/components/blog/enactor/DuneBook.astro",
+    "src/content/post/building-enactor/dune.jpg",
     "test-results/codeblocks-Enactor-connect-7dbac-s-to-the-Rust-code-at-360px-chrome-beta/error-context.md",
     "test-results/codeblocks-Enactor-connect-7dbac-s-to-the-Rust-code-at-360px-chrome-beta",
     "src/content/post/building-enactor/rust-frames.css",
@@ -213,7 +215,6 @@
     "dist/_astro/hashnode-pagespeed-result-opportunities.BJygzJyC_10KKzG.webp",
     "dist/_astro/cover.BdILyK0L_1gadFw.webp",
     "dist/_astro/001-writing-a-linker-map-parser.Cik1WvBU_Z8JWCN.webp",
-    "dist/_astro/cover.PcI1KEc7_Z2goe0l.webp",
     "test-results/site-article-content-uses-the-shared-editorial-system-chrome-beta/error-context.md",
     "test-results/site-the-cart-processes-messages-in-arrival-order-chrome-beta/error-context.md",
     "test-results/codeblocks-Enactor-code-annotations-and-steps-work-at-1280px-chrome-beta/error-context.md",
@@ -238,7 +239,6 @@
     "src/content/post/rust-aoc-day-02.md",
     "src/content/post/Untitled.md",
     "Pasted image 20230921000042.png.md",
-    "Readme.md",
-    "Pasted image 20230920014219.png.md"
+    "Readme.md"
   ]
 }

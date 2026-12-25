@@ -31,11 +31,13 @@ import TaskTimeline from "../../../components/blog/enactor/TaskTimeline.astro";
 
 ## Why actors?
 
-I worked on a large-scale stream processing engine in Rust at Microsoft. Many parts of the engine depended on shared mutable state, and it became tedious to decouple the pipeline without breaking something else.
+At Microsoft, I worked on the data plane of a large-scale stream processing engine in Rust. We processed a continuous stream of events, much like a change data capture (CDC) feed.
 
-Now, you _could_ throw in a bunch of locks to protect that state and call it a day. But figuring out who updates what and when gets messy over time (don't ask me how I know!).
+Several stages of the pipeline shared mutable state. Over time, it got harder to change one stage without breaking another.
 
-What if each component owned that state and everyone else just sent it a message?
+Now, you _could_ use a lock to make sure only one stage writes at a time. But say I wanted to change how we handled an event. I'd still have to track down every place that could update that state (don't ask me how I know!).
+
+What if each piece of state had a single owner, and everyone else just sent it a message?
 
 That's what I liked about the **[actor model](https://www.brianstorti.com/the-actor-model/)**. Each actor owns its state and handles one message at a time.
 
@@ -48,13 +50,13 @@ That's what I liked about the **[actor model](https://www.brianstorti.com/the-ac
 	An **Actor** is an independent unit of computation that communicates with other actors by sending and receiving messages asynchronously.
 </SourceQuote>
 
-A stream processing pipeline is a natural fit for the actor model. Each stage can run as an actor, processing incoming events and passing the results on to the next stage. [High-Throughput Stream Processing with Actors by  Rinaldi et al.,](https://pages.di.unipi.it/mencagli/downloads/Preprint-AGERE-2020.pdf#page=2) shows how a single stage can also use several actors in parallel.
+In a stream processing pipeline, a stage could own its state and send its results to the next stage as messages. In [High-Throughput Stream Processing with Actors](https://pages.di.unipi.it/mencagli/downloads/Preprint-AGERE-2020.pdf#page=2), Rinaldi et al. show how several actors can also work in parallel within a single stage.
 
 <div class="flex items-start gap-4 sm:items-center sm:gap-6">
 <Alice width="80" height="97" class="mt-3 h-auto w-16 shrink-0 sm:mt-0 sm:w-20" />
 <div>
 
-Let's try to understand actors with Alice's bookstore. Alice is testing the shopping cart on her website. She clicks **Add** to put a copy of [_Dune_](<https://en.wikipedia.org/wiki/Dune_(novel)>) in her cart. Before the cart finishes updating, she changes her mind and clicks **Remove**.
+Alice is testing the shopping cart on her bookstore's website. She clicks **+** to add a copy of [_Dune_](<https://en.wikipedia.org/wiki/Dune_(novel)>) to her cart. Before the cart finishes updating, she changes her mind and clicks **−**.
 
 </div>
 </div>
@@ -73,7 +75,7 @@ enum Message {
 }
 ```
 
-Both [`Add`](#mention:message-add) and [`Remove`](#mention:message-remove) carry a book and a quantity. Try **Add 1**, then **Remove 1** before the first update finishes. Each inbox slot holds one message.
+Click **+**, then **−** while the actor is still handling [`Add`](#mention:message-add). The number beside the book shows how many copies Alice wants. Watch where [`Remove`](#mention:message-remove) waits until the actor finishes the first update.
 
 <ActorInbox />
 
@@ -87,7 +89,9 @@ Alice can send `Remove` before the cart finishes processing `Add`. That’s what
 	Actors are asynchronous, autonomous objects which interact by message-passing.
 </SourceQuote>
 
-In this example, `Add` enters the inbox first. Even if Alice clicks **Remove** while the cart is still handling `Add`, the cart finishes `Add` before it starts `Remove`.
+Why does the order matter? If the cart handled `Remove` first, there'd be nothing to remove. Then `Add` would leave Alice with a copy of _Dune_ she didn't want.
+
+In our example, `Add` reaches the inbox first. The cart handles messages in the order they arrive, so it finishes `Add` before it starts `Remove`. Alice's cart ends up empty.
 
 ## Why yet another actor framework?
 
@@ -118,7 +122,7 @@ Now suppose Alice stops clicking. After `Remove`, the cart tries to receive anot
 >
 > </details>
 
-Say the worker is running another task when Alice clicks **Add** again. The cart task is ready to run. Does it have to wait for the same worker?
+Say the worker is running another task when Alice clicks **+** again. The cart task is ready to run. Does it have to wait for the same worker?
 
 With [Arty](https://github.com/microsoft/oxidizer/blob/ffc8d2f9a44064213469694e83e5c3bf02368019/crates/arty/src/lib.rs#L17-L25), yes. The cart stays on that worker for its lifetime. It can run again once the other task yields or finishes.
 
