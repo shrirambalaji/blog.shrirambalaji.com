@@ -31,11 +31,11 @@ import TaskTimeline from "../../../components/blog/enactor/TaskTimeline.astro";
 
 ## Why actors?
 
-I worked on a large-scale stream processing engine in Rust at Microsoft. One problem we ran into was that too many parts of the pipeline updated the same state.
+I worked on a large-scale stream processing engine in Rust at Microsoft. Many parts of the engine depended on shared mutable state, and it became tedious to decouple the pipeline without breaking something else.
 
 Now, you _could_ throw in a bunch of locks to protect that state and call it a day. But figuring out who updates what and when gets messy over time (don't ask me how I know!).
 
-What if only one component owned that state and everyone else just sent it a message?
+What if each component owned that state and everyone else just sent it a message?
 
 That's what I liked about the **[actor model](https://www.brianstorti.com/the-actor-model/)**. Each actor owns its state and handles one message at a time.
 
