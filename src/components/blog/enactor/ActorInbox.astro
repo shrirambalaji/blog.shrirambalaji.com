@@ -11,13 +11,10 @@ const unitPrice = 12;
 ---
 
 <actor-inbox class="not-prose" data-price={unitPrice}>
-	<figure>
+	<figure class="stage">
 		<div class="storefront" role="group" aria-label="Alice’s cart">
 			<div class="cart-heading">
-				<strong>Alice’s cart</strong>
-				<button class="reset" type="button" disabled>
-					<Reload width="15" height="15" aria-hidden="true" /> Reset
-				</button>
+				<span class="heading-label">Alice’s cart</span>
 			</div>
 			<div class="product">
 				<DuneBook />
@@ -40,35 +37,80 @@ const unitPrice = 12;
 				</div>
 			</div>
 		</div>
+
+		<div class="bridge" aria-hidden="true">
+			<svg class="wire-svg" preserveAspectRatio="none">
+				<path class="wire-track" d=""></path>
+				<path class="wire-arrow" d=""></path>
+			</svg>
+			<span class="wire-packet"></span>
+		</div>
+
 		<div class="actor" role="group" aria-label="Alice’s cart actor">
-			<span class="title">Cart actor</span>
-			<div class="queue">
-				<span class="label">Inbox</span>
-				<ol aria-label="Cart messages, next message first">
-					<li></li><li></li><li></li><li></li>
-				</ol>
+			<div class="actor-header">
+				<span class="actor-title">
+					<span class="actor-led" aria-hidden="true"></span>
+					Cart actor
+				</span>
 			</div>
-			<div class="arrow" aria-hidden="true"><span class="dot"></span></div>
-			<div>
-				<span class="label">Handling</span>
-				<div class="current">
-					<span class="name">Idle</span>
-					<small>1 copy</small>
+
+			<div class="pipeline">
+				<div class="stage-col queue-col">
+					<div class="col-head">
+						<span class="label">Inbox</span>
+					</div>
+					<ol class="inbox-rail" aria-label="Cart messages, next message first">
+						<li></li>
+						<li></li>
+						<li></li>
+						<li></li>
+					</ol>
+				</div>
+
+				<div class="connector connector--receive" aria-hidden="true">
+					<span class="connector-line"></span>
+					<span class="connector-dot"></span>
+				</div>
+
+				<div class="stage-col handling-col">
+					<div class="col-head">
+						<span class="label">Handling</span>
+					</div>
+					<div class="current">
+						<div class="current-body">
+							<span class="name">Idle</span>
+							<small class="arg">Dune, 1</small>
+						</div>
+					</div>
+				</div>
+
+				<div class="connector connector--write" aria-hidden="true">
+					<span class="connector-line"></span>
+					<span class="connector-dot"></span>
+				</div>
+
+				<div class="stage-col state-col">
+					<div class="col-head">
+						<span class="label">State</span>
+					</div>
+					<div class="state"><strong>0</strong>{" "}<small>copies</small></div>
 				</div>
 			</div>
-			<div class="arrow" aria-hidden="true"><span class="dot"></span></div>
-			<div>
-				<span class="label">State</span>
-				<div class="state"><strong>0</strong>{" "}<small>copies</small></div>
-			</div>
 		</div>
-		<figcaption>
-			<span class="status" aria-live="polite" aria-atomic="true">Try + then −.</span>
-			<button class="playback" type="button" disabled>
-				<Play class="play" width="16" height="16" aria-hidden="true" />
-				<Pause class="pause" width="16" height="16" aria-hidden="true" />
-				<span>Play</span>
-			</button>
+
+		<figcaption class="controls-bar">
+			<span class="status" aria-live="polite" aria-atomic="true">Remove waits for Add to finish.</span>
+			<div class="controls">
+				<button class="reset" type="button" disabled>
+					<Reload width="14" height="14" aria-hidden="true" />
+					<span>Reset</span>
+				</button>
+				<button class="playback" type="button" disabled>
+					<Play class="play" width="14" height="14" aria-hidden="true" />
+					<Pause class="pause" width="14" height="14" aria-hidden="true" />
+					<span>Play</span>
+				</button>
+			</div>
 		</figcaption>
 	</figure>
 </actor-inbox>
@@ -82,157 +124,332 @@ const unitPrice = 12;
 	const buttonSound = { theme: "press", volume: 0.32 } as const;
 	const cartSound = { theme: "default", emphasis: "subtle", volume: 0.14 } as const;
 
+	const HANDLE_MS = 880;
+	const TRANSFER_MS = 280;
+
 	class ActorInbox extends HTMLElement {
-		private cancel?: () => void;
+		private cleanup?: () => void;
 
 		disconnectedCallback() {
-			this.cancel?.();
+			this.cleanup?.();
 		}
 
 		connectedCallback() {
-			const slots = this.querySelectorAll("li");
-			const [receiveDot, writeDot] = this.querySelectorAll<HTMLElement>(".dot");
+			const stage = this.querySelector<HTMLElement>(".stage")!;
+			const stepper = this.querySelector<HTMLElement>(".stepper")!;
+			const bridge = this.querySelector<HTMLElement>(".bridge")!;
+			const wireSvg = this.querySelector<SVGSVGElement>(".wire-svg")!;
+			const wireTrack = this.querySelector<SVGPathElement>(".wire-track")!;
+			const wireArrow = this.querySelector<SVGPathElement>(".wire-arrow")!;
+			const wirePacket = this.querySelector<HTMLElement>(".wire-packet")!;
+			const inboxRail = this.querySelector<HTMLElement>(".inbox-rail")!;
+			const slots = Array.from(this.querySelectorAll<HTMLLIElement>(".inbox-rail li"));
+			const [receiveDot, writeDot] = this.querySelectorAll<HTMLElement>(".connector-dot");
+			const actorEl = this.querySelector<HTMLElement>(".actor")!;
 			const current = this.querySelector<HTMLElement>(".current")!;
-			const name = current.querySelector(".name")!;
-			const count = this.querySelector(".state strong")!;
-			const unit = this.querySelector(".state small")!;
-			const status = this.querySelector(".status")!;
+			const name = current.querySelector<HTMLElement>(".name")!;
+			const stateBox = this.querySelector<HTMLElement>(".state")!;
+			const count = stateBox.querySelector<HTMLElement>("strong")!;
+			const unit = stateBox.querySelector<HTMLElement>("small")!;
+			const status = this.querySelector<HTMLElement>(".status")!;
 			const add = this.querySelector<HTMLButtonElement>('[value="add"]')!;
 			const remove = this.querySelector<HTMLButtonElement>('[value="remove"]')!;
 			const reset = this.querySelector<HTMLButtonElement>(".reset")!;
 			const playback = this.querySelector<HTMLButtonElement>(".playback")!;
-			const requested = this.querySelector("output")!;
-			const subtotal = this.querySelector(".subtotal")!;
+			const requested = this.querySelector<HTMLOutputElement>("output")!;
+			const subtotal = this.querySelector<HTMLElement>(".subtotal")!;
 			const unitPrice = Number(this.dataset.price);
 
-			// Start partway through a burst of clicks. Reset gives Alice an empty cart.
-			let copies = 3;
+			// Start right at Alice's click sequence: Add is mid-handling, Remove waits in the inbox.
+			let copies = 0;
 			let active: Message | undefined = "Add";
-			const inbox: Message[] = ["Remove", "Add"];
+			const inbox: Message[] = ["Remove"];
 			let mode: "preview" | "paused" | "running" = "preview";
-			let flight: Animation | undefined;
+			let currentAnim: Animation | undefined;
+			let wireAnim: Animation | undefined;
+			let stateBumpAnim: Animation | undefined;
+			let wirePathD = "";
+			let wireCoords = { startX: 0, midY: 18, endX: 0, height: 38 };
+
+			const layoutWire = () => {
+				const bridgeRect = bridge.getBoundingClientRect();
+				const stepperRect = stepper.getBoundingClientRect();
+				const railRect = inboxRail.getBoundingClientRect();
+				if (!bridgeRect.width || !stepperRect.width || !railRect.width) return;
+
+				const h = bridgeRect.height || 38;
+				const startX = Math.round(stepperRect.left + stepperRect.width / 2 - bridgeRect.left);
+				const endX = Math.round(railRect.left + Math.min(railRect.width * 0.22, 52) - bridgeRect.left);
+				const midY = Math.round(h * 0.52);
+				const r = Math.min(10, Math.abs(startX - endX) / 2, midY - 2, h - midY - 6);
+				const dir = endX < startX ? -1 : 1;
+
+				wireCoords = { startX, midY, endX, height: h };
+				wireSvg.setAttribute("viewBox", `0 0 ${bridgeRect.width} ${h}`);
+
+				if (Math.abs(startX - endX) < 16) {
+					wirePathD = `M ${startX} 0 L ${endX} ${h - 4}`;
+				} else {
+					wirePathD = [
+						`M ${startX} 0`,
+						`L ${startX} ${midY - r}`,
+						`Q ${startX} ${midY} ${startX + dir * r} ${midY}`,
+						`L ${endX - dir * r} ${midY}`,
+						`Q ${endX} ${midY} ${endX} ${midY + r}`,
+						`L ${endX} ${h - 4}`,
+					].join(" ");
+				}
+
+				wireTrack.setAttribute("d", wirePathD);
+				wireArrow.setAttribute("d", `M ${endX - 4.5} ${h - 9.5} L ${endX} ${h - 3.5} L ${endX + 4.5} ${h - 9.5}`);
+			};
+
+			const resizeObserver = new ResizeObserver(() => layoutWire());
+			resizeObserver.observe(stage);
+			layoutWire();
+
+			const cancelCurrentAnim = () => {
+				if (currentAnim) {
+					currentAnim.onfinish = null;
+					currentAnim.cancel();
+					currentAnim = undefined;
+				}
+			};
+
+			const animateWirePacket = (message: Message) => {
+				if (reduced.matches) return;
+				wireAnim?.cancel();
+				wirePacket.textContent = message;
+				wirePacket.dataset.action = message;
+				const { startX, midY, endX, height } = wireCoords;
+				wireAnim = wirePacket.animate(
+					[
+						{ transform: `translate(${startX}px, 0px) translate(-50%, -50%) scale(0.86)`, opacity: 0 },
+						{ transform: `translate(${startX}px, ${midY}px) translate(-50%, -50%) scale(1)`, opacity: 1, offset: 0.25 },
+						{ transform: `translate(${endX}px, ${midY}px) translate(-50%, -50%) scale(1)`, opacity: 1, offset: 0.72 },
+						{ transform: `translate(${endX}px, ${height}px) translate(-50%, -50%) scale(0.88)`, opacity: 0 },
+					],
+					{ duration: 300, easing: "cubic-bezier(0.22, 1, 0.36, 1)" },
+				);
+			};
+
+			const pulseState = (message: Message) => {
+				if (reduced.matches) return;
+				stateBumpAnim?.cancel();
+				stateBox.dataset.flash = message;
+				stateBumpAnim = stateBox.animate(
+					[
+						{ transform: "scale(1)" },
+						{ transform: "scale(1.06)", offset: 0.35 },
+						{ transform: "scale(1)" },
+					],
+					{ duration: 280, easing: "cubic-bezier(0.22, 1, 0.36, 1)" },
+				);
+				stateBumpAnim.onfinish = () => {
+					delete stateBox.dataset.flash;
+				};
+			};
 
 			const update = () => {
-				const total =
-					copies + (active ? delta(active) : 0) + inbox.reduce((n, m) => n + delta(m), 0);
+				const total = copies + (active ? delta(active) : 0) + inbox.reduce((n, m) => n + delta(m), 0);
 				requested.value = String(total);
 				subtotal.textContent = `$${total * unitPrice}`;
 				add.disabled = inbox.length === slots.length;
 				remove.disabled = add.disabled || total === 0;
+
 				const idle = !active && !inbox.length;
-				if (idle && document.activeElement === playback) add.focus({ preventScroll: true });
-				playback.disabled = idle;
 				const running = !idle && mode === "running";
+				actorEl.dataset.busy = active ? "true" : "false";
+				if (active) actorEl.dataset.action = active;
+				else delete actorEl.dataset.action;
+
+				reset.disabled = idle && copies === 0;
+				playback.disabled = false;
 				playback.classList.toggle("running", running);
-				playback.querySelector("span")!.textContent = running ? "Pause" : "Play";
+				playback.dataset.mode = idle ? "replay" : running ? "pause" : "play";
+				playback.querySelector("span")!.textContent = idle ? "Replay" : running ? "Pause" : "Play";
 
 				slots.forEach((slot, index) => {
 					const message = inbox[index];
 					if (message) {
-						slot.textContent = message === "Add" ? "+1" : "−1";
+						slot.innerHTML = `<span class="chip" data-action="${message}">${message}</span>`;
+						slot.dataset.filled = "true";
 						slot.setAttribute("aria-label", `${message}("Dune", 1)`);
 					} else {
-						slot.textContent = "";
+						slot.innerHTML = "";
+						delete slot.dataset.filled;
 						slot.removeAttribute("aria-label");
 					}
 				});
+
 				name.textContent = active ?? "Idle";
-				if (active) current.dataset.action = active;
-				else delete current.dataset.action;
+				if (active) {
+					current.dataset.action = active;
+				} else {
+					delete current.dataset.action;
+				}
+
 				count.textContent = String(copies);
 				unit.textContent = copies === 1 ? "copy" : "copies";
 
-				if (add.disabled) status.textContent = "The inbox is full.";
-				else if (active) {
-					if (!inbox.length) status.textContent = `The count changes when ${active} finishes.`;
-					else if (inbox[0] === active) status.textContent = `Another ${active} is waiting.`;
+				if (add.disabled) {
+					status.textContent = "The inbox is full (4/4).";
+				} else if (active) {
+					if (!inbox.length) status.textContent = `State updates once ${active} finishes.`;
+					else if (inbox[0] === active) status.textContent = `Another ${active} waits behind ${active}.`;
 					else status.textContent = `${inbox[0]} waits for ${active} to finish.`;
-				} else if (inbox.length) status.textContent = `${inbox[0]} is next.`;
-				else
+				} else if (inbox.length) {
+					status.textContent = `${inbox[0]} moves into Handling next.`;
+				} else {
 					status.textContent = copies
-						? "The actor has caught up."
-						: "Try + then − before the actor finishes.";
+						? "The actor has caught up. Click + or − to send more."
+						: "Try clicking + then − before Add finishes.";
+				}
 			};
 
-			// Keep each message in its slot until the dot reaches the next stage.
-			const advance = () => {
-				const message = active ?? inbox[0];
-				if (!message) return;
-				const dot = active ? writeDot : receiveDot;
-				dot.dataset.action = message;
-				// A null target keeps the same pause and resume timing without moving anything.
+			const startHandling = () => {
+				if (!active) return;
+				const finishing = active;
+				writeDot.dataset.action = finishing;
 				const effect = new KeyframeEffect(
-					reduced.matches ? null : dot,
+					reduced.matches ? null : writeDot,
 					[
 						{ left: "0%", opacity: 0 },
-						{ opacity: 1, offset: 0.15 },
-						{ opacity: 1, offset: 0.85 },
+						{ opacity: 1, offset: 0.18 },
+						{ opacity: 1, offset: 0.82 },
 						{ left: "100%", opacity: 0 },
 					],
-					{ delay: active ? 700 : 180, duration: 320, easing: "ease-in-out" },
+					{ delay: HANDLE_MS, duration: TRANSFER_MS, easing: "ease-in-out" },
 				);
-				flight = new Animation(effect, document.timeline);
-				flight.play();
-				flight.onfinish = () => {
-					flight = undefined;
-					if (active) {
-						copies += delta(active);
-						play(active === "Add" ? "open" : "close", cartSound);
-						active = undefined;
-					} else {
-						active = inbox.shift();
-					}
+				currentAnim = new Animation(effect, document.timeline);
+				currentAnim.onfinish = () => {
+					currentAnim = undefined;
+					copies += delta(finishing);
+					play(finishing === "Add" ? "open" : "close", cartSound);
+					active = undefined;
+					pulseState(finishing);
 					update();
-					advance();
+					if (mode === "running") advance();
 				};
+				if (mode === "running") currentAnim.play();
+				else currentAnim.pause();
+			};
+
+			const startReceiving = () => {
+				const next = inbox[0];
+				if (!next) {
+					return;
+				}
+				receiveDot.dataset.action = next;
+				const connector = receiveDot.parentElement!;
+				const vertical = connector.offsetHeight > connector.offsetWidth;
+				const keyframes = vertical
+					? [
+							{ top: "0%", left: "50%", opacity: 0 },
+							{ opacity: 1, offset: 0.18 },
+							{ opacity: 1, offset: 0.82 },
+							{ top: "100%", left: "50%", opacity: 0 },
+						]
+					: [
+							{ left: "0%", top: "50%", opacity: 0 },
+							{ opacity: 1, offset: 0.18 },
+							{ opacity: 1, offset: 0.82 },
+							{ left: "100%", top: "50%", opacity: 0 },
+						];
+				const effect = new KeyframeEffect(
+					reduced.matches ? null : receiveDot,
+					keyframes,
+					{ delay: 90, duration: TRANSFER_MS, easing: "ease-in-out" },
+				);
+				currentAnim = new Animation(effect, document.timeline);
+				currentAnim.onfinish = () => {
+					currentAnim = undefined;
+					active = inbox.shift();
+					update();
+					startHandling();
+				};
+				if (mode === "running") currentAnim.play();
+				else currentAnim.pause();
+			};
+
+			const advance = () => {
+				if (currentAnim) return;
+				if (active) startHandling();
+				else if (inbox.length) startReceiving();
 			};
 
 			const send = (message: Message, event: MouseEvent) => {
 				play("tap", buttonSound);
 				inbox.push(message);
-				reset.disabled = false;
-				if (mode === "preview") mode = "running";
-				if (mode === "running" && !flight) advance();
+				animateWirePacket(message);
+				if (mode === "preview") {
+					mode = "running";
+					if (currentAnim) currentAnim.play();
+					else advance();
+				} else if (mode === "running" && !currentAnim) {
+					advance();
+				}
 				update();
 				if (!event.detail && (message === "Add" ? add : remove).disabled) {
 					(add.disabled ? playback : add).focus({ preventScroll: true });
 				}
 			};
+
+			const startReplay = () => {
+				cancelCurrentAnim();
+				copies = 0;
+				active = "Add";
+				inbox.length = 0;
+				inbox.push("Remove");
+				mode = "running";
+				update();
+				animateWirePacket("Remove");
+				startHandling();
+			};
+
 			add.onclick = (event) => send("Add", event);
 			remove.onclick = (event) => send("Remove", event);
+
 			playback.onclick = () => {
+				play("tap", buttonSound);
+				const idle = !active && !inbox.length;
+				if (idle) {
+					startReplay();
+					return;
+				}
 				if (mode === "running") {
 					mode = "paused";
-					flight?.pause();
+					currentAnim?.pause();
 				} else {
 					mode = "running";
-					if (flight) flight.play();
+					if (currentAnim) currentAnim.play();
 					else advance();
 				}
 				update();
 			};
 
-			this.cancel = () => {
-				if (flight) {
-					flight.onfinish = null;
-					flight.cancel();
-					flight = undefined;
-				}
-			};
 			reset.onclick = (event) => {
 				play("tap", buttonSound);
-				this.cancel?.();
+				cancelCurrentAnim();
+				wireAnim?.cancel();
 				active = undefined;
 				inbox.length = 0;
 				copies = 0;
 				mode = "running";
-				reset.disabled = true;
 				update();
 				if (!event.detail) add.focus({ preventScroll: true });
 			};
-			reset.disabled = false;
+
+			this.cleanup = () => {
+				cancelCurrentAnim();
+				wireAnim?.cancel();
+				stateBumpAnim?.cancel();
+				resizeObserver.disconnect();
+			};
+
 			update();
 		}
 	}
+
 	customElements.define("actor-inbox", ActorInbox);
 </script>

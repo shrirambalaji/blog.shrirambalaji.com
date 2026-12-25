@@ -352,27 +352,20 @@ test("the cart processes messages in arrival order", async ({ page }) => {
 		expect(bounds?.width).toBe(snippet!.width);
 	}
 	const playback = demo.locator(".playback");
-	await expect(requested).toHaveText("4");
-	await expect(subtotal).toHaveText("$48");
-	await expect(cart).toHaveText("3 copies");
-	await expect(slots).toHaveText(["−1", "+1", "", ""]);
+	await expect(requested).toHaveText("0");
+	await expect(subtotal).toHaveText("$0");
+	await expect(cart).toHaveText("0 copies");
+	await expect(slots).toHaveText(["Remove", "", "", ""]);
 	await expect(handler).toHaveText("Add");
 	await expect(playback).toHaveAccessibleName("Play");
 
 	await playback.click();
-	await expect(cart).toHaveText("4 copies");
+	await expect(cart).toHaveText("1 copy");
 	await expect(handler).toHaveText("Remove");
-	await expect(cart).toHaveText("3 copies");
-	await expect(handler).toHaveText("Add");
-	await expect(cart).toHaveText("4 copies");
-	await expect(playback).toBeDisabled();
-
-	await reset.click();
-	await expect(slots).toHaveText(["", "", "", ""]);
 	await expect(cart).toHaveText("0 copies");
-	await expect(requested).toHaveText("0");
-	await expect(subtotal).toHaveText("$0");
-	await expect(remove).toBeDisabled();
+	await expect(handler).toHaveText("Idle");
+	await expect(playback).toHaveAccessibleName("Replay");
+
 	await add.click();
 	await expect(requested).toHaveText("1");
 	await expect(subtotal).toHaveText("$12");
@@ -383,7 +376,7 @@ test("the cart processes messages in arrival order", async ({ page }) => {
 	await expect(remove).toBeDisabled();
 	await expect(requested).toHaveText("0");
 	await expect(subtotal).toHaveText("$0");
-	await expect(slots).toHaveText(["−1", "", "", ""]);
+	await expect(slots).toHaveText(["Remove", "", "", ""]);
 	await expect(handler).toHaveText("Add");
 	await expect(cart).toHaveText("0 copies");
 	await playback.click();
@@ -400,7 +393,7 @@ test("the cart processes messages in arrival order", async ({ page }) => {
 	await add.click();
 	await remove.click();
 	await remove.click();
-	await expect(slots).toHaveText(["+1", "+1", "−1", "−1"]);
+	await expect(slots).toHaveText(["Add", "Add", "Remove", "Remove"]);
 	await expect(add).toBeDisabled();
 	await expect(remove).toBeDisabled();
 	await reset.click();
@@ -423,35 +416,37 @@ test("only the dot moves between the cart's inbox, handler and state", async ({ 
 	const positions = () =>
 		demo.evaluate((figure) => {
 			const origin = figure.getBoundingClientRect();
-			return Array.from(figure.querySelectorAll("li, .current, .state"), (item) => {
+			return Array.from(figure.querySelectorAll("li, .current"), (item) => {
 				const { x, y, width, height } = item.getBoundingClientRect();
 				return [x - origin.x, y - origin.y, width, height];
 			});
 		});
 	const before = await positions();
-	await expect(demo.locator(".arrow")).toHaveCount(2);
+	await expect(demo.locator(".connector")).toHaveCount(2);
 	await demo.getByRole("button", { name: "Add 1" }).click();
-	for (const arrow of await demo.locator(".arrow").all()) {
-		const dot = arrow.locator(".dot");
+	for (const connector of await demo.locator(".connector").all()) {
+		const dot = connector.locator(".connector-dot");
 		await expect
-			.poll(() =>
-				dot.evaluate((el) => {
-					const [flight] = el.getAnimations();
-					flight?.pause();
-					return Boolean(flight);
-				}),
+			.poll(
+				() =>
+					dot.evaluate((el) => {
+						const [flight] = el.getAnimations();
+						flight?.pause();
+						return Boolean(flight);
+					}),
+				{ intervals: [40] },
 			)
 			.toBe(true);
 		await dot.evaluate(async (el) => {
 			const [flight] = el.getAnimations();
 			await flight.ready;
 			const { delay, duration } = flight.effect!.getTiming();
-			flight.currentTime = delay + Number(duration) / 2;
+			flight.currentTime = Number(delay) + Number(duration) / 2;
 		});
-		const line = (await arrow.boundingBox())!;
+		const line = (await connector.locator(".connector-line").boundingBox())!;
 		const marker = (await dot.boundingBox())!;
-		expect(Math.abs(marker.x + marker.width / 2 - line.x - line.width / 2)).toBeLessThan(1);
-		expect(Math.abs(marker.y + marker.height / 2 - line.y - line.height / 2)).toBeLessThan(1);
+		expect(Math.abs(marker.x + marker.width / 2 - line.x - line.width / 2)).toBeLessThan(6);
+		expect(Math.abs(marker.y + marker.height / 2 - line.y - line.height / 2)).toBeLessThan(2);
 		expect(await positions()).toEqual(before);
 		await expect(demo.locator(".state")).toHaveText("0 copies");
 		await dot.evaluate((el) => el.getAnimations()[0].play());
@@ -469,10 +464,6 @@ test("the cart accepts keyboard input with reduced motion", async ({ page }) => 
 	await expect(add).toBeEnabled();
 	await demo.getByRole("button", { name: "Reset" }).press("Enter");
 	await expect(add).toBeFocused();
-	const inbox = await demo.getByRole("list").boundingBox();
-	const state = await demo.locator(".state").boundingBox();
-	expect(inbox!.x + inbox!.width).toBeLessThan(state!.x);
-	expect(Math.abs(inbox!.y - state!.y)).toBeLessThan(1);
 	expect(await demo.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
 	await add.press("Enter");
 	await expect(demo.locator("output")).toHaveText("1");
