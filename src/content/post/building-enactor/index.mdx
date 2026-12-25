@@ -143,17 +143,17 @@ So far, we’ve talked about which worker runs Alice’s cart. Which CPU core ru
 	dedicated for that thread.
 </SourceQuote>
 
-A **thread-per-core runtime** uses one worker thread per selected core. Arty uses a [thread pool](https://github.com/microsoft/oxidizer/blob/main/crates/arty/docs/DESIGN.md#threads) to start its workers. A **thread pool** is a group of worker threads that the runtime can reuse across tasks.
+A **thread-per-core runtime** uses one worker thread per core. Arty uses a [thread pool](https://github.com/microsoft/oxidizer/blob/main/crates/arty/docs/DESIGN.md#threads) to start its workers. A **thread pool** is a group of worker threads that the runtime can reuse across tasks.
 
-Think of the checkout counters in Alice's bookstore. Each bookseller is a worker. Together, the booksellers on shift make up the thread pool. Each can work on one cart at a time.
+Think of the checkout counters in Alice's bookstore. Let's say each bookseller represents a **worker thread**. Together, the booksellers on shift represent the **thread pool**.
 
 If a bookseller stays at the same counter for the whole shift, that's the idea behind **pinning**. The counter is a CPU core. A pinned worker runs only on its assigned core. The OS can still run other threads on that core.
 
+By default, [`#[arty::main]` starts one async worker](https://github.com/microsoft/oxidizer/blob/main/crates/arty/src/lib.rs#L89-L92). For this example, let's use `#[arty::main(workers = 2)]` on a machine with two cores and one logical processor per core. Arty's [built-in thread pool](https://github.com/microsoft/oxidizer/blob/main/crates/arty/docs/DESIGN.md#threads) pins each worker to a separate core.
+
 <Bookstore scene="pool" />
 
-Arty [starts with one async worker by default](https://github.com/microsoft/oxidizer/blob/1e8e79766f8a52ecfb44bb5981d495ba5ad05f01/crates/arty/src/lib.rs#L94-L97). Its built-in pool [pins that worker to one processor](https://github.com/microsoft/oxidizer/blob/1e8e79766f8a52ecfb44bb5981d495ba5ad05f01/crates/arty/src/runtime/thread_pool.rs#L142-L165). For this example, assume the OS sees one processor per core.
-
-Say we ask Arty for two workers. Each one gets its own thread and its own queue. When we call `spawn_anywhere`, the pool [puts the task in the next worker’s queue](https://github.com/microsoft/oxidizer/blob/98b973998281f0a15d8f720cbb3fe90c81a2039b/crates/arty/src/runtime/thread_pool.rs#L252-L260), taking turns.
+Each worker has its own queue. When we call `spawn_anywhere`, the pool [puts the task in the next worker’s queue](https://github.com/microsoft/oxidizer/blob/98b973998281f0a15d8f720cbb3fe90c81a2039b/crates/arty/src/runtime/thread_pool.rs#L252-L260), taking turns.
 
 <TaskQueue />
 
@@ -175,7 +175,7 @@ Now suppose the cart yields before `Remove` arrives. When it resumes on Core 1, 
 
 > [!TIP]
 >
-> <details class="tip-disclosure ferris-tip">
+> <details class="tip-disclosure ferris-tip" open>
 >
 > <summary>
 > 	<span class="tip-label">Ferris' tip</span> <span class="tip-title">What if two cores cache the same count?</span>
@@ -207,7 +207,7 @@ Justin Jaffray [describes this trade-off](https://buttondown.com/jaffray/archive
 
 > [!TIP]
 >
-> <details class="tip-disclosure ferris-tip">
+> <details class="tip-disclosure ferris-tip" open>
 >
 > <summary>
 > 	<span class="tip-label">Ferris' tip</span> <span class="tip-title">How does Arty use NUMA nodes?</span>

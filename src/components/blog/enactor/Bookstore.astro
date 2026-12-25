@@ -157,20 +157,24 @@ const caption = pool
 	.queue .counter {
 		width: min(96%, 170px);
 	}
+	.line,
+	.line + .note {
+		justify-self: start;
+		width: min(90%, 184px);
+	}
 	.line {
 		display: flex;
 		align-items: center;
 		justify-content: center;
-		width: 100%;
 		gap: 2%;
 		padding-bottom: 2px;
 	}
 	.line > svg:first-child {
-		width: 18%;
+		width: 15%;
 		height: 15px;
 	}
 	.line :global(.customers) {
-		width: min(76%, 146px);
+		width: 80%;
 	}
 	.idle {
 		color: var(--color-muted);
