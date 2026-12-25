@@ -330,7 +330,7 @@ test("the cart processes messages in arrival order", async ({ page }) => {
 	const actor = demo.getByRole("group", { name: "Alice’s cart actor" });
 	const slots = actor.getByRole("listitem");
 	const cart = actor.locator(".state");
-	const handler = actor.locator(".current .msg");
+	const handler = actor.locator(".current .name");
 	const requested = demo.locator("output");
 	const subtotal = demo.locator(".subtotal");
 	const add = demo.getByRole("button", { name: "Add 1" });
@@ -342,65 +342,121 @@ test("the cart processes messages in arrival order", async ({ page }) => {
 		.filter({ hasText: "enum Message" })
 		.boundingBox();
 	expect(snippet).toBeTruthy();
-	for (const element of [page.locator(".article-prose > p").first(), demo, page.locator(".article-cover")]) {
+	for (const element of [
+		page.locator(".article-prose > p").first(),
+		demo,
+		page.locator(".article-cover"),
+	]) {
 		const bounds = await element.boundingBox();
 		expect(bounds?.x).toBe(snippet!.x);
 		expect(bounds?.width).toBe(snippet!.width);
 	}
+	const playback = demo.locator(".playback");
+	await expect(requested).toHaveText("4");
+	await expect(subtotal).toHaveText("$48");
+	await expect(cart).toHaveText("3 copies");
+	await expect(slots).toHaveText(["−1", "+1", "", ""]);
+	await expect(handler).toHaveText("Add");
+	await expect(playback).toHaveAccessibleName("Play");
+
+	await playback.click();
+	await expect(cart).toHaveText("4 copies");
+	await expect(handler).toHaveText("Remove");
+	await expect(cart).toHaveText("3 copies");
+	await expect(handler).toHaveText("Add");
+	await expect(cart).toHaveText("4 copies");
+	await expect(playback).toBeDisabled();
+
+	await reset.click();
 	await expect(slots).toHaveText(["", "", "", ""]);
-	await expect(cart).toHaveText("Empty");
+	await expect(cart).toHaveText("0 copies");
 	await expect(requested).toHaveText("0");
-	await expect(subtotal).toHaveText("$0.00");
+	await expect(subtotal).toHaveText("$0");
 	await expect(remove).toBeDisabled();
-	await demo.scrollIntoViewIfNeeded();
 	await add.click();
 	await expect(requested).toHaveText("1");
-	await expect(subtotal).toHaveText("$12.00");
-	await expect(handler).toHaveText('+Add("Dune", 1)');
-	await expect(remove).toBeEnabled();
+	await expect(subtotal).toHaveText("$12");
+	await expect(handler).toHaveText("Add");
+	await playback.click();
+	await expect(playback).toHaveAccessibleName("Play");
 	await remove.click();
 	await expect(remove).toBeDisabled();
 	await expect(requested).toHaveText("0");
-	await expect(subtotal).toHaveText("$0.00");
-	await expect(slots).toHaveText(['−Remove("Dune", 1)', "", "", ""]);
-	const dot = actor.locator(".transfer");
-	await dot.evaluate((element) => {
-		const [flight] = element.getAnimations();
-		flight.pause();
-		const { delay = 0, duration } = flight.effect!.getTiming();
-		flight.currentTime = delay + Number(duration) * 0.75;
-	});
-	const arrow = (await actor.locator(".arrow").last().boundingBox())!;
-	const marker = (await dot.boundingBox())!;
-	expect(marker.x + marker.width / 2).toBeGreaterThan(arrow.x);
-	expect(marker.x + marker.width / 2).toBeLessThan(arrow.x + arrow.width);
-	expect(Math.abs(marker.y + marker.height / 2 - arrow.y - arrow.height / 2)).toBeLessThan(1);
-	await expect(cart).toHaveText("Empty");
-	await dot.evaluate((element) => element.getAnimations()[0].play());
-	await expect(cart).toHaveText("Dune 1 copy");
-	expect(await cart.innerText()).toBe("Dune\n1 copy");
-	await expect(handler).toHaveText('−Remove("Dune", 1)');
+	await expect(subtotal).toHaveText("$0");
+	await expect(slots).toHaveText(["−1", "", "", ""]);
+	await expect(handler).toHaveText("Add");
+	await expect(cart).toHaveText("0 copies");
+	await playback.click();
+	await expect(cart).toHaveText("1 copy");
+	await expect(handler).toHaveText("Remove");
 	await expect(slots).toHaveText(["", "", "", ""]);
-	await expect(cart).toHaveText("Empty");
-	await expect(handler).toHaveCount(0);
+	await expect(cart).toHaveText("0 copies");
+	await expect(handler).toHaveText("Idle");
 
 	await add.click();
-	await expect(handler).toHaveCount(1);
+	await expect(handler).toHaveText("Add");
+	await playback.click();
 	await add.click();
 	await add.click();
 	await remove.click();
 	await remove.click();
+	await expect(slots).toHaveText(["+1", "+1", "−1", "−1"]);
 	await expect(add).toBeDisabled();
 	await expect(remove).toBeDisabled();
 	await reset.click();
 	await expect(requested).toHaveText("0");
-	await expect(handler).toHaveCount(0);
-	await expect(cart).toHaveText("Empty");
+	await expect(handler).toHaveText("Idle");
+	await expect(cart).toHaveText("0 copies");
 	await expect(slots).toHaveText(["", "", "", ""]);
 	await expect(remove).toBeDisabled();
 	await add.click();
-	await expect(cart).toHaveText("Dune 1 copy");
+	await expect(cart).toHaveText("1 copy");
 	await expect(slots).toHaveText(["", "", "", ""]);
+});
+
+test("only the dot moves between the cart's inbox, handler and state", async ({ page }) => {
+	await page.emulateMedia({ reducedMotion: "no-preference" });
+	await page.goto("/writing/posts/building-enactor");
+	const demo = page.locator("actor-inbox");
+	await demo.getByRole("button", { name: "Reset" }).click();
+
+	const positions = () =>
+		demo.evaluate((figure) => {
+			const origin = figure.getBoundingClientRect();
+			return Array.from(figure.querySelectorAll("li, .current, .state"), (item) => {
+				const { x, y, width, height } = item.getBoundingClientRect();
+				return [x - origin.x, y - origin.y, width, height];
+			});
+		});
+	const before = await positions();
+	await expect(demo.locator(".arrow")).toHaveCount(2);
+	await demo.getByRole("button", { name: "Add 1" }).click();
+	for (const arrow of await demo.locator(".arrow").all()) {
+		const dot = arrow.locator(".dot");
+		await expect
+			.poll(() =>
+				dot.evaluate((el) => {
+					const [flight] = el.getAnimations();
+					flight?.pause();
+					return Boolean(flight);
+				}),
+			)
+			.toBe(true);
+		await dot.evaluate(async (el) => {
+			const [flight] = el.getAnimations();
+			await flight.ready;
+			const { delay, duration } = flight.effect!.getTiming();
+			flight.currentTime = delay + Number(duration) / 2;
+		});
+		const line = (await arrow.boundingBox())!;
+		const marker = (await dot.boundingBox())!;
+		expect(Math.abs(marker.x + marker.width / 2 - line.x - line.width / 2)).toBeLessThan(1);
+		expect(Math.abs(marker.y + marker.height / 2 - line.y - line.height / 2)).toBeLessThan(1);
+		expect(await positions()).toEqual(before);
+		await expect(demo.locator(".state")).toHaveText("0 copies");
+		await dot.evaluate((el) => el.getAnimations()[0].play());
+	}
+	await expect(demo.locator(".state")).toHaveText("1 copy");
 });
 
 test("the cart accepts keyboard input with reduced motion", async ({ page }) => {
@@ -411,6 +467,8 @@ test("the cart accepts keyboard input with reduced motion", async ({ page }) => 
 	const add = demo.getByRole("button", { name: "Add 1" });
 	const remove = demo.getByRole("button", { name: "Remove 1" });
 	await expect(add).toBeEnabled();
+	await demo.getByRole("button", { name: "Reset" }).press("Enter");
+	await expect(add).toBeFocused();
 	const inbox = await demo.getByRole("list").boundingBox();
 	const state = await demo.locator(".state").boundingBox();
 	expect(inbox!.x + inbox!.width).toBeLessThan(state!.x);
@@ -418,15 +476,15 @@ test("the cart accepts keyboard input with reduced motion", async ({ page }) => 
 	expect(await demo.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
 	await add.press("Enter");
 	await expect(demo.locator("output")).toHaveText("1");
-	await expect(demo.locator(".current .msg")).toHaveCount(1);
+	await expect(demo.locator(".current .name")).toHaveText("Add");
 	expect(await demo.evaluate((el) => el.getAnimations({ subtree: true }).length)).toBe(0);
-	await expect(demo.locator(".state")).toHaveText("Dune 1 copy");
+	await expect(demo.locator(".state")).toHaveText("1 copy");
 	await add.press("Enter");
-	await expect(demo.locator(".state")).toHaveText("Dune 2 copies");
+	await expect(demo.locator(".state")).toHaveText("2 copies");
 	await remove.press("Space");
-	await expect(demo.locator(".state")).toHaveText("Dune 1 copy");
+	await expect(demo.locator(".state")).toHaveText("1 copy");
 	await remove.press("Space");
-	await expect(demo.locator(".state")).toHaveText("Empty");
+	await expect(demo.locator(".state")).toHaveText("0 copies");
 	await expect(remove).toBeDisabled();
 	await expect(add).toBeFocused();
 	await demo.getByRole("button", { name: "Reset" }).press("Enter");

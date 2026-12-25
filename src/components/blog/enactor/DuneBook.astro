@@ -2,38 +2,19 @@
 import { getImage } from "astro:assets";
 import cover from "../../../content/post/building-enactor/dune.jpg";
 
-interface Props {
-	/** Render only the cover, for small uses such as a message or the cart state. */
-	flat?: boolean;
-}
-
-const { flat = false } = Astro.props;
 const image = await getImage({ src: cover, width: 224, format: "webp" });
 ---
 
-{
-	flat ? (
-		<img class="dune-cover" src={image.src} width="559" height="1000" alt="" decoding="async" />
-	) : (
-		<span class="dune-book" aria-hidden="true">
-			<span class="book">
-				<span class="back" />
-				<span class="pages" />
-				<img class="front" src={image.src} width="559" height="1000" alt="" decoding="async" />
-				<span class="sheen" />
-			</span>
-		</span>
-	)
-}
+<span class="dune-book" aria-hidden="true">
+	<span class="book">
+		<span class="back"></span>
+		<span class="pages"></span>
+		<img class="front" src={image.src} width="559" height="1000" alt="" decoding="async" />
+		<span class="sheen"></span>
+	</span>
+</span>
 
 <style>
-	.dune-cover {
-		display: block;
-		width: var(--cover-width, 1rem);
-		height: auto;
-		border-radius: 1px 2px 2px 1px;
-		box-shadow: 0 0 0 0.5px rgb(255 255 255 / 0.22);
-	}
 	.dune-book {
 		--width: var(--book-width, 4.5rem);
 		--depth: calc(var(--width) * 0.25);

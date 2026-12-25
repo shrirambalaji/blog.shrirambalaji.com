@@ -2,7 +2,8 @@
 import "./actor-inbox.css";
 import DuneBook from "./DuneBook.astro";
 import Reload from "@coolicons/svg/line/round/reload.svg";
-import ShoppingCart from "@coolicons/svg/line/round/shopping-cart.svg";
+import Play from "@coolicons/svg/line/round/play.svg";
+import Pause from "@coolicons/svg/line/round/pause.svg";
 import Plus from "@coolicons/svg/line/round/plus.svg";
 import Minus from "@coolicons/svg/line/round/minus.svg";
 
@@ -13,7 +14,7 @@ const unitPrice = 12;
 	<figure>
 		<div class="storefront" role="group" aria-label="Alice’s cart">
 			<div class="cart-heading">
-				<strong><ShoppingCart width="17" height="17" aria-hidden="true" /> Alice’s cart</strong>
+				<strong>Alice’s cart</strong>
 				<button class="reset" type="button" disabled>
 					<Reload width="15" height="15" aria-hidden="true" /> Reset
 				</button>
@@ -25,16 +26,18 @@ const unitPrice = 12;
 					<span>Frank Herbert</span>
 					<span class="price">${unitPrice.toFixed(2)} each</span>
 				</div>
-				<div class="stepper">
-					<button type="button" value="remove" aria-label="Remove 1 copy of Dune" disabled>
-						<Minus aria-hidden="true" />
-					</button>
-					<output aria-label="Requested copies">0</output>
-					<button type="button" value="add" aria-label="Add 1 copy of Dune" disabled>
-						<Plus aria-hidden="true" />
-					</button>
+				<div class="order">
+					<div class="stepper">
+						<button type="button" value="remove" aria-label="Remove 1 copy of Dune" disabled>
+							<Minus aria-hidden="true" />
+						</button>
+						<output aria-label="Requested copies">0</output>
+						<button type="button" value="add" aria-label="Add 1 copy of Dune" disabled>
+							<Plus aria-hidden="true" />
+						</button>
+					</div>
+					<span class="subtotal" aria-label="Subtotal">$0</span>
 				</div>
-				<strong class="subtotal" aria-label="Subtotal">$0.00</strong>
 			</div>
 		</div>
 		<div class="actor" role="group" aria-label="Alice’s cart actor">
@@ -45,77 +48,39 @@ const unitPrice = 12;
 					<li></li><li></li><li></li><li></li>
 				</ol>
 			</div>
-			<svg
-				class="arrow"
-				viewBox="0 0 160 16"
-				preserveAspectRatio="xMaxYMid slice"
-				aria-hidden="true"
-			>
-				<path d="M0 8H158M152 2l6 6-6 6"></path>
-			</svg>
-			<div class="handler">
-				<span class="label">Handler</span>
-				<div class="current"><span class="idle">Idle</span></div>
+			<div class="arrow" aria-hidden="true"><span class="dot"></span></div>
+			<div>
+				<span class="label">Handling</span>
+				<div class="current">
+					<span class="name">Idle</span>
+					<small>1 copy</small>
+				</div>
 			</div>
-			<svg
-				class="arrow"
-				viewBox="0 0 160 16"
-				preserveAspectRatio="xMaxYMid slice"
-				aria-hidden="true"
-			>
-				<path d="M0 8H158M152 2l6 6-6 6"></path>
-			</svg>
-			<div class="cart empty">
-				<span class="transfer" aria-hidden="true"></span>
+			<div class="arrow" aria-hidden="true"><span class="dot"></span></div>
+			<div>
 				<span class="label">State</span>
-				<strong class="state">
-					<DuneBook flat />
-					<span class="book">Empty</span>{" "}
-					<span class="quantity"></span>
-				</strong>
+				<div class="state"><strong>0</strong>{" "}<small>copies</small></div>
 			</div>
 		</div>
-		<figcaption aria-live="polite" aria-atomic="true">
-			Select + to send the first message.
+		<figcaption>
+			<span class="status" aria-live="polite" aria-atomic="true">Try + then −.</span>
+			<button class="playback" type="button" disabled>
+				<Play class="play" width="16" height="16" aria-hidden="true" />
+				<Pause class="pause" width="16" height="16" aria-hidden="true" />
+				<span>Play</span>
+			</button>
 		</figcaption>
-		{
-			/* Written as a string: the text of a message must read `+Add("Dune", 1)` with no spaces added. */
-			(["Add", "Remove"] as const).map((name) => (
-				<template
-					data-message={name}
-					set:html={`<span class="msg tile" data-action="${name.toLowerCase()}" aria-label="${name}(&quot;Dune&quot;, 1)"><span class="call"><b>${name === "Add" ? "+" : "−"}</b><span class="name">${name}</span></span><span class="args"><span>("Dune", </span>1<span>)</span></span></span>`}
-				/>
-			))
-		}
 	</figure>
 </actor-inbox>
 
 <script>
 	import { play } from "cuelume";
 
+	type Message = "Add" | "Remove";
+	const delta = (message: Message) => (message === "Add" ? 1 : -1);
+	const reduced = matchMedia("(prefers-reduced-motion: reduce)");
 	const buttonSound = { theme: "press", volume: 0.32 } as const;
 	const cartSound = { theme: "default", emphasis: "subtle", volume: 0.14 } as const;
-	const reduced = matchMedia("(prefers-reduced-motion: reduce)");
-	// The same curve as --ease-out-ui in global.css.
-	const easeOut = "cubic-bezier(0.23, 1, 0.32, 1)";
-	// How long a message takes to fly from its button to the inbox, and how long it rests there.
-	const sending = 400;
-	const resting = 300;
-	// How long the handler holds a message before it updates the state.
-	const handling = 600;
-	// How long the update takes to reach the state.
-	const writing = 320;
-
-	// Where an element is on screen right now, in the middle of an animation or not.
-	const measure = (element: Element) => {
-		const { left, top, width, height } = element.getBoundingClientRect();
-		return {
-			x: left + width / 2,
-			y: top + height / 2,
-			width,
-			opacity: getComputedStyle(element).opacity,
-		};
-	};
 
 	class ActorInbox extends HTMLElement {
 		private cancel?: () => void;
@@ -126,198 +91,147 @@ const unitPrice = 12;
 
 		connectedCallback() {
 			const slots = this.querySelectorAll("li");
-			const transfer = this.querySelector<HTMLElement>(".transfer")!;
+			const [receiveDot, writeDot] = this.querySelectorAll<HTMLElement>(".dot");
 			const current = this.querySelector<HTMLElement>(".current")!;
-			const cart = this.querySelector<HTMLElement>(".cart")!;
-			const state = cart.querySelector<HTMLElement>(".state")!;
-			const book = cart.querySelector<HTMLElement>(".book")!;
-			const quantity = cart.querySelector<HTMLElement>(".quantity")!;
-			const caption = this.querySelector("figcaption")!;
-			const prompt = caption.textContent;
+			const name = current.querySelector(".name")!;
+			const count = this.querySelector(".state strong")!;
+			const unit = this.querySelector(".state small")!;
+			const status = this.querySelector(".status")!;
 			const add = this.querySelector<HTMLButtonElement>('[value="add"]')!;
 			const remove = this.querySelector<HTMLButtonElement>('[value="remove"]')!;
 			const reset = this.querySelector<HTMLButtonElement>(".reset")!;
+			const playback = this.querySelector<HTMLButtonElement>(".playback")!;
 			const requested = this.querySelector("output")!;
-			const subtotal = this.querySelector<HTMLElement>(".subtotal")!;
+			const subtotal = this.querySelector(".subtotal")!;
 			const unitPrice = Number(this.dataset.price);
-			type Message = { delta: number; element: HTMLElement; name: string };
-			const inbox: Message[] = [];
-			let active: Message | undefined;
-			let copies = 0;
-			let timer: number;
+
+			// Start partway through a burst of clicks. Reset gives Alice an empty cart.
+			let copies = 3;
+			let active: Message | undefined = "Add";
+			const inbox: Message[] = ["Remove", "Add"];
+			let mode: "preview" | "paused" | "running" = "preview";
 			let flight: Animation | undefined;
 
 			const update = () => {
-				// The storefront includes all requests. Only the handler changes the actor's count.
-				const total = inbox.reduce((n, m) => n + m.delta, copies + (active?.delta ?? 0));
+				const total =
+					copies + (active ? delta(active) : 0) + inbox.reduce((n, m) => n + delta(m), 0);
 				requested.value = String(total);
-				subtotal.textContent = `$${(total * unitPrice).toFixed(2)}`;
+				subtotal.textContent = `$${total * unitPrice}`;
 				add.disabled = inbox.length === slots.length;
 				remove.disabled = add.disabled || total === 0;
-				cart.classList.toggle("empty", copies === 0);
-				book.textContent = copies ? "Dune" : "Empty";
-				quantity.textContent = copies ? `${copies} ${copies === 1 ? "copy" : "copies"}` : "";
-				if (add.disabled)
-					caption.textContent = "The inbox is full. The next message is on the right.";
+				const idle = !active && !inbox.length;
+				if (idle && document.activeElement === playback) add.focus({ preventScroll: true });
+				playback.disabled = idle;
+				const running = !idle && mode === "running";
+				playback.classList.toggle("running", running);
+				playback.querySelector("span")!.textContent = running ? "Pause" : "Play";
+
+				slots.forEach((slot, index) => {
+					const message = inbox[index];
+					if (message) {
+						slot.textContent = message === "Add" ? "+1" : "−1";
+						slot.setAttribute("aria-label", `${message}("Dune", 1)`);
+					} else {
+						slot.textContent = "";
+						slot.removeAttribute("aria-label");
+					}
+				});
+				name.textContent = active ?? "Idle";
+				if (active) current.dataset.action = active;
+				else delete current.dataset.action;
+				count.textContent = String(copies);
+				unit.textContent = copies === 1 ? "copy" : "copies";
+
+				if (add.disabled) status.textContent = "The inbox is full.";
 				else if (active) {
-					caption.textContent = inbox.length
-						? `The actor is handling ${active.name}. ${inbox[0].name} is next.`
-						: `The actor is handling ${active.name}("Dune", 1).`;
-				} else if (inbox.length) {
-					caption.textContent = `${inbox[0].name}("Dune", 1) is next in the inbox.`;
-				} else {
-					caption.textContent = copies
-						? `The actor has updated the cart to ${copies} ${copies === 1 ? "copy" : "copies"} of Dune.`
-						: "The cart is empty again.";
-				}
+					if (!inbox.length) status.textContent = `The count changes when ${active} finishes.`;
+					else if (inbox[0] === active) status.textContent = `Another ${active} is waiting.`;
+					else status.textContent = `${inbox[0]} waits for ${active} to finish.`;
+				} else if (inbox.length) status.textContent = `${inbox[0]} is next.`;
+				else
+					status.textContent = copies
+						? "The actor has caught up."
+						: "Try + then − before the actor finishes.";
 			};
 
-			const finish = () => {
-				if (!active) return;
-				const { element: spent, delta } = active;
-				const wasEmpty = copies === 0;
-				copies += delta;
-				play(delta > 0 ? "open" : "close", cartSound);
-				active = undefined;
-				flight = undefined;
-				if (reduced.matches) spent.remove();
-				else {
-					// The handler is free at once. The next message slides over the old one.
-					// With nothing waiting, the old one fades back to Idle.
-					const covered = inbox.length > 0;
-					spent.className = "tile spent";
-					spent.setAttribute("aria-hidden", "true");
-					spent.animate([{ opacity: 1 }, { opacity: covered ? 1 : 0 }], {
-						duration: covered ? 300 : 160,
-						easing: "ease-out",
-					}).onfinish = () => spent.remove();
-				}
-				if (inbox.length) receive();
-				else update();
-				if (reduced.matches) return;
-				// The new count rises into place after Add and drops into place after Remove.
-				const changed = wasEmpty !== (copies === 0) ? [...state.children] : [quantity];
-				for (const part of changed) {
-					part.animate(
-						[
-							{ translate: `0 ${delta > 0 ? 6 : -6}px`, opacity: 0 },
-							{ translate: "0 0", opacity: 1 },
-						],
-						{ duration: 200, easing: easeOut },
-					);
-				}
-			};
-
-			const receive = () => {
-				active = inbox.shift();
-				if (!active) return;
-				const { element, delta } = active;
-				// A message can still be on its way from the button. Start each move from where it is now.
-				const moving = [active, ...inbox].map((message) => message.element);
-				const from = moving.map(measure);
-				for (const message of moving) message.getAnimations().forEach((a) => a.cancel());
-				current.append(element);
-				inbox.forEach((message, index) => slots[index].append(message.element));
-				transfer.dataset.action = delta > 0 ? "add" : "remove";
-				update();
-				if (reduced.matches) {
-					timer = window.setTimeout(finish, 900);
-					return;
-				}
-
-				const to = moving.map(measure);
-				moving.forEach((message, index) => {
-					message.animate(
-						[
-							{
-								translate: `${from[index].x - to[index].x}px ${from[index].y - to[index].y}px`,
-								scale: from[index].width / to[index].width,
-								opacity: from[index].opacity,
-							},
-							{ translate: "0px 0px", scale: 1, opacity: 1 },
-						],
-						{ duration: index ? 240 : 300, easing: easeOut },
-					);
-				});
-
-				// The update leaves the handler and runs along the arrow. It fades as the state takes it.
-				const tail = current.getBoundingClientRect().right + transfer.offsetWidth / 2 + 2;
-				const origin = `translateX(${tail - measure(transfer).x}px)`;
-				flight = transfer.animate([{ transform: origin }, { transform: "translateX(0)" }], {
-					delay: handling,
-					duration: writing,
-					easing: easeOut,
-				});
-				transfer.animate(
+			// Keep each message in its slot until the dot reaches the next stage.
+			const advance = () => {
+				const message = active ?? inbox[0];
+				if (!message) return;
+				const dot = active ? writeDot : receiveDot;
+				dot.dataset.action = message;
+				// A null target keeps the same pause and resume timing without moving anything.
+				const effect = new KeyframeEffect(
+					reduced.matches ? null : dot,
 					[
-						{ opacity: 0 },
+						{ left: "0%", opacity: 0 },
 						{ opacity: 1, offset: 0.15 },
-						{ opacity: 1, offset: 0.6 },
-						{ opacity: 0 },
+						{ opacity: 1, offset: 0.85 },
+						{ left: "100%", opacity: 0 },
 					],
-					{ delay: handling, duration: writing },
+					{ delay: active ? 700 : 180, duration: 320, easing: "ease-in-out" },
 				);
-				flight.onfinish = finish;
+				flight = new Animation(effect, document.timeline);
+				flight.play();
+				flight.onfinish = () => {
+					flight = undefined;
+					if (active) {
+						copies += delta(active);
+						play(active === "Add" ? "open" : "close", cartSound);
+						active = undefined;
+					} else {
+						active = inbox.shift();
+					}
+					update();
+					advance();
+				};
 			};
 
-			const send = (delta: number, event: MouseEvent) => {
+			const send = (message: Message, event: MouseEvent) => {
 				play("tap", buttonSound);
-				const name = delta > 0 ? "Add" : "Remove";
-				const template = this.querySelector<HTMLTemplateElement>(
-					`template[data-message="${name}"]`,
-				)!;
-				const element = template.content.firstElementChild!.cloneNode(true) as HTMLElement;
-				slots[inbox.length].append(element);
-				inbox.push({ delta, element, name });
+				inbox.push(message);
 				reset.disabled = false;
-				if (!reduced.matches) {
-					// The message leaves the button that sent it and lands in the inbox.
-					const from = measure(delta > 0 ? add : remove);
-					const to = measure(element);
-					element.animate(
-						[
-							{ translate: `${from.x - to.x}px ${from.y - to.y}px`, scale: 0.5, opacity: 0 },
-							{ opacity: 1, offset: 0.1 },
-							{ translate: "0px 0px", scale: 1, opacity: 1 },
-						],
-						{ duration: sending, easing: easeOut },
-					);
+				if (mode === "preview") mode = "running";
+				if (mode === "running" && !flight) advance();
+				update();
+				if (!event.detail && (message === "Add" ? add : remove).disabled) {
+					(add.disabled ? playback : add).focus({ preventScroll: true });
+				}
+			};
+			add.onclick = (event) => send("Add", event);
+			remove.onclick = (event) => send("Remove", event);
+			playback.onclick = () => {
+				if (mode === "running") {
+					mode = "paused";
+					flight?.pause();
+				} else {
+					mode = "running";
+					if (flight) flight.play();
+					else advance();
 				}
 				update();
-				// The first message rests in the inbox for a moment before the handler takes it.
-				if (!active && inbox.length === 1) {
-					timer = window.setTimeout(receive, reduced.matches ? 520 : sending + resting);
-				}
-				if (!event.detail && (delta > 0 ? add : remove).disabled) {
-					(add.disabled ? reset : add).focus({ preventScroll: true });
-				}
 			};
-
-			add.onclick = (event) => send(1, event);
-			remove.onclick = (event) => send(-1, event);
 
 			this.cancel = () => {
-				window.clearTimeout(timer);
-				flight?.cancel();
-				flight = undefined;
-				transfer.getAnimations().forEach((a) => a.cancel());
-				state.getAnimations({ subtree: true }).forEach((a) => a.cancel());
-				current.querySelectorAll(".spent").forEach((spent) => spent.remove());
-				active?.element.remove();
-				active = undefined;
-				inbox.length = 0;
-				slots.forEach((slot) => slot.replaceChildren());
-				copies = 0;
-				update();
-				reset.disabled = true;
-				caption.textContent = prompt;
+				if (flight) {
+					flight.onfinish = null;
+					flight.cancel();
+					flight = undefined;
+				}
 			};
 			reset.onclick = (event) => {
 				play("tap", buttonSound);
 				this.cancel?.();
+				active = undefined;
+				inbox.length = 0;
+				copies = 0;
+				mode = "running";
+				reset.disabled = true;
+				update();
 				if (!event.detail) add.focus({ preventScroll: true });
 			};
-			add.disabled = false;
+			reset.disabled = false;
+			update();
 		}
 	}
 	customElements.define("actor-inbox", ActorInbox);
