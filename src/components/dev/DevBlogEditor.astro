@@ -1,0 +1,115 @@
+---
+interface Props {
+	filePath: string;
+}
+
+const { filePath } = Astro.props;
+---
+
+<div class="dev-writer-root not-prose" data-file-path={filePath}>
+	<div class="dev-writer-dock" data-active="false" data-state="idle">
+		<button type="button" class="dev-writer-btn dev-writer-toggle" data-action="toggle" title="Edit post (⌘⇧E)">
+			<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+				<path d="M12 20h9"></path>
+				<path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"></path>
+			</svg>
+			<span>Edit</span>
+		</button>
+
+		<span class="dev-writer-status" aria-live="polite">
+			<span class="dev-writer-dot" aria-hidden="true"></span>
+			<span class="dev-writer-status-text"></span>
+		</span>
+
+		<span class="dev-writer-sep" aria-hidden="true"></span>
+
+		<button type="button" class="dev-writer-btn dev-writer-save" data-action="save" title="Save changes (⌘S)" hidden disabled>
+			<span>Save</span>
+			<kbd class="dev-writer-kbd">⌘S</kbd>
+		</button>
+		<button type="button" class="dev-writer-btn dev-writer-done" data-action="done" title="Exit edit mode (⌘⇧E)" hidden>
+			<span>Done</span>
+		</button>
+	</div>
+
+	<div class="dev-bubble" data-open="false" data-mode="actions" role="toolbar" aria-label="Text formatting">
+		<div class="dev-bubble-actions">
+			<button type="button" class="dev-bubble-btn" data-mark="bold" title="Bold (⌘B)" aria-label="Bold">
+				<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+					<path d="M6 12h9a4 4 0 0 1 0 8H7a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h7a4 4 0 0 1 0 8"></path>
+				</svg>
+			</button>
+			<button type="button" class="dev-bubble-btn" data-mark="italic" title="Italic (⌘I)" aria-label="Italic">
+				<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+					<line x1="19" x2="10" y1="4" y2="4"></line>
+					<line x1="14" x2="5" y1="20" y2="20"></line>
+					<line x1="15" x2="9" y1="4" y2="20"></line>
+				</svg>
+			</button>
+			<button type="button" class="dev-bubble-btn" data-mark="code" title="Inline code (⌘E)" aria-label="Inline code">
+				<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+					<polyline points="16 18 22 12 16 6"></polyline>
+					<polyline points="8 6 2 12 8 18"></polyline>
+				</svg>
+			</button>
+			<span class="dev-bubble-sep" aria-hidden="true"></span>
+			<button type="button" class="dev-bubble-btn dev-bubble-btn--heading" data-mark="h2" title="Heading 2">H2</button>
+			<button type="button" class="dev-bubble-btn dev-bubble-btn--heading" data-mark="h3" title="Heading 3">H3</button>
+			<button type="button" class="dev-bubble-btn" data-mark="blockquote" title="Quote (⌘⇧B or type > )" aria-label="Quote">
+				<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+					<path d="M16 3a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2 1 1 0 0 1 1 1v1a2 2 0 0 1-2 2 1 1 0 0 0-1 1v2a1 1 0 0 0 1 1 6 6 0 0 0 6-6V5a2 2 0 0 0-2-2z"></path>
+					<path d="M5 3a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2 1 1 0 0 1 1 1v1a2 2 0 0 1-2 2 1 1 0 0 0-1 1v2a1 1 0 0 0 1 1 6 6 0 0 0 6-6V5a2 2 0 0 0-2-2z"></path>
+				</svg>
+			</button>
+			<span class="dev-bubble-sep" aria-hidden="true"></span>
+			<button type="button" class="dev-bubble-btn" data-mark="link" title="Link (⌘K)" aria-label="Add or edit link">
+				<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+					<path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path>
+					<path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"></path>
+				</svg>
+			</button>
+		</div>
+
+		<form class="dev-bubble-link-form">
+			<svg class="dev-bubble-link-icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+				<path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"></path>
+				<path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"></path>
+			</svg>
+			<input type="url" class="dev-bubble-input" placeholder="Paste or type link..." aria-label="Link URL" />
+			<button type="submit" class="dev-bubble-btn dev-bubble-btn--apply" title="Apply link (Enter)" aria-label="Apply link">
+				<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+					<polyline points="20 6 9 17 4 12"></polyline>
+				</svg>
+			</button>
+			<a class="dev-bubble-btn" data-bubble="open-link" target="_blank" rel="noopener" title="Open link" aria-label="Open link">
+				<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+					<path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"></path>
+					<polyline points="15 3 21 3 21 9"></polyline>
+					<line x1="10" x2="21" y1="14" y2="3"></line>
+				</svg>
+			</a>
+			<button type="button" class="dev-bubble-btn dev-bubble-btn--danger" data-bubble="unlink" title="Remove link" aria-label="Remove link">
+				<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+					<path d="M18 6 6 18"></path>
+					<path d="m6 6 12 12"></path>
+				</svg>
+			</button>
+		</form>
+	</div>
+</div>
+
+<script>
+	if (import.meta.env.DEV) {
+		import("./dev-editor-client").then(({ initDevBlogEditor }) => {
+			const mount = () => {
+				document.querySelectorAll<HTMLElement>(".dev-writer-root").forEach((root) => {
+					if (root.dataset.mounted === "true") return;
+					root.dataset.mounted = "true";
+					initDevBlogEditor(root);
+				});
+			};
+			mount();
+			document.addEventListener("astro:page-load", mount);
+		});
+	}
+</script>

@@ -151,7 +151,7 @@
 			"tnum" 1,
 			"ss03" 1;
 		line-height: 1.25;
-		padding: 1rem 0 2.5rem;
+		padding: 0 0 2.5rem;
 		text-rendering: optimizeLegibility;
 	}
 
@@ -178,27 +178,6 @@
 .site-main {
 	flex: 1;
 	padding-top: 0;
-}
-
-.scroll-blur {
-	position: sticky;
-	top: 0;
-	z-index: 18;
-	width: 100%;
-	height: 4rem;
-	margin-bottom: -4rem;
-	pointer-events: none;
-	backdrop-filter: blur(5px);
-	-webkit-backdrop-filter: blur(5px);
-	mask-image: linear-gradient(to bottom, #000 50%, transparent);
-	-webkit-mask-image: linear-gradient(to bottom, #000 50%, transparent);
-}
-
-.scroll-blur::after {
-	position: absolute;
-	inset: 0;
-	content: "";
-	background: linear-gradient(to bottom, var(--surface-blur-top), transparent);
 }
 
 @keyframes fade-up-in {
@@ -242,7 +221,19 @@ html[data-anim-speed="0"] .page-content > :not(.to-top-button) {
 	position: sticky;
 	top: 0;
 	z-index: 20;
-	padding-block: 0.65rem;
+	padding-block: 1rem 0.7rem;
+	background-color: var(--color-paper);
+}
+
+.site-header::after {
+	position: absolute;
+	top: 100%;
+	right: 0;
+	left: 0;
+	height: 1.125rem;
+	content: "";
+	pointer-events: none;
+	background: linear-gradient(to bottom, var(--color-paper) 0%, transparent 100%);
 }
 
 .site-header__inner,
@@ -255,11 +246,12 @@ html[data-anim-speed="0"] .page-content > :not(.to-top-button) {
 }
 
 .site-title-link {
-	color: hsl(var(--theme-accent-2));
-	font-size: 0.875rem;
-	font-weight: 650;
-	letter-spacing: -0.012em;
-	text-decoration: none;
+	display: grid;
+	place-items: center;
+	width: 44px;
+	height: 44px;
+	/* Keep the full tap area without increasing the header height. */
+	margin: -7px -4px;
 }
 
 .site-nav ul {
@@ -305,6 +297,12 @@ html[data-anim-speed="0"] .page-content > :not(.to-top-button) {
 
 .site-nav-link[aria-current="page"]::after {
 	background: var(--nav-active-underline);
+}
+
+.site-header__actions {
+	display: flex;
+	align-items: center;
+	gap: 1.5rem;
 }
 
 /* The serif option changes the reading text. Its letters are smaller than Inter's, so size them up. */
@@ -1010,38 +1008,6 @@ html[data-serif] .site-main figure:not(.source-quote) {
 
 .toc-link--nested {
 	padding-left: 0.85rem;
-}
-
-#to-top-btn {
-	position: fixed;
-	right: 1rem;
-	bottom: 1.5rem;
-	z-index: 30;
-	display: flex;
-	width: 2.5rem;
-	height: 2.5rem;
-	align-items: center;
-	justify-content: center;
-	transform: translateY(5rem);
-	border: 1px solid var(--color-rule);
-	border-radius: 50%;
-	background: var(--surface-overlay);
-	color: hsl(var(--theme-text));
-	opacity: 0;
-	backdrop-filter: blur(12px);
-	transition:
-		transform 200ms ease,
-		opacity 200ms ease,
-		border-color 160ms ease;
-}
-
-#to-top-btn[data-show="true"] {
-	transform: translateY(0);
-	opacity: 1;
-}
-
-#to-top-btn:hover {
-	border-color: var(--nav-active-underline);
 }
 
 @media (max-width: 699px) {

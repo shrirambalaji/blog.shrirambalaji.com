@@ -1,0 +1,104 @@
+import { expect, test } from "@playwright/test";
+
+for (const { width, colorScheme } of [
+	{ width: 1280, colorScheme: "dark" },
+	{ width: 360, colorScheme: "light" },
+] as const) {
+	test(`Enactor shows both cart constructors and their notes at ${width}px`, async ({
+		page,
+	}) => {
+		await page.setViewportSize({ width, height: 800 });
+		await page.emulateMedia({ colorScheme, reducedMotion: "reduce" });
+		await page.goto("/writing/posts/building-enactor");
+
+		const article = page.locator(".article-prose");
+		const source = article.locator("figure").filter({ hasText: "enactor/src/system.rs" });
+		await expect(source.getByText("If the inbox is empty, the task waits for a message.")).toBeVisible();
+
+		const examples = article
+			.locator("pre")
+			.filter({ hasText: /let cart = system\.spawn(_with)?\(/ });
+		await expect(examples).toHaveCount(2);
+		await expect(examples.first()).toContainText("system.spawn(Cart::new(cart_id))");
+		await expect(examples.first().locator(".scb-state-label")).toContainText("Rc<PriceList> is not Send");
+		await expect(examples.last()).toContainText("system.spawn_with(cart_id, Cart::new)");
+		await expect(examples.last().locator(".scb-state-label")).toHaveCount(0);
+		for (const example of await examples.all()) {
+			expect(await example.evaluate((pre) => pre.scrollWidth <= pre.clientWidth)).toBe(true);
+		}
+		const worker = article.locator("figure").filter({ hasText: "let worker = cx.control()" });
+		await expect(worker).toContainText(".spawn_with(cart_id, Cart::new)");
+		await expect(
+			worker.getByText("Skip the worker running this task.").first(),
+		).toBeVisible();
+		for (const snippet of [worker, article.locator("figure").filter({ hasText: "cart.tell(" })]) {
+			expect(
+				await snippet.locator("pre").evaluate((pre) => pre.scrollWidth <= pre.clientWidth),
+			).toBe(true);
+		}
+		expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+			width,
+		);
+	});
+
+	test(`Enactor connects the prose and notes to the Rust code at ${width}px`, async ({ page }) => {
+		await page.setViewportSize({ width, height: 800 });
+		await page.emulateMedia({ colorScheme });
+		await page.goto("/writing/posts/building-enactor");
+		const article = page.locator(".article-prose");
+		await expect(article).not.toContainText(/\[!(mention|link|annotate)\b/);
+
+		const activeLine = article.locator(".scb-mention-on").first();
+		for (const [mention, code] of [
+			["message-add", "Add(Book, u32)"],
+			["message-remove", "Remove(Book, u32)"],
+			["send-add", "cart.tell(Message::Add"],
+			["send-remove", "cart.tell(Message::Remove"],
+			["cart-worker", ".thread(worker)"],
+		]) {
+			await article.locator(`a[href="#mention:${mention}"]`).focus();
+			await expect(activeLine).toContainText(code);
+		}
+
+		await article.getByRole("link", { name: "adds a copy of Dune" }).hover();
+		await expect(activeLine).toContainText("Message::Add");
+		await article.getByRole("link", { name: "removes it", exact: true }).click();
+		await expect(activeLine).toContainText("Message::Remove");
+
+		const signature = article.locator("figure").filter({ hasText: "pub fn spawn_with" });
+		const notes = signature.locator(".scb-footnotes li");
+		await expect(notes).toHaveCount(2);
+		await expect(notes.first()).toContainText("A is the actor");
+		await expect(notes.last()).toContainText("D is the data we pass to the constructor");
+
+		await article.locator('a[href="#mention:cart-make"]').focus();
+		await expect(activeLine).toContainText("make: fn(D) -> A");
+
+		const main = "https://github.com/microsoft/oxidizer/blob/main/crates/";
+		await expect(article.locator('a[href^="https://docs.rs/enactor/"]')).toHaveCount(0);
+		await expect(
+			article.locator(`a[href^="https://github.com/microsoft/oxidizer/blob/"]:not([href^="${main}"])`),
+		).toHaveCount(0);
+		const sources: [string, string[]][] = [
+			["enactor/src/actor/mod.rs", ["Actor", "handle"]],
+			["enactor/src/message.rs", ["Message"]],
+			["enactor/src/actor/context.rs", ["Context"]],
+			["enactor/src/inbox/inbox.rs", ["recv"]],
+			["enactor/src/system.rs", ["ActorSystem", "new", "spawn", "spawn", "spawn_with", "builder"]],
+			["enactor/src/actor/actor_ref.rs", ["ActorRef", "tell", "tell", "ask", "drain"]],
+			["enactor/src/reply.rs", ["Reply", "send"]],
+			["arty/src/task/context.rs", ["control"]],
+			["arty/src/runtime/control.rs", ["workers"]],
+			["enactor/src/spawn.rs", ["thread", "spawn_with", "spawn_with", "SpawnedActor"]],
+			["thread_aware_core/src/thread_aware.rs", ["ThreadAware"]],
+		];
+		for (const [file, names] of sources) {
+			const links = article.locator(`pre a.scb-link[href^="${main}${file}#L"]`);
+			await expect(links).toHaveText(names);
+		}
+
+		const method = signature.getByRole("link", { name: "spawn_with", exact: true });
+		await method.focus();
+		await expect(signature.locator(".scb-api-card")).toContainText("Runs the constructor");
+	});
+}

@@ -8,11 +8,11 @@ function removeDupsAndLowerCase(array: string[]) {
 }
 
 const post = defineCollection({
-	loader: glob({ base: "./src/content/post", pattern: "**/*.{md,mdx}" }),
+	loader: glob({ base: "./src/content/post", pattern: ["**/*.{md,mdx}", "!reading/**"] }),
 	schema: ({ image }) =>
 		z.object({
-			title: z.string().max(60),
-			description: z.string().max(250),
+			title: z.string(),
+			description: z.string(),
 			publishDate: z.coerce.date(),
 			updatedDate: z.coerce.date().optional(),
 			readingTimeMinutes: z.number().int().positive().optional(),

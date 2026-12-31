@@ -4,6 +4,7 @@ import tailwindcss from "@tailwindcss/vite";
 import { defineConfig, fontProviders } from "astro/config";
 import fs from "fs";
 import codeblocks from "starlight-codeblocks/astro";
+import { devBlogEditorPlugin } from "./src/dev-editor/vite-plugin.ts";
 import { markdownOptions } from "./src/utils/markdown.mjs";
 
 // https://astro.build/config
@@ -117,7 +118,7 @@ export default defineConfig({
 		mdx({}),
 	],
 	vite: {
-		plugins: [tailwindcss(), rawFonts([".ttf"])],
+		plugins: [tailwindcss(), rawFonts([".ttf"]), devBlogEditorPlugin()],
 		optimizeDeps: {
 			exclude: ["@resvg/resvg-js"],
 		},

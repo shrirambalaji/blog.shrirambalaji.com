@@ -1,4 +1,6 @@
 ---
+import Signature from "@/assets/signature.svg";
+
 const navLinks = [
 	{ href: "https://www.shrirambalaji.com/#about", text: "About" },
 	{ href: "https://www.shrirambalaji.com/#projects", text: "Projects" },
@@ -8,41 +10,117 @@ const navLinks = [
 ];
 ---
 
-<div class="scroll-blur" aria-hidden="true"></div>
 <header class="site-header site-intro-fade site-intro-fade-header">
 	<div class="site-header__inner">
-		<a class="site-title-link" href="https://www.shrirambalaji.com/">Shriram Balaji</a>
-
-		<nav class="site-nav" aria-label="Primary">
-			<ul>
-				{
-					navLinks.map((link) => (
-						<li>
-							<a
-								class="site-nav-link"
-								href={link.href}
-								aria-current={link.current ? "page" : undefined}
-							>
-								{link.text}
-							</a>
-						</li>
-					))
-				}
-			</ul>
-		</nav>
-
-		<button
-			id="mobile-menu-button"
-			class="mobile-menu-button"
-			type="button"
-			aria-label="Open navigation"
-			aria-controls="mobile-menu"
-			aria-expanded="false"
+		<a
+			class="site-title-link"
+			href="https://www.shrirambalaji.com/"
+			aria-label="Shriram Balaji"
+			transition:persist
 		>
-			Menu
-		</button>
+			<Signature class="signature" data-intro aria-hidden="true" />
+		</a>
+
+		<div class="site-header__actions">
+			<nav class="site-nav" aria-label="Primary">
+				<ul>
+					{
+						navLinks.map((link) => (
+							<li>
+								<a
+									class="site-nav-link"
+									href={link.href}
+									aria-current={link.current ? "page" : undefined}
+								>
+									{link.text}
+								</a>
+							</li>
+						))
+					}
+				</ul>
+			</nav>
+
+			<button
+				id="mobile-menu-button"
+				class="mobile-menu-button"
+				type="button"
+				aria-label="Open navigation"
+				aria-controls="mobile-menu"
+				aria-expanded="false"
+			>
+				Menu
+			</button>
+		</div>
 	</div>
 </header>
+
+<style>
+	.signature {
+		width: clamp(24px, 4vw, 29px);
+		height: auto;
+		color: light-dark(#625095, #bcb0e9);
+		/* Nudge up so the optical mass of "sb" aligns with the nav text instead of the ascender box. */
+		transform: translateY(-0.1875rem);
+	}
+
+	@media (prefers-reduced-motion: no-preference) {
+		.signature :global(path) {
+			stroke-dasharray: 1 1.1;
+		}
+
+		.signature[data-intro] :global(path:first-child) {
+			animation: sign 720ms linear 200ms backwards;
+		}
+
+		.signature[data-intro] :global(path:last-child) {
+			animation: sign 980ms linear 1020ms backwards;
+		}
+	}
+
+	@keyframes sign {
+		from {
+			stroke-dashoffset: 1.05;
+		}
+		to {
+			stroke-dashoffset: 0;
+		}
+	}
+</style>
+
+<script>
+	const title = document.querySelector(".site-title-link");
+	const signature = title?.querySelector(".signature");
+	const replay = matchMedia(
+		"(hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference)",
+	);
+
+	// Astro can restart CSS animations when it moves the link to the next page.
+	document.addEventListener("astro:before-swap", () => signature?.removeAttribute("data-intro"), {
+		once: true,
+	});
+
+	function replayStroke(stroke: Element, start: number, erased: number, draw: number, end: number) {
+		const duration = 3000;
+		stroke.animate(
+			[
+				{ strokeDashoffset: 0, offset: start / duration },
+				{ strokeDashoffset: 1.05, offset: erased / duration },
+				{ strokeDashoffset: 1.05, offset: draw / duration },
+				{ strokeDashoffset: 0, offset: end / duration },
+			],
+			{ duration },
+		);
+	}
+
+	title?.addEventListener("pointerenter", () => {
+		if (!replay.matches || !signature || signature.getAnimations({ subtree: true }).length) return;
+
+		// Erase B first, then write S and B with a short pause between them.
+		const [s, b] = signature.querySelectorAll("path");
+		replayStroke(b, 0, 570, 2020, 3000);
+		replayStroke(s, 620, 1050, 1200, 1920);
+	});
+</script>
 
 <script>
 	const initializeMenuButton = () => {
