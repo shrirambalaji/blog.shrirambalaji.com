@@ -1,5 +1,14 @@
 {
 	"$schema": "https://openapi.vercel.sh/vercel.json",
+	"headers": [
+		{
+			"source": "/drafts/:path*",
+			"headers": [
+				{ "key": "X-Robots-Tag", "value": "noindex, nofollow, noarchive" },
+				{ "key": "Referrer-Policy", "value": "no-referrer" }
+			]
+		}
+	],
 	"redirects": [
 		{
 			"source": "/",

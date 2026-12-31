@@ -15,9 +15,12 @@ const post = defineCollection({
 			description: z.string().max(250),
 			publishDate: z.coerce.date(),
 			updatedDate: z.coerce.date().optional(),
+			readingTimeMinutes: z.number().int().positive().optional(),
 			coverImage: z
 				.object({
 					src: image(),
+					lightSrc: image().optional(),
+					themeFilter: z.boolean().optional(),
 					alt: z.string(),
 					contain: z.boolean().optional(),
 					border: z.boolean().optional(),
@@ -25,6 +28,7 @@ const post = defineCollection({
 				})
 				.optional(),
 			draft: z.boolean().default(false),
+			shareDraft: z.boolean().default(false),
 			tags: z.array(z.string()).default([]).transform(removeDupsAndLowerCase),
 			ogImage: z.string().optional(),
 			series: z.string().optional(),

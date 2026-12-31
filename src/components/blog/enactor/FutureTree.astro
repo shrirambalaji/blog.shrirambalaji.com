@@ -1,0 +1,620 @@
+---
+import Reload from "@coolicons/svg/line/round/undo.svg";
+
+interface TreeNode {
+	id: string;
+	label: string;
+	sub?: string;
+	x: number;
+	y: number;
+	w: number;
+	h: number;
+	kind: "executor" | "root" | "branch" | "leaf";
+}
+
+interface TreeEdge {
+	id: string;
+	from: string;
+	to: string;
+}
+
+const nodes: TreeNode[] = [
+	{ id: "exec", label: "Executor", x: 270, y: 22, w: 96, h: 28, kind: "executor" },
+	{ id: "task", label: "Task", x: 270, y: 98, w: 112, h: 38, kind: "root" },
+	{ id: "fut-a", label: "Future", x: 158, y: 186, w: 106, h: 36, kind: "branch" },
+	{ id: "fut-b", label: "Future", x: 382, y: 186, w: 106, h: 36, kind: "branch" },
+	{ id: "leaf-1", label: "Leaf future", x: 90, y: 274, w: 108, h: 36, kind: "leaf" },
+	{ id: "leaf-2", label: "Leaf future", x: 226, y: 274, w: 108, h: 36, kind: "leaf" },
+	{ id: "leaf-3", label: "Leaf future", x: 382, y: 274, w: 108, h: 36, kind: "leaf" },
+];
+
+const byId = Object.fromEntries(nodes.map((n) => [n.id, n]));
+
+const edges: TreeEdge[] = [
+	{ id: "exec-task", from: "exec", to: "task" },
+	{ id: "task-fut-a", from: "task", to: "fut-a" },
+	{ id: "task-fut-b", from: "task", to: "fut-b" },
+	{ id: "fut-a-leaf-1", from: "fut-a", to: "leaf-1" },
+	{ id: "fut-a-leaf-2", from: "fut-a", to: "leaf-2" },
+	{ id: "fut-b-leaf-3", from: "fut-b", to: "leaf-3" },
+];
+
+function edgePath(fromId: string, toId: string): string {
+	const a = byId[fromId];
+	const b = byId[toId];
+	const x1 = a.x;
+	const y1 = a.y + a.h / 2 + 2;
+	const x2 = b.x;
+	const y2 = b.y - b.h / 2 - 4;
+	if (Math.abs(x1 - x2) < 1) {
+		return `M ${x1} ${y1} L ${x2} ${y2}`;
+	}
+	const midY = (y1 + y2) / 2;
+	return `M ${x1} ${y1} C ${x1} ${midY}, ${x2} ${midY}, ${x2} ${y2}`;
+}
+---
+
+<figure class="future-tree not-prose">
+	<future-tree-viz data-blog-sound data-blog-motion>
+		<div
+			class="stage"
+			role="img"
+			aria-label="An executor polls the root task, which polls down through a child future to a leaf future at the bottom of the tree."
+		>
+			<svg viewBox="0 0 540 314" width="100%" aria-hidden="true">
+				<!-- Base edges -->
+				<g class="edges-base">
+					{edges.map((e) => <path class="edge-base" d={edgePath(e.from, e.to)} />)}
+				</g>
+
+				<!-- Active lit edges (animated stroke-dashoffset) -->
+				<g class="edges-active">
+					{
+						edges.map((e) => (
+							<path
+								class="edge-lit"
+								data-edge={e.id}
+								d={edgePath(e.from, e.to)}
+							/>
+						))
+					}
+				</g>
+
+				<!-- Small poll() annotation on the root stem -->
+				<text class="stem-label" x="284" y="62">poll()</text>
+				<text class="root-note" x="338" y="102">root</text>
+
+				<!-- Tree nodes -->
+				{
+					nodes.map((n) => (
+						<g
+							class:list={["node", `node--${n.kind}`]}
+							data-node={n.id}
+							style={`transform-origin: ${n.x}px ${n.y}px`}
+							tabindex={n.kind === "leaf" ? "0" : undefined}
+							role={n.kind === "leaf" ? "button" : undefined}
+							aria-label={n.kind === "leaf" ? `Poll down to ${n.label}` : undefined}
+						>
+							{n.kind === "leaf" && (
+								<rect
+									class="bop-ring"
+									x={n.x - n.w / 2}
+									y={n.y - n.h / 2}
+									width={n.w}
+									height={n.h}
+									rx="8"
+								/>
+							)}
+							<rect
+								class="box"
+								x={n.x - n.w / 2}
+								y={n.y - n.h / 2}
+								width={n.w}
+								height={n.h}
+								rx={n.kind === "executor" ? "7" : "8"}
+							/>
+							<rect
+								class="box-fill"
+								x={n.x - n.w / 2}
+								y={n.y - n.h / 2}
+								width={n.w}
+								height={n.h}
+								rx={n.kind === "executor" ? "7" : "8"}
+							/>
+							<text class="node-label" x={n.x} y={n.y + 4.5}>
+								{n.label}
+							</text>
+						</g>
+					))
+				}
+
+				<!-- Traveling poll dot -->
+				<circle class="pulse-dot" r="4.5" cx="270" cy="38" />
+			</svg>
+		</div>
+
+		<div class="controls">
+			<button type="button" class="replay-btn" hidden>
+				<Reload width="16" height="16" aria-hidden="true" />
+				<span>Replay</span>
+			</button>
+			<span class="hint">Click any leaf to poll</span>
+		</div>
+	</future-tree-viz>
+</figure>
+
+<style>
+	.future-tree {
+		container-type: inline-size;
+		margin: 1.5rem 0 1.75rem;
+	}
+
+	future-tree-viz {
+		position: relative;
+		display: block;
+	}
+
+	.stage {
+		max-width: 34rem;
+		margin-inline: auto;
+		font: 450 0.875rem/1.2 var(--font-sans);
+	}
+
+	svg {
+		display: block;
+		width: 100%;
+		height: auto;
+		overflow: visible;
+	}
+
+	.edge-base {
+		fill: none;
+		stroke: currentColor;
+		stroke-width: 1.25;
+		stroke-dasharray: 3 4.5;
+		stroke-linecap: round;
+		opacity: 0.26;
+	}
+
+	.edge-lit {
+		fill: none;
+		stroke: var(--diagram-blue);
+		stroke-width: 1.75;
+		stroke-linecap: round;
+		opacity: 0;
+	}
+
+	.stem-label,
+	.root-note {
+		font-family: var(--font-mono);
+		font-size: 0.71875rem;
+		fill: var(--color-muted);
+		opacity: 0.85;
+	}
+
+	.node {
+		color: light-dark(#242434, #e2e2ee);
+	}
+
+	.node--executor {
+		color: light-dark(#525268, #a7a7c2);
+	}
+
+	.node--root {
+		color: var(--diagram-blue);
+	}
+
+	.node--leaf {
+		cursor: pointer;
+	}
+
+	.node--leaf:focus,
+	.node--leaf:focus-visible {
+		outline: none;
+	}
+
+	.node--leaf:focus-visible .box {
+		stroke: var(--diagram-amber);
+		stroke-width: 1.75;
+	}
+
+	.box {
+		fill: var(--diagram-surface);
+		stroke: var(--diagram-border);
+		stroke-width: 1.25;
+		transition:
+			stroke 160ms cubic-bezier(0.23, 1, 0.32, 1),
+			fill 160ms ease;
+	}
+
+	.node--root .box {
+		fill: var(--diagram-blue-fill);
+		stroke: color-mix(in srgb, var(--diagram-blue) 82%, transparent);
+	}
+
+	.box-fill {
+		fill: currentColor;
+		opacity: 0;
+		pointer-events: none;
+	}
+
+	.bop-ring {
+		fill: none;
+		stroke: var(--diagram-amber);
+		stroke-width: 1.5;
+		opacity: 0;
+		pointer-events: none;
+	}
+
+	.node-label {
+		text-anchor: middle;
+		fill: currentColor;
+		font-size: 0.8125rem;
+		font-weight: 500;
+		pointer-events: none;
+		user-select: none;
+		transition: fill 160ms ease;
+	}
+
+	.node--executor .node-label {
+		font-size: 0.75rem;
+		font-weight: 500;
+	}
+
+	.node--root .node-label {
+		font-weight: 600;
+	}
+
+	.node[data-lit="true"] {
+		color: var(--diagram-blue);
+	}
+
+	.node[data-lit="true"] .box {
+		fill: var(--diagram-blue-fill);
+		stroke: currentColor;
+	}
+
+	.node--leaf[data-bop="true"] {
+		color: var(--diagram-amber);
+	}
+
+	.node--leaf[data-bop="true"] .box {
+		fill: var(--diagram-amber-fill);
+		stroke: currentColor;
+		stroke-width: 1.5;
+	}
+
+	.pulse-dot {
+		fill: var(--diagram-blue);
+		stroke: var(--color-paper-strong);
+		stroke-width: 2.5;
+		paint-order: stroke;
+		opacity: 0;
+		pointer-events: none;
+		will-change: transform, opacity;
+	}
+
+	.controls {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		margin-top: 0.25rem;
+		min-height: 2rem;
+	}
+
+	.replay-btn:not([hidden]) {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.25rem;
+		min-height: 36px;
+		padding: 0;
+		border: 0;
+		background: transparent;
+		font: 450 0.8125rem/1 var(--font-sans);
+		color: color-mix(in srgb, currentColor 80%, transparent);
+		cursor: pointer;
+		transition: transform 150ms cubic-bezier(0.23, 1, 0.32, 1);
+	}
+
+	.replay-btn:active {
+		transform: scale(0.96);
+	}
+
+	.replay-btn:focus-visible {
+		outline: 2px solid currentColor;
+		outline-offset: 2px;
+	}
+
+	.hint {
+		font: 400 0.75rem/1 var(--font-sans);
+		color: var(--color-muted);
+		opacity: 0.72;
+	}
+
+	:global(html[data-anim-speed="0"]) .replay-btn {
+		display: none;
+	}
+
+	@media (hover: hover) and (pointer: fine) {
+		.replay-btn:hover {
+			text-decoration: underline;
+			text-underline-offset: 0.2em;
+		}
+
+		.node--leaf:hover .box {
+			stroke: var(--diagram-amber);
+		}
+	}
+
+	@container (width < 24rem) {
+		.node-label {
+			font-size: 0.75rem;
+		}
+		.stem-label,
+		.root-note {
+			font-size: 0.65625rem;
+		}
+	}
+</style>
+
+<script>
+	import { getEffectiveSpeed, isMotionDisabled, onMotionChange, playSound } from "@/utils/reader-prefs";
+
+	const PATHS: Record<string, { nodes: string[]; edges: string[] }> = {
+		"leaf-1": {
+			nodes: ["exec", "task", "fut-a", "leaf-1"],
+			edges: ["exec-task", "task-fut-a", "fut-a-leaf-1"],
+		},
+		"leaf-2": {
+			nodes: ["exec", "task", "fut-a", "leaf-2"],
+			edges: ["exec-task", "task-fut-a", "fut-a-leaf-2"],
+		},
+		"leaf-3": {
+			nodes: ["exec", "task", "fut-b", "leaf-3"],
+			edges: ["exec-task", "task-fut-b", "fut-b-leaf-3"],
+		},
+	};
+
+	class FutureTreeViz extends HTMLElement {
+		private observer = new IntersectionObserver(
+			([entry]) => {
+				if (entry.intersectionRatio >= 0.75) {
+					this.observer.disconnect();
+					this.runCascade(this.activeLeaf, false);
+				}
+			},
+			{ threshold: 0.75 },
+		);
+		private events?: AbortController;
+		private timers: number[] = [];
+		private rafId?: number;
+		private activeLeaf = "leaf-1";
+
+		connectedCallback() {
+			this.events = new AbortController();
+			const { signal } = this.events;
+
+			const replayBtn = this.querySelector<HTMLButtonElement>(".replay-btn")!;
+			replayBtn.hidden = false;
+			replayBtn.addEventListener("click", () => this.runCascade(this.activeLeaf, true), { signal });
+
+			this.querySelectorAll<SVGGElement>(".node--leaf").forEach((leaf) => {
+				const id = leaf.dataset.node!;
+				leaf.addEventListener("click", () => this.runCascade(id, true), { signal });
+				leaf.addEventListener(
+					"keydown",
+					(e) => {
+						if (e.key === "Enter" || e.key === " ") {
+							e.preventDefault();
+							this.runCascade(id, true);
+						}
+					},
+					{ signal },
+				);
+			});
+
+			this.closest("details")?.addEventListener("toggle", this.onToggle, { signal });
+			onMotionChange((speed) => {
+				if (speed === 0) {
+					this.renderStillEndState(this.activeLeaf);
+				} else if (this.closest("details")?.open !== false) {
+					this.runCascade(this.activeLeaf, false);
+				}
+			}, signal);
+			this.onToggle();
+		}
+
+		disconnectedCallback() {
+			this.events?.abort();
+			this.observer.disconnect();
+			this.clearTimers();
+		}
+
+		private onToggle = () => {
+			this.observer.disconnect();
+			this.clearTimers();
+			if (this.closest("details")?.open !== false) {
+				if (isMotionDisabled()) {
+					this.renderStillEndState(this.activeLeaf);
+				} else {
+					this.observer.observe(this);
+				}
+			}
+		};
+
+		private clearTimers() {
+			for (const id of this.timers) window.clearTimeout(id);
+			this.timers = [];
+			if (this.rafId) {
+				cancelAnimationFrame(this.rafId);
+				this.rafId = undefined;
+			}
+			for (const anim of this.getAnimations({ subtree: true })) anim.cancel();
+		}
+
+		private resetVisuals = () => {
+			this.clearTimers();
+			this.querySelectorAll<SVGGElement>(".node").forEach((n) => {
+				delete n.dataset.lit;
+				delete n.dataset.bop;
+			});
+			this.querySelectorAll<SVGPathElement>(".edge-lit").forEach((p) => {
+				p.style.opacity = "0";
+				p.style.strokeDasharray = "";
+				p.style.strokeDashoffset = "";
+			});
+			const dot = this.querySelector<SVGCircleElement>(".pulse-dot");
+			if (dot) {
+				dot.style.opacity = "0";
+				dot.style.transform = "";
+			}
+		};
+
+		private renderStillEndState(leafId: string) {
+			this.activeLeaf = leafId;
+			this.resetVisuals();
+			const plan = PATHS[leafId] ?? PATHS["leaf-1"];
+			for (const nodeId of plan.nodes) {
+				const node = this.querySelector<SVGGElement>(`[data-node="${nodeId}"]`);
+				if (!node) continue;
+				if (nodeId === leafId) node.dataset.bop = "true";
+				else if (nodeId !== "exec") node.dataset.lit = "true";
+			}
+			for (const edgeId of plan.edges) {
+				const edgeEl = this.querySelector<SVGPathElement>(`[data-edge="${edgeId}"]`);
+				if (!edgeEl) continue;
+				edgeEl.style.strokeDasharray = "none";
+				edgeEl.style.strokeDashoffset = "0";
+				edgeEl.style.opacity = "0.9";
+			}
+		}
+
+		private schedule(ms: number, fn: () => void) {
+			this.timers.push(window.setTimeout(fn, ms));
+		}
+
+		private animateEdge(
+			edgeEl: SVGPathElement,
+			dot: SVGCircleElement,
+			speed: number,
+			onArrive: () => void,
+		) {
+			const len = edgeEl.getTotalLength();
+			// Constant velocity (~220 viewBox units/sec at rate=1) so short vertical and long curved edges move evenly.
+			const duration = Math.max(120, len / (0.22 * speed));
+
+			edgeEl.style.strokeDasharray = `${len}`;
+			edgeEl.style.strokeDashoffset = `${len}`;
+			edgeEl.style.opacity = "0.9";
+
+			const startPt = edgeEl.getPointAtLength(0);
+			dot.setAttribute("cx", "0");
+			dot.setAttribute("cy", "0");
+			dot.style.transform = `translate3d(${startPt.x}px, ${startPt.y}px, 0)`;
+			dot.style.opacity = "0";
+
+			const startTime = performance.now();
+			const tick = (now: number) => {
+				const t = Math.min(1, (now - startTime) / duration);
+				// Keep the glowing line tip and traveling dot locked to the exact same linear progress.
+				edgeEl.style.strokeDashoffset = `${len * (1 - t)}`;
+				const pt = edgeEl.getPointAtLength(t * len);
+				dot.style.transform = `translate3d(${pt.x}px, ${pt.y}px, 0)`;
+				const alpha = Math.min(1, t / 0.14, (1 - t) / 0.14);
+				dot.style.opacity = `${Math.max(0, alpha)}`;
+
+				if (t < 1) {
+					this.rafId = requestAnimationFrame(tick);
+				} else {
+					edgeEl.style.strokeDashoffset = "0";
+					dot.style.opacity = "0";
+					this.rafId = undefined;
+					onArrive();
+				}
+			};
+			this.rafId = requestAnimationFrame(tick);
+		}
+
+		private runCascade(leafId: string, withSound: boolean) {
+			const speed = getEffectiveSpeed();
+			if (speed === 0) {
+				this.renderStillEndState(leafId);
+				if (withSound) playSound("ready", { emphasis: "subtle", volume: 0.24 });
+				return;
+			}
+
+			this.activeLeaf = leafId;
+			this.resetVisuals();
+
+			const plan = PATHS[leafId] ?? PATHS["leaf-1"];
+			const dot = this.querySelector<SVGCircleElement>(".pulse-dot")!;
+			const ease = "cubic-bezier(0.23, 1, 0.32, 1)";
+			// Uniform brief dwell on each node before the poll continues down the next edge.
+			const nodeDwell = 85 / speed;
+
+			const pulseNode = (nodeId: string, isLeaf: boolean) => {
+				const node = this.querySelector<SVGGElement>(`[data-node="${nodeId}"]`);
+				if (!node) return;
+				if (isLeaf) {
+					node.dataset.bop = "true";
+				} else if (nodeId !== "exec") {
+					node.dataset.lit = "true";
+				}
+
+				const fill = node.querySelector<SVGRectElement>(".box-fill");
+				if (fill) {
+					fill.animate(
+						[{ opacity: 0 }, { opacity: isLeaf ? 0.24 : 0.18, offset: 0.25 }, { opacity: 0 }],
+						{ duration: (isLeaf ? 380 : 280) / speed, easing: ease },
+					);
+				}
+
+				node.animate(
+					[
+						{ transform: "scale(1)" },
+						{ transform: isLeaf ? "scale(1.06)" : "scale(1.03)", offset: 0.32 },
+						{ transform: "scale(1)" },
+					],
+					{ duration: (isLeaf ? 280 : 210) / speed, easing: ease },
+				);
+
+				if (isLeaf) {
+					const ring = node.querySelector<SVGRectElement>(".bop-ring");
+					if (ring) {
+						ring.style.transformOrigin = node.style.transformOrigin;
+						ring.animate(
+							[
+								{ transform: "scale(1)", opacity: 0.55 },
+								{ transform: "scale(1.14, 1.28)", opacity: 0 },
+							],
+							{ duration: 360 / speed, easing: ease },
+						);
+					}
+				}
+			};
+
+			const stepSounds: Array<() => void> = [
+				() => playSound("tap", { emphasis: "subtle", volume: 0.2 }),
+				() => playSound("tap", { volume: 0.26 }),
+				() => playSound("tap", { volume: 0.3 }),
+				() => playSound("ready", { emphasis: "subtle", volume: 0.24 }),
+			];
+
+			const visit = (index: number) => {
+				const isLeaf = index === plan.nodes.length - 1;
+				pulseNode(plan.nodes[index], isLeaf);
+				if (withSound) stepSounds[index]?.();
+
+				if (isLeaf) return;
+				const edgeEl = this.querySelector<SVGPathElement>(`[data-edge="${plan.edges[index]}"]`)!;
+				this.schedule(nodeDwell, () => {
+					this.animateEdge(edgeEl, dot, speed, () => visit(index + 1));
+				});
+			};
+
+			visit(0);
+		}
+	}
+
+	customElements.define("future-tree-viz", FutureTreeViz);
+</script>

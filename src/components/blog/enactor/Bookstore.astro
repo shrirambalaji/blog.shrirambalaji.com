@@ -1,0 +1,200 @@
+---
+import Register from "../../../assets/bookstore/cash-register.svg";
+import Librarian from "../../../assets/bookstore/librarian-books.svg";
+import IdleLibrarian from "../../../assets/bookstore/librarian-idle.svg";
+import Cashier from "../../../assets/bookstore/person-checkout.svg";
+import Customers from "../../../assets/bookstore/queue-shortening.svg";
+
+interface Props {
+	scene: "pool" | "queue";
+}
+
+const { scene } = Astro.props;
+const pool = scene === "pool";
+const caption = pool
+	? "Async worker 1 is pinned to Core 1. Async worker 2 is pinned to Core 2."
+	: "In Arty, the tasks in line must wait for Async worker 1, even when Async worker 2 is free.";
+---
+
+<figure class="bookstore not-prose">
+	<div class:list={["scene", scene]}>
+		{
+			pool && (
+				<div class="brace">
+					Thread pool
+					<svg aria-hidden="true" viewBox="0 0 300 18" preserveAspectRatio="none">
+						<path d="M1 17 Q1 7 12 7 H138 Q150 7 150 1 Q150 7 162 7 H288 Q299 7 299 17" />
+					</svg>
+				</div>
+			)
+		}
+		{
+			[Cashier, pool ? Librarian : IdleLibrarian].map((Seller, i) => (
+				<>
+					{pool && <div class="note">Async worker {i + 1}</div>}
+					<div class="counter">
+						<Seller class="seller" />
+						<Register class="register" />
+						<svg class="desk" aria-hidden="true" viewBox="0 0 202 50" preserveAspectRatio="none">
+							<path d="M9 11L10 44Q104 45 192 44L192 11" fill="light-dark(#f1d5b4, #a28069)" />
+							<path d="M3 3Q114 1 199 3L199 12Q83 11 3 12Z" fill="light-dark(#fff0da, #deaf8f)" />
+							<path d="M17 19v17M23 19v17M29 19v17M175 19v17M181 19v17M187 19v17" opacity=".35" />
+						</svg>
+						<div class="desk-label">Core {i + 1}</div>
+					</div>
+					{!pool && (
+						<div class:list={["note", { idle: i === 1 }]}>
+							{i === 0 ? "Async worker 1 busy" : "Async worker 2 idle"}
+						</div>
+					)}
+					{!pool && i === 0 && (
+						<>
+							<div class="line">
+								<svg aria-hidden="true" viewBox="0 0 42 18" preserveAspectRatio="none">
+									<path d="M40 9Q23 10 2 9M10 2 2 9l8 7" />
+								</svg>
+								<Customers class="customers" />
+							</div>
+							<div class="note">Ready tasks</div>
+						</>
+					)}
+				</>
+			))
+		}
+	</div>
+	<figcaption>{caption}</figcaption>
+</figure>
+
+<style>
+	.bookstore {
+		--blue: var(--diagram-blue);
+		container-type: inline-size;
+		margin: 2rem 0;
+		font: 0.875rem/1.4 var(--font-sans);
+		font-variant-numeric: tabular-nums;
+		text-align: center;
+	}
+	.scene {
+		display: grid;
+		justify-items: center;
+		align-items: end;
+		row-gap: 0.25rem;
+		margin-inline: auto;
+	}
+	.pool {
+		grid-template-columns: 1fr 1fr;
+		max-width: 535px;
+	}
+	.brace {
+		grid-column: 1 / -1;
+		width: 54%;
+		color: var(--blue);
+		font-weight: 600;
+	}
+	.brace svg,
+	.line > svg:first-child {
+		display: block;
+		fill: none;
+		stroke: currentColor;
+		stroke-width: 1.5;
+		stroke-linecap: round;
+		stroke-linejoin: round;
+	}
+	.brace svg {
+		width: 100%;
+		height: 18px;
+		margin-top: 5px;
+	}
+	.note {
+		font-weight: 500;
+		text-wrap: balance;
+		align-self: start;
+		grid-row: 2;
+	}
+	.counter {
+		position: relative;
+		width: min(90%, clamp(124px, 28cqi, 198px));
+		aspect-ratio: 1.43;
+		color: light-dark(#28222a, #15131f);
+	}
+	.counter :global(.seller) {
+		position: absolute;
+		bottom: 31%;
+		left: 10%;
+		height: 69%;
+		width: 55%;
+	}
+	.counter :global(.register) {
+		position: absolute;
+		width: 28%;
+		bottom: 31%;
+		right: 9%;
+	}
+	.desk {
+		position: absolute;
+		inset: auto 0 0;
+		width: 100%;
+		height: 35.4%;
+		stroke: currentColor;
+		stroke-linecap: round;
+		stroke-linejoin: round;
+		stroke-width: 2.35;
+	}
+	.desk-label {
+		position: absolute;
+		inset: auto 0 4.5%;
+		height: 22%;
+		display: grid;
+		place-items: center;
+		font-size: clamp(0.6875rem, 2cqi, 0.875rem);
+		font-weight: 600;
+	}
+	.queue {
+		grid-template-columns: 32% 36% 32%;
+		max-width: 640px;
+		font-size: 0.8125rem;
+	}
+	.queue .counter {
+		width: min(96%, 170px);
+	}
+	.line,
+	.line + .note {
+		justify-self: start;
+		width: min(90%, 184px);
+	}
+	.line {
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		gap: 2%;
+		padding-bottom: 2px;
+	}
+	.line > svg:first-child {
+		width: 15%;
+		height: 15px;
+	}
+	.line :global(.customers) {
+		width: 80%;
+	}
+	.idle {
+		color: var(--color-muted);
+	}
+	figcaption {
+		margin: 1rem auto 0;
+		max-width: 34rem;
+		line-height: 1.55;
+		text-wrap: balance;
+	}
+	@container (max-width: 30rem) {
+		.scene,
+		figcaption {
+			font-size: 0.8125rem;
+		}
+		.queue .note {
+			font-size: 0.75rem;
+		}
+		.queue .desk-label {
+			font-size: 0.625rem;
+		}
+	}
+</style>

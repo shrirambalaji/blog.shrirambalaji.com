@@ -1,0 +1,834 @@
+---
+---
+
+<div class="floating-controls not-prose" role="region" aria-label="Reading controls">
+	<div class="menu-hint-callout" data-visible="false" aria-hidden="true">
+		<span class="menu-hint-label">right here</span>
+		<svg
+			class="menu-hint-arrow"
+			width="52"
+			height="44"
+			viewBox="0 0 54 46"
+			fill="none"
+			stroke="currentColor"
+			stroke-width="1.6"
+			stroke-linecap="round"
+			stroke-linejoin="round"
+		>
+			<path class="hint-stem" pathLength="1" d="M 4 8 C 24 4, 41 15, 43 40"></path>
+			<path class="hint-head" pathLength="1" d="M 35 33 L 43 41 L 49 32"></path>
+		</svg>
+	</div>
+	<div class="reader-pill">
+		<div class="speed-control">
+			<button
+				type="button"
+				class="reader-pill-btn speed-toggle"
+				aria-label="Animation speed: 1x"
+				aria-haspopup="true"
+				aria-expanded="false"
+				aria-controls="speed-menu"
+				title="Animation speed"
+				data-speed="1"
+				hidden
+			>
+				<span class="speed-label">1x</span>
+			</button>
+			<div
+				id="speed-menu"
+				class="speed-popover"
+				role="radiogroup"
+				aria-label="Animation speed"
+				data-open="false"
+			>
+				<button type="button" role="radio" class="speed-option" data-value="0" aria-checked="false" title="No animations (still end states)">0x</button>
+				<button type="button" role="radio" class="speed-option" data-value="0.5" aria-checked="false" title="Half speed">0.5x</button>
+				<button type="button" role="radio" class="speed-option" data-value="1" aria-checked="true" title="Normal speed">1x</button>
+				<button type="button" role="radio" class="speed-option" data-value="2" aria-checked="false" title="Double speed">2x</button>
+			</div>
+		</div>
+		<button
+			type="button"
+			class="reader-pill-btn sound-toggle"
+			aria-label="Mute site sounds"
+			aria-pressed="false"
+			title="Mute site sounds"
+			hidden
+		>
+			<svg
+				class="sound-icon sound-icon--on"
+				width="14"
+				height="14"
+				viewBox="0 0 24 24"
+				fill="none"
+				stroke="currentColor"
+				stroke-width="2"
+				stroke-linecap="round"
+				stroke-linejoin="round"
+				aria-hidden="true"
+			>
+				<polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+				<path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
+				<path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>
+			</svg>
+			<svg
+				class="sound-icon sound-icon--off"
+				width="14"
+				height="14"
+				viewBox="0 0 24 24"
+				fill="none"
+				stroke="currentColor"
+				stroke-width="2"
+				stroke-linecap="round"
+				stroke-linejoin="round"
+				aria-hidden="true"
+			>
+				<polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+				<line x1="22" y1="9" x2="16" y2="15"></line>
+				<line x1="16" y1="9" x2="22" y2="15"></line>
+			</svg>
+		</button>
+		<button
+			type="button"
+			class="reader-pill-btn font-toggle"
+			aria-label="Toggle serif font"
+			aria-pressed="false"
+			title="Toggle serif font"
+		>
+			Aa
+		</button>
+		<button
+			type="button"
+			class="reader-pill-btn theme-toggle-btn"
+			aria-label="Toggle color theme"
+			title="Toggle color theme"
+		>
+			<svg
+				class="theme-icon theme-icon--sun"
+				width="14"
+				height="14"
+				viewBox="0 0 24 24"
+				fill="none"
+				stroke="currentColor"
+				stroke-width="2"
+				stroke-linecap="round"
+				stroke-linejoin="round"
+				aria-hidden="true"
+			>
+				<circle cx="12" cy="12" r="4"></circle>
+				<path d="M12 2v2"></path>
+				<path d="M12 20v2"></path>
+				<path d="m4.93 4.93 1.41 1.41"></path>
+				<path d="m17.66 17.66 1.41 1.41"></path>
+				<path d="M2 12h2"></path>
+				<path d="M20 12h2"></path>
+				<path d="m6.34 17.66-1.41 1.41"></path>
+				<path d="m19.07 4.93-1.41 1.41"></path>
+			</svg>
+			<svg
+				class="theme-icon theme-icon--moon"
+				width="14"
+				height="14"
+				viewBox="0 0 24 24"
+				fill="none"
+				stroke="currentColor"
+				stroke-width="2"
+				stroke-linecap="round"
+				stroke-linejoin="round"
+				aria-hidden="true"
+			>
+				<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"></path>
+			</svg>
+		</button>
+	</div>
+
+	<button
+		id="to-top-btn"
+		type="button"
+		class="to-top-button"
+		aria-label="Back to Top"
+		title="Back to top"
+		data-show="false"
+		tabindex="-1"
+	>
+		<svg
+			width="16"
+			height="16"
+			viewBox="0 0 24 24"
+			fill="none"
+			stroke="currentColor"
+			stroke-width="2.2"
+			stroke-linecap="round"
+			stroke-linejoin="round"
+			aria-hidden="true"
+			focusable="false"
+		>
+			<path d="m18 15-6-6-6 6"></path>
+		</svg>
+	</button>
+</div>
+
+<style>
+	.floating-controls {
+		--fc-ease: cubic-bezier(0.23, 1, 0.32, 1);
+		--fc-surface: light-dark(rgba(255, 255, 255, 0.88), rgba(24, 24, 34, 0.84));
+		--fc-surface-hover: light-dark(rgba(255, 255, 255, 0.98), rgba(34, 34, 48, 0.94));
+		--fc-ring: light-dark(rgba(17, 17, 24, 0.11), rgba(234, 234, 240, 0.14));
+		--fc-sep: light-dark(rgba(17, 17, 24, 0.09), rgba(234, 234, 240, 0.11));
+		--fc-active-bg: light-dark(rgba(98, 80, 149, 0.12), rgba(188, 176, 233, 0.16));
+		--fc-active-fg: light-dark(#524083, #d7cff7);
+		--fc-shadow: light-dark(rgba(17, 17, 24, 0.12), rgba(0, 0, 0, 0.55));
+		position: fixed;
+		right: max(1.25rem, env(safe-area-inset-right));
+		bottom: max(1.25rem, env(safe-area-inset-bottom));
+		z-index: 40;
+		display: inline-flex;
+		align-items: center;
+		gap: 8px;
+	}
+
+	.menu-hint-callout {
+		position: absolute;
+		right: 46px;
+		bottom: calc(100% + 6px);
+		display: inline-flex;
+		align-items: flex-start;
+		gap: 3px;
+		color: light-dark(rgba(17, 17, 24, 0.38), rgba(224, 224, 235, 0.38));
+		pointer-events: none;
+		user-select: none;
+		opacity: 0;
+		transform: translateY(4px);
+		transition:
+			opacity 220ms var(--fc-ease),
+			transform 220ms var(--fc-ease);
+	}
+
+	.menu-hint-callout[data-visible="true"] {
+		opacity: 1;
+		transform: translateY(0);
+	}
+
+	.menu-hint-label {
+		margin-top: -2px;
+		font-family: var(--font-hand);
+		font-size: 0.9375rem;
+		font-weight: 400;
+		letter-spacing: 0;
+		line-height: 1.15;
+		white-space: nowrap;
+		opacity: 0;
+		transform: translateY(3px) rotate(-2deg);
+		transition:
+			opacity 240ms var(--fc-ease) 100ms,
+			transform 240ms var(--fc-ease) 100ms;
+	}
+
+	.menu-hint-callout[data-visible="true"] .menu-hint-label {
+		opacity: 0.9;
+		transform: translateY(0) rotate(-2deg);
+	}
+
+	.menu-hint-arrow {
+		display: block;
+		flex-shrink: 0;
+		overflow: visible;
+	}
+
+	.menu-hint-arrow path {
+		stroke-dasharray: 1 1.1;
+		stroke-dashoffset: 1.05;
+	}
+
+	.menu-hint-callout[data-visible="true"] .hint-stem {
+		animation: hint-draw calc(520ms / var(--anim-speed, 1)) var(--fc-ease) 40ms forwards;
+	}
+
+	.menu-hint-callout[data-visible="true"] .hint-head {
+		animation: hint-draw calc(220ms / var(--anim-speed, 1)) var(--fc-ease)
+			calc(440ms / var(--anim-speed, 1)) forwards;
+	}
+
+	@keyframes hint-draw {
+		from {
+			stroke-dashoffset: 1.05;
+		}
+		to {
+			stroke-dashoffset: 0;
+		}
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.menu-hint-callout,
+		.menu-hint-label {
+			transform: none;
+			transition: opacity 140ms ease;
+		}
+		.menu-hint-arrow path {
+			stroke-dasharray: none;
+			stroke-dashoffset: 0;
+			animation: none;
+		}
+	}
+
+	:global(html[data-anim-speed="0"]) .menu-hint-callout,
+	:global(html[data-anim-speed="0"]) .menu-hint-label {
+		transform: none;
+		transition: opacity 140ms ease;
+	}
+
+	:global(html[data-anim-speed="0"]) .menu-hint-arrow path {
+		stroke-dasharray: none;
+		stroke-dashoffset: 0;
+		animation: none;
+	}
+
+	.reader-pill {
+		display: inline-flex;
+		align-items: center;
+		gap: 2px;
+		height: 38px;
+		padding: 3px;
+		border-radius: 999px;
+		background: var(--fc-surface);
+		backdrop-filter: blur(14px) saturate(1.2);
+		-webkit-backdrop-filter: blur(14px) saturate(1.2);
+		box-shadow:
+			0 0 0 1px var(--fc-ring),
+			0 8px 24px -6px var(--fc-shadow);
+	}
+
+	.reader-pill-btn {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		height: 32px;
+		min-width: 34px;
+		padding: 0 11px;
+		border: 0;
+		border-radius: 999px;
+		background: transparent;
+		color: hsl(var(--theme-text));
+		cursor: pointer;
+		user-select: none;
+		-webkit-user-select: none;
+		transition:
+			transform 140ms var(--fc-ease),
+			background-color 130ms ease,
+			color 130ms ease;
+	}
+
+	.reader-pill-btn[hidden] {
+		display: none;
+	}
+
+	.reader-pill-btn:active {
+		transform: scale(0.95);
+	}
+
+	.reader-pill-btn:focus-visible,
+	.to-top-button:focus-visible {
+		outline: 2px solid light-dark(#625095, #bcb0e9);
+		outline-offset: 2px;
+	}
+
+	.speed-control {
+		position: relative;
+		display: inline-flex;
+		align-items: center;
+	}
+
+	.speed-control:has(> .speed-toggle[hidden]) {
+		display: none;
+	}
+
+	/* Fixed width keeps pill geometry rock-steady as label changes across 0x, 0.5x, 1x, 2x. */
+	.speed-toggle {
+		width: 46px;
+		min-width: 46px;
+		padding: 0;
+		font-family: var(--font-mono);
+		font-size: 0.75rem;
+		font-weight: 560;
+		font-variant-numeric: tabular-nums;
+		letter-spacing: -0.02em;
+		line-height: 1;
+	}
+
+	.speed-toggle[data-speed="2"],
+	.speed-toggle[data-speed="0.5"],
+	.speed-toggle[data-speed="0"],
+	.speed-toggle[aria-expanded="true"] {
+		background: var(--fc-active-bg);
+		color: var(--fc-active-fg);
+	}
+
+	.speed-popover {
+		position: absolute;
+		bottom: calc(100% + 10px);
+		left: -3px;
+		display: inline-flex;
+		align-items: center;
+		gap: 2px;
+		height: 36px;
+		padding: 3px;
+		border-radius: 999px;
+		background: var(--fc-surface);
+		backdrop-filter: blur(14px) saturate(1.2);
+		-webkit-backdrop-filter: blur(14px) saturate(1.2);
+		box-shadow:
+			0 0 0 1px var(--fc-ring),
+			0 10px 26px -6px var(--fc-shadow);
+		transform-origin: bottom left;
+		opacity: 0;
+		transform: translateY(4px) scale(0.94);
+		pointer-events: none;
+		visibility: hidden;
+		transition:
+			opacity 150ms var(--fc-ease),
+			transform 150ms var(--fc-ease),
+			visibility 150ms;
+	}
+
+	.speed-popover[data-open="true"] {
+		opacity: 1;
+		transform: translateY(0) scale(1);
+		pointer-events: auto;
+		visibility: visible;
+	}
+
+	.speed-option {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		height: 30px;
+		min-width: 38px;
+		padding: 0 9px;
+		border: 0;
+		border-radius: 999px;
+		background: transparent;
+		color: var(--color-muted);
+		font-family: var(--font-mono);
+		font-size: 0.75rem;
+		font-weight: 540;
+		font-variant-numeric: tabular-nums;
+		letter-spacing: -0.02em;
+		line-height: 1;
+		cursor: pointer;
+		white-space: nowrap;
+		transition:
+			transform 140ms var(--fc-ease),
+			background-color 120ms ease,
+			color 120ms ease;
+	}
+
+	.speed-option:active {
+		transform: scale(0.95);
+	}
+
+	.speed-option:focus-visible {
+		outline: 2px solid light-dark(#625095, #bcb0e9);
+		outline-offset: 1px;
+	}
+
+	.speed-option[aria-checked="true"] {
+		background: var(--fc-active-bg);
+		color: var(--fc-active-fg);
+		font-weight: 600;
+	}
+
+	.sound-toggle {
+		width: 34px;
+		padding: 0;
+	}
+
+	.sound-toggle[aria-pressed="true"] {
+		background: var(--fc-active-bg);
+		color: var(--fc-active-fg);
+	}
+
+	.sound-icon {
+		display: block;
+		flex-shrink: 0;
+	}
+
+	.sound-icon--off {
+		display: none;
+	}
+
+	:global(html[data-sound-muted]) .sound-icon--on {
+		display: none;
+	}
+
+	:global(html[data-sound-muted]) .sound-icon--off {
+		display: block;
+	}
+
+	.font-toggle {
+		font-family: Georgia, ui-serif, serif;
+		font-size: 0.875rem;
+		font-weight: 500;
+		line-height: 1;
+	}
+
+	.font-toggle[aria-pressed="true"] {
+		background: var(--fc-active-bg);
+		color: var(--fc-active-fg);
+	}
+
+	.theme-toggle-btn {
+		width: 34px;
+		padding: 0;
+	}
+
+	.theme-icon {
+		display: block;
+		flex-shrink: 0;
+	}
+
+	/* Show sun in light mode, moon in dark mode (matches html.dark before JS runs). */
+	.theme-icon--moon {
+		display: none;
+	}
+
+	:global(html.dark) .theme-icon--sun {
+		display: none;
+	}
+
+	:global(html.dark) .theme-icon--moon {
+		display: block;
+	}
+
+	.to-top-button {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		width: 38px;
+		height: 38px;
+		flex: 0 0 38px;
+		padding: 0;
+		border: 0;
+		border-radius: 999px;
+		background: var(--fc-surface);
+		color: hsl(var(--theme-text));
+		backdrop-filter: blur(14px) saturate(1.2);
+		-webkit-backdrop-filter: blur(14px) saturate(1.2);
+		box-shadow:
+			0 0 0 1px var(--fc-ring),
+			0 8px 24px -6px var(--fc-shadow);
+		cursor: pointer;
+		transition:
+			width 180ms var(--fc-ease),
+			flex-basis 180ms var(--fc-ease),
+			margin-left 180ms var(--fc-ease),
+			opacity 160ms var(--fc-ease),
+			transform 180ms var(--fc-ease),
+			background-color 140ms ease;
+	}
+
+	.to-top-button[data-show="false"] {
+		width: 0;
+		flex-basis: 0;
+		margin-left: -8px;
+		opacity: 0;
+		transform: scale(0.84);
+		pointer-events: none;
+		overflow: hidden;
+		box-shadow: none;
+	}
+
+	.to-top-button[data-show="true"] {
+		opacity: 1;
+		transform: scale(1);
+	}
+
+	.to-top-button[data-show="true"]:active {
+		transform: scale(0.94);
+	}
+
+	@media (hover: hover) and (pointer: fine) {
+		.reader-pill-btn:not([aria-pressed="true"]):not([aria-expanded="true"]):not([data-speed="2"]):not([data-speed="0.5"]):not([data-speed="0"]):hover,
+		.speed-option:not([aria-checked="true"]):hover {
+			background: light-dark(rgba(17, 17, 24, 0.06), rgba(234, 234, 240, 0.09));
+			color: hsl(var(--theme-text));
+		}
+
+		.to-top-button:hover {
+			background: var(--fc-surface-hover);
+		}
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.reader-pill-btn,
+		.to-top-button {
+			transition: opacity 100ms ease;
+		}
+
+		.reader-pill-btn:active,
+		.to-top-button[data-show="true"]:active {
+			transform: none;
+		}
+	}
+
+	:global(html[data-anim-speed="0"]) .reader-pill-btn,
+	:global(html[data-anim-speed="0"]) .to-top-button {
+		transition: opacity 100ms ease;
+	}
+
+	:global(html[data-anim-speed="0"]) .reader-pill-btn:active,
+	:global(html[data-anim-speed="0"]) .to-top-button[data-show="true"]:active {
+		transform: none;
+	}
+</style>
+
+<script>
+	import {
+		getAnimSpeed,
+		isSoundMuted,
+		onMotionChange,
+		onSoundChange,
+		parseAnimSpeed,
+		playSound,
+		setAnimSpeed,
+		syncSoundEngine,
+		toggleSoundMuted,
+		type AnimSpeed,
+	} from "@/utils/reader-prefs";
+
+	let scrollObserver: IntersectionObserver | undefined;
+	let scrollCleanup: (() => void) | undefined;
+	let hintDismissTimer: number | undefined;
+	let hintAcknowledged = false;
+
+	const setSpeedMenuOpen = (open: boolean) => {
+		const menu = document.getElementById("speed-menu");
+		const toggle = document.querySelector<HTMLButtonElement>(".speed-toggle");
+		if (menu) menu.dataset.open = String(open);
+		if (toggle) toggle.setAttribute("aria-expanded", String(open));
+	};
+
+	const hideMenuHint = () => {
+		window.clearTimeout(hintDismissTimer);
+		hintDismissTimer = undefined;
+		document.querySelectorAll<HTMLElement>(".menu-hint-callout").forEach((el) => {
+			el.dataset.visible = "false";
+		});
+	};
+
+	const showMenuHint = (force = false) => {
+		if (hintAcknowledged && !force) return;
+		const callout = document.querySelector<HTMLElement>(".menu-hint-callout");
+		if (!callout) return;
+
+		// Restart path draw cleanly when entering view or re-triggered on hover/click.
+		callout.dataset.visible = "false";
+		void callout.offsetWidth;
+		callout.dataset.visible = "true";
+
+		window.clearTimeout(hintDismissTimer);
+		// Stay visible while reading the section; only auto-fade after a generous idle timeout.
+		hintDismissTimer = window.setTimeout(() => {
+			hideMenuHint();
+		}, 9000);
+	};
+
+	const speedLabel = (speed: AnimSpeed) => (speed === 0.5 ? "0.5x" : `${speed}x`);
+
+	const syncPageCapabilities = () => {
+		const hasMotion = Boolean(document.querySelector("[data-blog-motion]"));
+		const hasSound = Boolean(document.querySelector("[data-blog-sound]"));
+
+		document.querySelectorAll<HTMLElement>(".speed-toggle").forEach((el) => {
+			el.hidden = !hasMotion;
+		});
+		document.querySelectorAll<HTMLElement>(".sound-toggle").forEach((el) => {
+			el.hidden = !hasSound;
+		});
+	};
+
+	const syncStates = () => {
+		syncPageCapabilities();
+		syncSoundEngine();
+
+		const speed = getAnimSpeed();
+		document.querySelectorAll<HTMLButtonElement>(".speed-toggle").forEach((btn) => {
+			btn.dataset.speed = String(speed);
+			const label = btn.querySelector(".speed-label");
+			if (label) label.textContent = speedLabel(speed);
+			const text = `Animation speed: ${speedLabel(speed)}`;
+			btn.setAttribute("aria-label", text);
+			btn.setAttribute("title", text);
+		});
+		document.querySelectorAll<HTMLButtonElement>(".speed-option").forEach((opt) => {
+			const selected = opt.dataset.value === String(speed);
+			opt.setAttribute("aria-checked", String(selected));
+		});
+
+		const muted = isSoundMuted();
+		document.querySelectorAll<HTMLButtonElement>(".sound-toggle").forEach((btn) => {
+			btn.setAttribute("aria-pressed", String(muted));
+			const text = muted ? "Unmute site sounds" : "Mute site sounds";
+			btn.setAttribute("aria-label", text);
+			btn.setAttribute("title", text);
+		});
+
+		const serif = document.documentElement.hasAttribute("data-serif");
+		document.querySelectorAll<HTMLButtonElement>(".font-toggle").forEach((btn) => {
+			btn.setAttribute("aria-pressed", String(serif));
+		});
+
+		const isDark = document.documentElement.classList.contains("dark");
+		document.querySelectorAll<HTMLButtonElement>(".theme-toggle-btn").forEach((btn) => {
+			btn.setAttribute("aria-label", isDark ? "Switch to light theme" : "Switch to dark theme");
+			btn.setAttribute("title", isDark ? "Switch to light theme" : "Switch to dark theme");
+		});
+	};
+
+	const setTopVisible = (show: boolean) => {
+		const btn = document.getElementById("to-top-btn");
+		if (!btn) return;
+		btn.dataset.show = String(show);
+		btn.tabIndex = show ? 0 : -1;
+	};
+
+	const bindScrollWatcher = () => {
+		scrollObserver?.disconnect();
+		scrollObserver = undefined;
+		scrollCleanup?.();
+		scrollCleanup = undefined;
+
+		const hero = document.getElementById("blog-hero");
+		if (hero) {
+			scrollObserver = new IntersectionObserver((entries) => {
+				for (const entry of entries) {
+					setTopVisible(!entry.isIntersecting);
+				}
+			});
+			scrollObserver.observe(hero);
+		} else {
+			const onScroll = () => setTopVisible(window.scrollY > 320);
+			onScroll();
+			window.addEventListener("scroll", onScroll, { passive: true });
+			scrollCleanup = () => window.removeEventListener("scroll", onScroll);
+		}
+	};
+
+	if (!(window as unknown as { __floatingControlsBound?: boolean }).__floatingControlsBound) {
+		(window as unknown as { __floatingControlsBound?: boolean }).__floatingControlsBound = true;
+
+		document.addEventListener("click", async (event) => {
+			const target = event.target instanceof Element ? event.target : null;
+			if (!target) return;
+
+			if (target.closest(".reader-pill")) {
+				hintAcknowledged = true;
+				hideMenuHint();
+			}
+
+			const speedOption = target.closest<HTMLButtonElement>(".speed-option");
+			if (speedOption) {
+				const parsed = parseAnimSpeed(speedOption.dataset.value);
+				if (parsed !== null) {
+					setAnimSpeed(parsed);
+					playSound("tap", { volume: 0.24 });
+				}
+				setSpeedMenuOpen(false);
+				syncStates();
+				return;
+			}
+
+			const speedBtn = target.closest<HTMLButtonElement>(".speed-toggle");
+			if (speedBtn) {
+				const isOpen = speedBtn.getAttribute("aria-expanded") === "true";
+				setSpeedMenuOpen(!isOpen);
+				return;
+			}
+
+			if (!target.closest(".speed-control")) {
+				setSpeedMenuOpen(false);
+			}
+
+			const soundBtn = target.closest<HTMLButtonElement>(".sound-toggle");
+			if (soundBtn) {
+				const muted = toggleSoundMuted();
+				if (!muted) playSound("tap", { volume: 0.24 });
+				syncStates();
+				return;
+			}
+
+			const fontBtn = target.closest<HTMLButtonElement>(".font-toggle");
+			if (fontBtn) {
+				const serif = fontBtn.getAttribute("aria-pressed") !== "true";
+				fontBtn.setAttribute("aria-pressed", String(serif));
+				localStorage.setItem("font", serif ? "serif" : "sans");
+				if (serif) {
+					const serifFamily =
+						getComputedStyle(document.documentElement)
+							.getPropertyValue("--font-source-serif-4")
+							.split(",")[0]
+							?.trim() || "serif";
+					await Promise.race([
+						document.fonts.load(`1em ${serifFamily}`).catch(() => {}),
+						new Promise((resolve) => setTimeout(resolve, 600)),
+					]);
+				}
+				document.documentElement.toggleAttribute(
+					"data-serif",
+					fontBtn.getAttribute("aria-pressed") === "true",
+				);
+				syncStates();
+				return;
+			}
+
+			const themeBtn = target.closest<HTMLButtonElement>(".theme-toggle-btn");
+			if (themeBtn) {
+				const nextTheme = document.documentElement.classList.contains("dark") ? "light" : "dark";
+				document.dispatchEvent(new CustomEvent("theme-change", { detail: { theme: nextTheme } }));
+				syncStates();
+				return;
+			}
+
+			if (target.closest("#to-top-btn")) {
+				const instant = getAnimSpeed() === 0;
+				document.documentElement.scrollTo({ top: 0, behavior: instant ? "auto" : "smooth" });
+			}
+		});
+
+		document.addEventListener("keydown", (event) => {
+			const menu = document.getElementById("speed-menu");
+			if (!menu || menu.dataset.open !== "true") return;
+			if (event.key === "Escape") {
+				setSpeedMenuOpen(false);
+				document.querySelector<HTMLButtonElement>(".speed-toggle")?.focus();
+				return;
+			}
+			if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
+				const options = Array.from(menu.querySelectorAll<HTMLButtonElement>(".speed-option"));
+				const idx = options.indexOf(document.activeElement as HTMLButtonElement);
+				if (idx === -1) return;
+				event.preventDefault();
+				const next = options[(idx + (event.key === "ArrowRight" ? 1 : -1) + options.length) % options.length];
+				next?.focus();
+			}
+		});
+
+		document.addEventListener("floating-menu-hint-show", (event) => {
+			const force = Boolean((event as CustomEvent<{ force?: boolean }>).detail?.force);
+			showMenuHint(force);
+		});
+		document.addEventListener("floating-menu-hint-hide", hideMenuHint);
+		document.addEventListener("theme-change", syncStates);
+		onMotionChange(syncStates);
+		onSoundChange(syncStates);
+		document.addEventListener("astro:page-load", () => {
+			hintAcknowledged = false;
+			setSpeedMenuOpen(false);
+			hideMenuHint();
+			syncStates();
+			bindScrollWatcher();
+		});
+	}
+
+	syncStates();
+	bindScrollWatcher();
+</script>

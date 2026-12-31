@@ -1,0 +1,118 @@
+---
+// A question in the reader's voice, asked by Ferris. The paragraph after it gives the answer.
+// Artwork: built by scripts/build-ferris.mjs from the 3D Ferris on the Enactor cover image.
+// Ferris is by Karen Rustad Tölva (rustacean.net, CC0).
+import Curious from "../../assets/ferris/curious.webp";
+import GotIt from "../../assets/ferris/gotit.webp";
+import Skeptical from "../../assets/ferris/skeptical.webp";
+import Worried from "../../assets/ferris/worried.webp";
+import Tip from "../../assets/ferris/tip.webp";
+
+const MOODS = {
+	tip: { art: Tip, label: "Ferris' tip" },
+	curious: { art: Curious, label: "Ferris asks" },
+	skeptical: { art: Skeptical, label: "Ferris doubts" },
+	worried: { art: Worried, label: "Ferris worries" },
+	gotit: { art: GotIt, label: "Ferris gets it" },
+};
+
+interface Props {
+	mood?: keyof typeof MOODS;
+	label?: string;
+	summary?: boolean;
+}
+
+const { mood = "curious", label, summary = false } = Astro.props;
+const { art, label: moodLabel } = MOODS[mood];
+const Box = summary ? "span" : "div";
+---
+
+<Box class:list={["ferris-asks not-prose", { summary }]}>
+	<img src={art.src} width={art.width} height={art.height} alt="" loading="lazy" decoding="async" />
+	<Box class="words">
+		<span class="label">{label ?? moodLabel}</span>
+		<Box class="question"><slot /></Box>
+	</Box>
+</Box>
+
+<style>
+	.ferris-asks {
+		display: flex;
+		align-items: center;
+		gap: 1rem;
+		margin: 1.75rem 0;
+		border-radius: 0.75rem;
+		background: var(--ferris-panel);
+		padding: 1rem;
+		container-type: inline-size;
+	}
+	.ferris-asks.summary {
+		padding: 0;
+		margin: 0;
+	}
+	.ferris-asks > img {
+		flex: none;
+		width: 4.25rem;
+		height: auto;
+		margin: 0;
+	}
+	.words {
+		min-width: 0;
+	}
+	.label {
+		display: block;
+		margin: 0 0 0.25rem;
+		color: var(--color-muted);
+		font-family: var(--font-mono);
+		font-size: 0.6875rem;
+		font-weight: 500;
+		letter-spacing: 0.09em;
+		line-height: 1.4;
+		text-transform: uppercase;
+	}
+	.question,
+	.question :global(p) {
+		display: block;
+		font-weight: 400;
+		margin: 0;
+		font-size: 1rem;
+		letter-spacing: -0.01em;
+		line-height: 1.55;
+		text-wrap: pretty;
+	}
+	.question :global(code) {
+		color: var(--color-ember);
+		font-family: var(--font-mono);
+		font-size: 0.875em;
+		font-weight: 500;
+		letter-spacing: 0;
+	}
+	@media (max-width: 30rem) {
+		.ferris-asks {
+			display: grid;
+			grid-template-columns: 1.75rem 1fr;
+			gap: 0.5rem;
+		}
+		.ferris-asks > img {
+			width: 1.75rem;
+			height: 1.5rem;
+			object-fit: contain;
+			/* Center the face, allowing for the symbol above it. */
+			translate: 0 -0.1875rem;
+		}
+		.words {
+			display: contents;
+		}
+		.label {
+			margin: 0;
+			padding-right: 1.5rem;
+		}
+		.question {
+			grid-column: 1 / -1;
+			min-width: 0;
+		}
+		.question :global(code) {
+			white-space: nowrap;
+		}
+	}
+</style>

@@ -1,0 +1,257 @@
+---
+import "./cache-diagrams.css";
+
+const nodes = [1, 2];
+const localPath = "M125 0V88";
+const remotePath = "M125 0V26Q125 44 143 44H357Q375 44 375 62V88";
+---
+
+<figure class="cache-diagram locality not-prose" data-blog-sound data-blog-motion>
+	<div class="choices" role="group" aria-label="Start Task 1 on">
+		<span aria-hidden="true">Start Task 1 on</span>
+		{
+			nodes.map((id) => (
+				<label>
+					<input type="radio" name="task-worker" value={id} checked={id === 1} />
+					Worker {id}
+				</label>
+			))
+		}
+	</div>
+
+	<div class="machine" aria-hidden="true">
+		{
+			nodes.map((id) => (
+				<div class="node">
+					<div class="name">NUMA node {id}</div>
+					<div class="layer memory">
+						Main memory
+						{id === 1 && <strong>Task 1’s data</strong>}
+					</div>
+					<div class="layer worker">
+						Worker {id}
+						<strong>Running Task 1</strong>
+						<span>Idle</span>
+					</div>
+				</div>
+			))
+		}
+		<div class="route">
+			<svg viewBox="0 0 500 88" preserveAspectRatio="none">
+				<path class="clearance" d={remotePath}></path>
+				{
+					[localPath, remotePath].map((d) => (
+						<g>
+							<path d={d} />
+							<circle class="pulse" r="0.1" style={`offset-path: path("${d}")`} />
+						</g>
+					))
+				}
+			</svg>
+			<svg class="head" width="14" height="9" viewBox="0 0 14 9">
+				<path d="M1 1l6 6 6-6"></path>
+			</svg>
+		</div>
+	</div>
+
+	<figcaption aria-live="polite" aria-atomic="true">
+		<span><strong>Local read.</strong> Worker 1 gets the data from memory on its own node.</span>
+		<span><strong>Remote read.</strong> The data crosses from Node 1 to Worker 2 on Node 2.</span>
+	</figcaption>
+</figure>
+
+<script>
+	import { getEffectiveSpeed, onMotionChange, playDiagramArrival, playDiagramTap } from "@/utils/reader-prefs";
+
+	document.addEventListener("astro:page-load", () => {
+		for (const figure of document.querySelectorAll<HTMLElement>(".locality")) {
+			const options = figure.querySelector<HTMLElement>(".choices")!;
+			const pulses = figure.querySelectorAll<SVGCircleElement>(".pulse");
+			let flight: Animation | undefined;
+			onMotionChange((speed) => {
+				if (speed === 0) {
+					flight?.cancel();
+					flight = undefined;
+				} else if (flight) {
+					flight.playbackRate = getEffectiveSpeed(speed);
+				}
+			});
+			options.onchange = ({ target }) => {
+				if (!(target instanceof HTMLInputElement)) return;
+				const remote = target.value === "2";
+				const speed = getEffectiveSpeed();
+				playDiagramTap();
+				flight?.cancel();
+				if (speed === 0) return;
+				const pulse = pulses[remote ? 1 : 0];
+				const routePath = pulse.previousElementSibling as SVGPathElement | null;
+				// Constant speed along both paths (~180 units/sec at rate=1) so the longer cross-node path takes proportionally longer.
+				const duration = routePath ? Math.round(routePath.getTotalLength() / 0.18) : remote ? 1750 : 500;
+				flight = pulse.animate(
+					[
+						{ offsetDistance: "0%", opacity: 0 },
+						{ opacity: 1, offset: 0.08 },
+						{ opacity: 1, offset: 0.92 },
+						{ offsetDistance: "100%", opacity: 0 },
+					],
+					{ duration, easing: "linear" },
+				);
+				flight.playbackRate = speed;
+				flight.onfinish = () => playDiagramArrival(figure);
+			};
+		}
+	});
+</script>
+
+<style>
+	.choices {
+		display: flex;
+		align-items: center;
+		flex-wrap: wrap;
+		gap: 0 1.25rem;
+		margin-bottom: 1rem;
+	}
+	.choices span {
+		font-weight: 550;
+	}
+	label {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.4em;
+		min-height: 44px;
+		cursor: pointer;
+		white-space: nowrap;
+	}
+	input {
+		width: 1em;
+		height: 1em;
+		accent-color: var(--blue);
+		cursor: pointer;
+		scroll-margin-top: 5rem;
+	}
+	@media (hover: hover) {
+		label:hover {
+			text-decoration: underline;
+			text-underline-offset: 0.2em;
+		}
+	}
+	@container (max-width: 22rem) {
+		.choices span {
+			width: 100%;
+			text-align: left;
+		}
+	}
+	.machine {
+		--gap: clamp(0.75rem, 3cqi, 1.5rem);
+		--inset: clamp(0.5rem, 2.5cqi, 1.25rem);
+		display: grid;
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		grid-template-rows: auto auto 88px auto;
+		column-gap: var(--gap);
+		overflow: clip;
+	}
+	.node {
+		grid-column: 1;
+		grid-row: 1 / -1;
+		display: grid;
+		grid-template-rows: subgrid;
+		padding: var(--inset);
+		border: 1px dashed var(--edge);
+		border-radius: 1rem;
+	}
+	.node:nth-child(2) {
+		grid-column: 2;
+	}
+	.name {
+		text-align: left;
+		font-weight: 550;
+		margin-bottom: var(--inset);
+	}
+	.layer {
+		min-height: 4.25rem;
+		align-content: center;
+		color: var(--color-muted);
+		background: none;
+	}
+	.worker {
+		grid-row: 4;
+	}
+	.layer strong {
+		font-weight: 550;
+	}
+	.worker strong,
+	.route g:last-child,
+	.clearance {
+		display: none;
+	}
+	.locality:has([value="1"]:checked) .node:first-child .worker strong,
+	.locality:has([value="2"]:checked) .node:nth-child(2) .worker strong,
+	.locality:has([value="2"]:checked) .route g:last-child,
+	.locality:has([value="2"]:checked) .clearance {
+		display: block;
+	}
+	.locality:has([value="1"]:checked) .node:first-child .worker span,
+	.locality:has([value="2"]:checked) .node:nth-child(2) .worker span,
+	.locality:has([value="2"]:checked) .route g:first-of-type {
+		display: none;
+	}
+	.node:first-child .memory,
+	.locality:has([value="1"]:checked) .node:first-child .worker,
+	.locality:has([value="2"]:checked) .node:nth-child(2) .worker {
+		color: var(--diagram-blue);
+		background: var(--diagram-blue-fill);
+		border-color: color-mix(in srgb, var(--diagram-blue) 75%, transparent);
+	}
+	label:has(:checked) {
+		color: var(--blue);
+	}
+	.route {
+		grid-area: 3 / 1 / 4 / -1;
+		margin-inline: calc(-0.5 * var(--gap));
+		margin-block: 5px;
+		position: relative;
+		color: var(--blue);
+	}
+	.route svg:first-child {
+		width: 100%;
+		height: 100%;
+		position: absolute;
+		inset: 0;
+		overflow: visible;
+	}
+	.route path {
+		vector-effect: non-scaling-stroke;
+	}
+	.clearance {
+		stroke: var(--color-paper-strong);
+		stroke-width: 10;
+	}
+	.pulse {
+		stroke-width: 7;
+		vector-effect: non-scaling-stroke;
+		opacity: 0;
+	}
+	.head {
+		position: absolute;
+		bottom: -2px;
+		left: 25%;
+		transform: translateX(-50%);
+	}
+	.locality:has([value="2"]:checked) .head {
+		left: 75%;
+	}
+	figcaption {
+		display: grid;
+		margin-top: 1rem;
+		text-wrap: balance;
+		line-height: 1.6;
+	}
+	figcaption span {
+		grid-area: 1 / 1;
+		visibility: hidden;
+	}
+	.locality:has([value="1"]:checked) figcaption span:first-child,
+	.locality:has([value="2"]:checked) figcaption span:last-child {
+		visibility: visible;
+	}
+</style>

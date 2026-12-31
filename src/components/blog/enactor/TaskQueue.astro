@@ -1,0 +1,372 @@
+---
+// Each worker is a line: an OS thread pinned to a core. Tasks are beads that can't leave their line.
+// Arty's ThreadPool gives new tasks to the workers in turn. See `Placement` in
+// crates/arty/src/runtime/thread_pool.rs.
+import Cpu from "@coolicons/svg/line/round/cpu.svg";
+import Reload from "@coolicons/svg/line/round/undo.svg";
+import "./cache-diagrams.css";
+---
+
+<task-queue class="not-prose" data-blog-sound data-blog-motion>
+	<figure class="cache-diagram">
+		<div class="threads">
+			{
+				[1, 2].map((id) => (
+					<div class="worker">
+						<span class="name">Worker {id}</span>
+						<div class="thread" aria-hidden="true">
+							<svg class="spot" viewBox="0 0 40 40">
+								<circle class="track" cx="20" cy="20" r="19" />
+								<circle class="progress" cx="20" cy="20" r="19" pathLength="1" />
+							</svg>
+						</div>
+						<span class="core-label">
+							<Cpu aria-hidden="true" /> Core {id}
+						</span>
+					</div>
+				))
+			}
+		</div>
+		<figcaption aria-live="polite" aria-atomic="true">
+			Spawn three tasks. Where does the third one go?
+		</figcaption>
+		<div class="controls" hidden>
+			<button type="button" class="spawn">Spawn a task</button>
+			<button type="button" class="reset" aria-label="Reset" title="Reset" disabled>
+				<Reload width="16" height="16" aria-hidden="true" />
+			</button>
+		</div>
+	</figure>
+</task-queue>
+
+<script>
+	import { getEffectiveSpeed, isMotionDisabled, onMotionChange, playDiagramArrival, playDiagramTap } from "@/utils/reader-prefs";
+
+	const MAX_WAITING = 3;
+	// Task 1 runs long, so Worker 2 is free while Task 3 still waits behind it.
+	const RUN_TIMES = [7000, 2200, 3600, 2200];
+
+	class TaskQueue extends HTMLElement {
+		private stop?: () => void;
+
+		connectedCallback() {
+			const workers = [...this.querySelectorAll<HTMLElement>(".worker")].map((row) => ({
+				name: row.querySelector(".name")!.textContent,
+				thread: row.querySelector<HTMLElement>(".thread")!,
+				progress: row.querySelector<SVGCircleElement>(".progress")!,
+				// The first task is running. The others wait behind it.
+				tasks: [] as HTMLElement[],
+			}));
+			type Worker = (typeof workers)[number];
+			const caption = this.querySelector("figcaption")!;
+			const prompt = caption.textContent;
+			const spawn = this.querySelector<HTMLButtonElement>(".spawn")!;
+			const reset = this.querySelector<HTMLButtonElement>(".reset")!;
+			let spawned = 0;
+
+			const update = (event?: string) => {
+				spawn.disabled = workers[spawned % workers.length].tasks.length > MAX_WAITING;
+				reset.disabled = !spawned;
+				const free = workers.find(({ tasks }) => !tasks.length);
+				const behind = workers.find(({ tasks }) => tasks.length > 1);
+				if (!spawned) caption.textContent = prompt;
+				else if (free && behind) {
+					caption.textContent = `${free.name} is free, but Task ${behind.tasks[1].textContent} stays on ${behind.name}.`;
+				} else if (workers.every(({ tasks }) => !tasks.length)) {
+					caption.textContent = "Every task finished on the worker where it started.";
+				} else if (event) caption.textContent = event;
+			};
+
+			const line = ({ tasks }: Worker) =>
+				tasks.forEach((task, place) => task.style.setProperty("--place", String(place)));
+
+			const clear = () => {
+				workers.forEach((worker) => {
+					worker.progress.getAnimations().forEach((animation) => animation.cancel());
+					worker.progress.style.strokeDashoffset = "";
+					worker.tasks = [];
+				});
+				this.querySelectorAll(".task").forEach((task) => task.remove());
+				spawned = 0;
+				update();
+			};
+
+			const placeStaticBead = (worker: Worker, label: string, state: "running" | "waiting") => {
+				const task = document.createElement("span");
+				task.className = "task";
+				task.textContent = label;
+				task.dataset.instant = "true";
+				task.dataset.state = state;
+				worker.tasks.push(task);
+				worker.thread.append(task);
+				line(worker);
+			};
+
+			// Still end-state snapshot for 0x: Task 2 already finished on Worker 2, while Task 3 stays stuck behind Task 1 on Worker 1.
+			const renderStillEndState = () => {
+				clear();
+				spawned = 3;
+				placeStaticBead(workers[0], "1", "running");
+				placeStaticBead(workers[0], "3", "waiting");
+				workers[0].progress.style.strokeDashoffset = "0.42";
+				update();
+			};
+
+			const work = async (worker: Worker) => {
+				const [task] = worker.tasks;
+				if (!task) return;
+				task.dataset.state = "running";
+				const speed = getEffectiveSpeed();
+				if (speed === 0) {
+					worker.progress.style.strokeDashoffset = "0.42";
+					return;
+				}
+				const anim = worker.progress.animate([{ strokeDashoffset: 1 }, { strokeDashoffset: 0 }], {
+					duration: RUN_TIMES[(Number(task.textContent) - 1) % RUN_TIMES.length],
+				});
+				anim.playbackRate = speed;
+				try {
+					await anim.finished;
+				} catch {
+					return; // Reset or speed=0 cancelled this task.
+				}
+				playDiagramArrival(this);
+				worker.tasks.shift();
+				task.dataset.state = "done";
+				setTimeout(() => task.remove(), 200);
+				line(worker);
+				void work(worker);
+				update();
+			};
+
+			spawn.onclick = (event) => {
+				playDiagramTap();
+				const worker = workers[spawned % workers.length];
+				const task = document.createElement("span");
+				task.className = "task";
+				task.textContent = String(++spawned);
+				const still = isMotionDisabled();
+				if (!event.detail || still) task.dataset.instant = "true";
+				worker.tasks.push(task);
+				worker.thread.append(task);
+				if (still) {
+					task.dataset.state = worker.tasks.length === 1 ? "running" : "waiting";
+					line(worker);
+					if (worker.tasks.length === 1) worker.progress.style.strokeDashoffset = "0.42";
+				} else {
+					// Enter at the start of the thread, then slide along it.
+					task.dataset.state = "entering";
+					line(worker);
+					task.getBoundingClientRect();
+					task.dataset.state = "waiting";
+					if (worker.tasks.length === 1) void work(worker);
+				}
+				update(
+					worker.tasks.length === 1
+						? `${worker.name} runs Task ${spawned}.`
+						: `Task ${spawned} waits its turn on ${worker.name}.`,
+				);
+			};
+
+			reset.onclick = (event) => {
+				playDiagramTap();
+				clear();
+				if (!event.detail) spawn.focus({ preventScroll: true });
+			};
+
+			const unsubscribeMotion = onMotionChange((speed) => {
+				if (speed === 0) {
+					renderStillEndState();
+					return;
+				}
+				// Returning from 0x still snapshot: clear back to interactive prompt if frozen.
+				const hasFrozenRing = workers.some((w) => w.progress.style.strokeDashoffset !== "");
+				if (hasFrozenRing) {
+					clear();
+					return;
+				}
+				const rate = getEffectiveSpeed(speed);
+				workers.forEach((worker) => {
+					worker.progress.getAnimations().forEach((anim) => {
+						anim.playbackRate = rate;
+					});
+				});
+			});
+
+			this.stop = () => {
+				unsubscribeMotion();
+				clear();
+			};
+
+			if (isMotionDisabled()) {
+				renderStillEndState();
+			} else {
+				update();
+			}
+			this.querySelector<HTMLElement>(".controls")!.hidden = false;
+		}
+
+		disconnectedCallback() {
+			this.stop?.();
+		}
+	}
+
+	customElements.define("task-queue", TaskQueue);
+</script>
+
+<style>
+	task-queue {
+		display: block;
+	}
+	.threads {
+		--bead: 1.75rem;
+		--spot: 2.5rem;
+		--step: 2.125rem;
+		display: grid;
+		grid-template-columns: auto 1fr auto;
+		align-items: center;
+		column-gap: 0.75rem;
+		row-gap: 1.25rem;
+		padding-block: 0.5rem;
+	}
+	.worker {
+		display: contents;
+	}
+	.name {
+		font-weight: 550;
+		white-space: nowrap;
+	}
+	.threads .core-label {
+		color: var(--color-muted);
+	}
+	.thread {
+		position: relative;
+		height: var(--spot);
+		container-type: inline-size;
+	}
+	.thread::before {
+		content: "";
+		position: absolute;
+		inset: calc(50% - 0.75px) var(--spot) auto 0;
+		border-top: 1.5px solid var(--edge);
+	}
+	.threads .spot {
+		position: absolute;
+		right: 0;
+		width: var(--spot);
+		height: var(--spot);
+		transform: rotate(-90deg);
+	}
+	.spot .track {
+		stroke: var(--edge);
+	}
+	.spot .progress {
+		stroke: var(--color-ember);
+		stroke-width: 2;
+		stroke-linecap: butt;
+		stroke-dasharray: 1 2;
+		stroke-dashoffset: 1.01;
+	}
+	.thread :global(.task) {
+		--x: calc(var(--place) * var(--step) * -1 - min(var(--place), 1) * 0.375rem);
+		position: absolute;
+		top: calc((var(--spot) - var(--bead)) / 2);
+		right: calc((var(--spot) - var(--bead)) / 2);
+		display: grid;
+		place-items: center;
+		width: var(--bead);
+		height: var(--bead);
+		border-radius: 50%;
+		background: color-mix(in srgb, currentColor 16%, hsl(var(--theme-bg)));
+		font-size: 0.8125rem;
+		font-weight: 600;
+		line-height: 1;
+		transform: translateX(var(--x));
+		transition:
+			transform calc(480ms / var(--anim-speed, 1)) cubic-bezier(0.32, 0.72, 0, 1),
+			opacity 180ms ease,
+			background-color 200ms ease,
+			color 200ms ease;
+	}
+	.thread :global(.task[data-state="entering"]) {
+		opacity: 0;
+		transform: translateX(calc(-100cqi + var(--spot)));
+		transition: none;
+	}
+	.thread :global(.task[data-state="running"]) {
+		color: hsl(var(--theme-bg));
+		background: var(--color-ember);
+	}
+	.thread :global(.task[data-state="done"]) {
+		color: hsl(var(--theme-bg));
+		background: var(--color-ember);
+		opacity: 0;
+		transform: scale(0.9);
+		transition-duration: 160ms;
+	}
+	.thread :global(.task[data-instant]) {
+		transition: none;
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.thread :global(.task) {
+			transition-property: opacity, background-color, color;
+		}
+	}
+	@container (max-width: 30rem) {
+		.threads {
+			--bead: 1.5rem;
+			--spot: 2.125rem;
+			--step: 1.6875rem;
+			column-gap: 0.5rem;
+		}
+	}
+	figcaption {
+		margin: 1.25rem 0 0.5rem;
+		min-height: 3em;
+		align-content: center;
+		text-wrap: balance;
+	}
+	.controls:not([hidden]) {
+		display: flex;
+		justify-content: center;
+		gap: 0.5rem;
+	}
+	button {
+		display: inline-grid;
+		place-items: center;
+		min-width: 44px;
+		min-height: 44px;
+		padding: 0 clamp(0.5rem, 2cqi, 1rem);
+		border: 1px solid var(--edge);
+		border-radius: 0.5625rem;
+		background: transparent;
+		font: inherit;
+		color: inherit;
+		cursor: pointer;
+	}
+	.reset {
+		padding: 0;
+	}
+	button:disabled {
+		opacity: 0.45;
+		cursor: default;
+	}
+	button:focus-visible {
+		outline: 2px solid currentColor;
+		outline-offset: 3px;
+	}
+	@media (hover: hover) and (pointer: fine) {
+		button:enabled:hover {
+			background: color-mix(in srgb, currentColor 5%, transparent);
+		}
+	}
+	@media (prefers-reduced-motion: no-preference) {
+		button {
+			transition: transform 100ms var(--ease-out-ui);
+		}
+		button:enabled:active:not(:focus-visible) {
+			transition-duration: 140ms;
+			transform: scale(0.97);
+		}
+	}
+</style>

@@ -17,9 +17,9 @@
 			document.documentElement.setAttribute("data-theme", "min-light");
 		}
 
-		const bgColour = getComputedStyle(document.body).getPropertyValue("--theme-bg");
-
-		colorThemeMetaTag.setAttribute("content", `hsl(${bgColour})`);
+		if (colorThemeMetaTag) {
+			colorThemeMetaTag.setAttribute("content", theme === "dark" ? "#111118" : "#fcfcfa");
+		}
 		if (typeof localStorage !== "undefined") {
 			localStorage.setItem("theme", theme);
 		}
@@ -30,6 +30,25 @@
 
 	// View Transitions hook to restore theme mode
 	document.addEventListener("astro:after-swap", () => setTheme(getUserPref()));
+
+	// The reading font, animation speed, and sound mute state. Set here so saved choices apply before first paint.
+	function restoreReaderPrefs() {
+		const serif = typeof localStorage !== "undefined" && localStorage.getItem("font") === "serif";
+		document.documentElement.toggleAttribute("data-serif", serif);
+
+		const muted = typeof localStorage !== "undefined" && localStorage.getItem("sound-muted") === "true";
+		document.documentElement.toggleAttribute("data-sound-muted", muted);
+
+		const storedSpeed = typeof localStorage !== "undefined" ? localStorage.getItem("anim-speed") : null;
+		const speed =
+			storedSpeed === "0" || storedSpeed === "0.5" || storedSpeed === "1" || storedSpeed === "2"
+				? storedSpeed
+				: "1";
+		document.documentElement.dataset.animSpeed = speed;
+		document.documentElement.style.setProperty("--anim-speed", String(Number(speed) * 0.5));
+	}
+	restoreReaderPrefs();
+	document.addEventListener("astro:after-swap", restoreReaderPrefs);
 
 	// listen for theme-change custom event, fired in src/components/ThemeToggle.astro
 	document.addEventListener("theme-change", (e) => {
