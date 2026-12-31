@@ -126,7 +126,13 @@ test("article content uses the shared editorial system", async ({ page }) => {
 	await expect(page.getByRole("heading", { level: 2, name: "On this page" })).toBeVisible();
 
 	await page.goto("/writing/posts/linkerland/devlogs/001-writing-a-linker-map-parser");
-	await expect(page.locator(".callout").first()).toHaveCSS("border-left-width", "2px");
+	for (const selector of [".callout-commend", ".callout-note"]) {
+		const callout = page.locator(selector).first();
+		await expect(callout).toHaveCSS("border-left-width", "2px");
+		await expect(callout).toHaveCSS("border-radius", "0px 8px 8px 0px");
+		await expect(callout.locator(".callout-title")).toHaveCSS("font-size", "14px");
+		await expect(callout.locator(".callout-hint svg")).toHaveCSS("margin-right", "7px");
+	}
 	await expect(page.locator(".expressive-code").first()).toBeVisible();
 	await expect(
 		page.locator(".article-prose details summary").filter({ hasText: "Reasons for choosing" }),

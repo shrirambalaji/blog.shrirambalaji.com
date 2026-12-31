@@ -1190,8 +1190,12 @@ html[data-serif] .site-main figure:not(.source-quote) {
 
 .callout-commend {
 	--calloutAccent: light-dark(#a65b00, #fbbf24);
+}
+
+.callout-note,
+.callout-commend {
 	--tip-icon-size: 1em;
-	border-radius: 0.5rem;
+	border-radius: 0 0.5rem 0.5rem 0;
 }
 
 .callout-warn {
@@ -1223,14 +1227,16 @@ html[data-serif] .site-main figure:not(.source-quote) {
 	fill: currentColor;
 }
 
-.callout-commend .callout-hint > svg {
+:is(.callout-note, .callout-commend) .callout-hint > svg {
 	height: 1em;
 	margin-right: 0.4375rem;
+}
+
+.callout-commend .callout-hint > svg {
 	fill: none;
 }
 
-.callout-commend .callout-hint,
-.callout-commend .callout-title {
+:is(.callout-note, .callout-commend) :is(.callout-hint, .callout-title) {
 	font-size: 0.875rem;
 }
 
