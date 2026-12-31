@@ -68,11 +68,11 @@ const navLinks = [
 			stroke-dasharray: 1 1.1;
 		}
 
-		.signature[data-intro] :global(path:first-child) {
+		:global(html:not([data-anim-speed="0"])) .signature[data-intro] :global(path:first-child) {
 			animation: sign 720ms linear 200ms backwards;
 		}
 
-		.signature[data-intro] :global(path:last-child) {
+		:global(html:not([data-anim-speed="0"])) .signature[data-intro] :global(path:last-child) {
 			animation: sign 980ms linear 1020ms backwards;
 		}
 	}
@@ -113,6 +113,7 @@ const navLinks = [
 	}
 
 	title?.addEventListener("pointerenter", () => {
+		if (document.documentElement.dataset.animSpeed === "0") return;
 		if (!replay.matches || !signature || signature.getAnimations({ subtree: true }).length) return;
 
 		// Erase B first, then write S and B with a short pause between them.

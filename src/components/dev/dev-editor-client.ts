@@ -3,26 +3,9 @@ import { Editor } from "@tiptap/core";
 import StarterKit from "@tiptap/starter-kit";
 import { Markdown } from "@tiptap/markdown";
 
-interface MdxSegment {
-	id: string;
-	kind: "prose" | "code" | "directive" | "callout" | "jsx" | "import";
-	start: number;
-	end: number;
-	startLine: number;
-	endLine: number;
-	bodyStartLine: number;
-	bodyEndLine: number;
-	raw: string;
-	linePrefix?: string;
-}
+import type { MdxSegment, ParsedMdxDoc } from "../../dev-editor/mdx-segments";
 
-interface DocPayload {
-	file: string;
-	hash: string;
-	frontmatter: { title?: string; draft?: boolean } | null;
-	bodyStartLine: number;
-	segments: MdxSegment[];
-}
+type DocPayload = ParsedMdxDoc & { file: string };
 
 interface ProseInstance {
 	segment: MdxSegment;
@@ -69,6 +52,8 @@ export function initDevBlogEditor(root: HTMLElement) {
 	caretEl.setAttribute("aria-hidden", "true");
 	caretEl.dataset.visible = "false";
 	document.body.append(dock, bubble, caretEl);
+	const listeners = new AbortController();
+	const { signal } = listeners;
 	const viewport = window.visualViewport;
 	const mobile = matchMedia("(max-width: 699px), (pointer: coarse)");
 	const syncViewport = () => {
@@ -84,6 +69,8 @@ export function initDevBlogEditor(root: HTMLElement) {
 	document.addEventListener(
 		"astro:before-swap",
 		() => {
+			listeners.abort();
+			for (const inst of proseInstances) inst.editor.destroy();
 			viewport?.removeEventListener("resize", syncViewport);
 			viewport?.removeEventListener("scroll", syncViewport);
 			mobile.removeEventListener("change", syncViewport);
@@ -190,6 +177,7 @@ export function initDevBlogEditor(root: HTMLElement) {
 	};
 
 	const setDockState = (state: "idle" | "clean" | "dirty" | "saving" | "saved" | "error", label: string) => {
+		if (saving && (state === "dirty" || state === "clean")) return;
 		dock.dataset.state = state;
 		statusText.textContent = label;
 		const hasDirty = proseInstances.some((p) => p.dirty) || titleDirty;
@@ -321,13 +309,14 @@ export function initDevBlogEditor(root: HTMLElement) {
 		saving = true;
 		setDockState("saving", "Saving...");
 
-		const patches = proseInstances
-			.filter((inst) => inst.dirty)
-			.map((inst) => ({
-				start: inst.segment.start,
-				end: inst.segment.end,
-				markdown: applyLinePrefix(inst.editor.getMarkdown(), inst.segment.linePrefix),
-			}));
+		const pending = new Map(
+			proseInstances.filter((inst) => inst.dirty).map((inst) => [inst, normalizeMd(inst.editor.getMarkdown())]),
+		);
+		const patches = Array.from(pending, ([inst, markdown]) => ({
+			start: inst.segment.start,
+			end: inst.segment.end,
+			markdown: applyLinePrefix(markdown, inst.segment.linePrefix),
+		}));
 
 		if (block) {
 			const { start, end } = block.segment;
@@ -362,15 +351,20 @@ export function initDevBlogEditor(root: HTMLElement) {
 				const updated = byId.get(inst.segment.id);
 				if (updated) {
 					inst.segment = updated;
-					inst.initialNormalized = normalizeMd(inst.editor.getMarkdown());
-					inst.dirty = false;
+					inst.initialNormalized = pending.get(inst) ?? inst.initialNormalized;
+					inst.dirty = normalizeMd(inst.editor.getMarkdown()) !== inst.initialNormalized;
 				}
 			}
-			if (titleDirty && titleEl) {
-				initialTitle = titleEl.textContent?.trim() ?? initialTitle;
-				titleDirty = false;
+			if (frontmatter && titleEl) {
+				initialTitle = frontmatter.title;
+				titleDirty = titleEl.textContent?.trim() !== initialTitle;
 			}
 
+			saving = false;
+			if (hasUnsavedChanges()) {
+				setDockState("dirty", "Unsaved");
+				return true;
+			}
 			setDockState("saved", block ? "Saved. Click Done to see the block." : "Saved");
 			window.clearTimeout(savedTimer);
 			savedTimer = window.setTimeout(() => {
@@ -677,7 +671,7 @@ export function initDevBlogEditor(root: HTMLElement) {
 		if (!isEditing || saving) return;
 		if (hasUnsavedChanges()) {
 			const ok = await saveAll();
-			if (!ok) return;
+			if (!ok || hasUnsavedChanges()) return;
 		}
 
 		hideBubble();
@@ -774,7 +768,7 @@ export function initDevBlogEditor(root: HTMLElement) {
 		if (!bubble.contains(target) && !target.closest(".dev-prose-run")) {
 			hideBubble();
 		}
-	});
+	}, { signal });
 	window.addEventListener("scroll", () => {
 		if (!mobile.matches && bubble.dataset.open === "true" && bubble.dataset.mode !== "link") {
 			hideBubble();
@@ -782,12 +776,12 @@ export function initDevBlogEditor(root: HTMLElement) {
 		if (caretEl.dataset.visible === "true") {
 			scheduleCaretSync();
 		}
-	}, { passive: true });
+	}, { passive: true, signal });
 	window.addEventListener("resize", () => {
 		if (caretEl.dataset.visible === "true") {
 			scheduleCaretSync();
 		}
-	}, { passive: true });
+	}, { passive: true, signal });
 
 	// Global keyboard shortcuts: Cmd+Shift+E toggle, Cmd+S save
 	document.addEventListener("keydown", (e) => {
@@ -800,7 +794,7 @@ export function initDevBlogEditor(root: HTMLElement) {
 			e.preventDefault();
 			void saveAll();
 		}
-	});
+	}, { signal });
 
 	toggleBtn.addEventListener("click", () => void enterEditMode());
 	saveBtn.addEventListener("mousedown", (event) => event.preventDefault());

@@ -71,8 +71,8 @@ test("blog presents writing as part of the main site", async ({ page }) => {
 	);
 	await expect(page.getByRole("region", { name: "Blog post list" })).toBeVisible();
 
-	const firstPost = page.locator('a[href="/writing/posts/resolving-rust-symbols"]').first();
-	await firstPost.click();
+	const publishedPost = page.locator('a[href="/writing/posts/resolving-rust-symbols"]').first();
+	await publishedPost.click();
 	await expect(page.locator("article[data-pagefind-body]")).toBeVisible();
 	await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
 });

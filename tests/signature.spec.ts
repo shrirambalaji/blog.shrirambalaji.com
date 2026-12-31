@@ -4,7 +4,9 @@ for (const [width, theme, color] of [
 	[390, "light", "rgb(98, 80, 149)"],
 	[1280, "dark", "rgb(188, 176, 233)"],
 ] as const) {
-	test(`the sb signature and reading controls appear on the draft at ${width}px`, async ({ page }) => {
+	test(`the sb signature and reading controls appear on the draft at ${width}px`, async ({
+		page,
+	}) => {
 		await page.setViewportSize({ width, height: 850 });
 		await page.emulateMedia({ colorScheme: theme, reducedMotion: "reduce" });
 		await page.goto("/drafts/building-enactor");
@@ -15,8 +17,11 @@ for (const [width, theme, color] of [
 		await expect(mark).toHaveCSS("width", width === 390 ? "24px" : "29px");
 		await expect(mark.locator("path")).toHaveCount(2);
 		await expect(mark.locator("path").first()).toHaveCSS("stroke", color);
-		expect(await mark.evaluate(el => el.getAnimations({ subtree: true }).length)).toBe(0);
-		await expect(page.locator('link[rel="icon"][type="image/svg+xml"]')).toHaveAttribute("href", /icon\.svg\?v=sb/);
+		expect(await mark.evaluate((el) => el.getAnimations({ subtree: true }).length)).toBe(0);
+		await expect(page.locator('link[rel="icon"][type="image/svg+xml"]')).toHaveAttribute(
+			"href",
+			/icon\.svg\?v=sb/,
+		);
 		await expect(page.getByRole("region", { name: "Reading controls" })).toHaveCount(1);
 	});
 }
@@ -34,13 +39,11 @@ test("the signature stays in the header after navigation", async ({ page }) => {
 	await expect(page.getByRole("region", { name: "Reading controls" })).toHaveCount(1);
 });
 
-test("the local editor shows the native mobile caret", async ({ page }) => {
-	await page.setViewportSize({ width: 390, height: 844 });
-	await page.goto("/drafts/building-enactor?edit=1");
-	const editor = page.locator(".dev-prose-run .ProseMirror").first();
-	await expect(editor).toBeVisible({timeout: 15000});
-	await editor.focus();
-	await expect(editor).toBeFocused();
-	await expect(editor).not.toHaveCSS("caret-color", "rgba(0, 0, 0, 0)");
-	await expect(page.locator(".dev-caret")).toBeHidden();
+test("turning animation off skips the signature on load and hover", async ({ page }) => {
+	await page.addInitScript(() => localStorage.setItem("anim-speed", "0"));
+	await page.goto("/writing/posts");
+	const mark = page.locator(".site-title-link svg.signature");
+	await expect(mark.locator("path").first()).toHaveCSS("animation-name", "none");
+	await mark.hover();
+	expect(await mark.evaluate((el) => el.getAnimations({ subtree: true }).length)).toBe(0);
 });

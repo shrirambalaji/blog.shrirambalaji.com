@@ -17,9 +17,9 @@ interface ViteHotUpdateCtx {
 
 const POSTS_ROOT = path.resolve(process.cwd(), "src/content/post");
 
-function resolveSafePostPath(relFile: string): string {
+async function resolveSafePostPath(relFile: string) {
 	const cleaned = relFile.replace(/^\/+/, "");
-	const abs = path.resolve(process.cwd(), cleaned);
+	const abs = await fs.realpath(path.resolve(process.cwd(), cleaned));
 	if (!abs.startsWith(POSTS_ROOT + path.sep)) {
 		throw new Error("Refusing to access file outside src/content/post/");
 	}
@@ -32,13 +32,18 @@ function resolveSafePostPath(relFile: string): string {
 function readJsonBody(req: NodeJS.ReadableStream): Promise<Record<string, unknown>> {
 	return new Promise((resolve, reject) => {
 		let data = "";
+		let tooLarge = false;
+		req.setEncoding("utf8");
 		req.on("data", (chunk) => {
+			if (tooLarge) return;
 			data += chunk;
 			if (data.length > 5_000_000) {
+				tooLarge = true;
 				reject(new Error("Payload too large"));
 			}
 		});
 		req.on("end", () => {
+			if (tooLarge) return;
 			try {
 				resolve(JSON.parse(data || "{}"));
 			} catch (err) {
@@ -83,13 +88,18 @@ export function devBlogEditorPlugin() {
 					return sendJson(res, 403, { error: "Dev editor is localhost-only" });
 				}
 
-				const parsedUrl = new URL(req.url, `http://${host}`);
+				const scheme = "encrypted" in req.socket && req.socket.encrypted ? "https" : "http";
+				const parsedUrl = new URL(req.url, `${scheme}://${host}`);
+				const origin = req.headers.origin;
+				if (origin && origin !== parsedUrl.origin) {
+					return sendJson(res, 403, { error: "Use the editor on the same origin" });
+				}
 
 				try {
 					if (req.method === "GET" && parsedUrl.pathname === "/__dev-editor/doc") {
 						const fileParam = parsedUrl.searchParams.get("file");
 						if (!fileParam) return sendJson(res, 400, { error: "Missing file param" });
-						const absPath = resolveSafePostPath(fileParam);
+						const absPath = await resolveSafePostPath(fileParam);
 						const source = await fs.readFile(absPath, "utf8");
 						const doc = parseMdxSegments(source);
 						return sendJson(res, 200, {
@@ -99,6 +109,9 @@ export function devBlogEditorPlugin() {
 					}
 
 					if (req.method === "POST" && parsedUrl.pathname === "/__dev-editor/save") {
+						if (!origin || req.headers["content-type"]?.split(";")[0] !== "application/json") {
+							return sendJson(res, 403, { error: "Use the local editor to save" });
+						}
 						const payload = await readJsonBody(req);
 						const fileParam = typeof payload.file === "string" ? payload.file : "";
 						const baseHash = typeof payload.baseHash === "string" ? payload.baseHash : "";
@@ -110,11 +123,11 @@ export function devBlogEditorPlugin() {
 						const suppressReload = payload.suppressReload !== false;
 
 						if (!fileParam) return sendJson(res, 400, { error: "Missing file" });
-						const absPath = resolveSafePostPath(fileParam);
+						const absPath = await resolveSafePostPath(fileParam);
 						const currentSource = await fs.readFile(absPath, "utf8");
 						const currentDoc = parseMdxSegments(currentSource);
 
-						if (baseHash && baseHash !== currentDoc.hash) {
+						if (baseHash !== currentDoc.hash) {
 							return sendJson(res, 409, {
 								error: "File changed on disk since you opened Edit Mode. Reload to sync.",
 								currentHash: currentDoc.hash,

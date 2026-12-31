@@ -2,7 +2,11 @@ import { expect, test } from "@playwright/test";
 import { createSatteriMarkdownProcessor } from "@astrojs/markdown-satteri";
 import { markdownOptions } from "../src/utils/markdown.mjs";
 
-const processor = await createSatteriMarkdownProcessor(markdownOptions);
+const processor = await createSatteriMarkdownProcessor({
+	...markdownOptions,
+	// The two syntaxes can put the same paragraph on different source lines.
+	hastPlugins: markdownOptions.hastPlugins.filter((plugin) => plugin.name !== "dev-line-tags"),
+});
 
 for (const type of ["NOTE", "TIP", "IMPORTANT", "WARNING", "CAUTION"]) {
 	test(`GitHub ${type} renders like the existing directive`, async () => {
