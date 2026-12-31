@@ -2,11 +2,10 @@
 import { render, type CollectionEntry } from "astro:content";
 
 import BaseLayout from "./Base.astro";
-import FloatingControls from "@/components/FloatingControls";
-import BackToTop from "@/components/BackToTop";
 import BlogHero from "@/components/blog/Hero";
 import TOC from "@/components/blog/TOC";
 import SeriesNavigation from "../components/blog/SeriesNavigation.astro";
+import DevBlogEditor from "../components/dev/DevBlogEditor.astro";
 
 interface Props {
 	post: CollectionEntry<"post">;
@@ -35,5 +34,5 @@ const { headings } = await render(post);
 		</article>
 		{!!headings.length && <TOC headings={headings} />}
 	</div>
-	{post.data.draft ? <FloatingControls /> : <BackToTop />}
+	{import.meta.env.DEV && post.filePath && <DevBlogEditor filePath={post.filePath} />}
 </BaseLayout>

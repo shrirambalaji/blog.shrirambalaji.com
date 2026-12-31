@@ -14,7 +14,7 @@ export default defineConfig({
 		trace: "on-first-retry",
 	},
 	webServer: {
-		command: "pnpm dev --host 127.0.0.1 --port 4322",
+		command: "pnpm dev --ignore-lock --host 127.0.0.1 --port 4322",
 		port: 4322,
 		reuseExistingServer: !process.env.CI,
 		timeout: 120_000,

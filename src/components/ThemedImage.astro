@@ -32,8 +32,9 @@ if (darkSrc && absoluteDarkImageSrc && !images[absoluteDarkImageSrc]) {
 	darkSrc = src;
 }
 
-const renderedSrc = blogAssetUrl(src);
-const renderedDarkSrc = darkSrc ? blogAssetUrl(darkSrc) : undefined;
+const imageUrl = (path: string) => (import.meta.env.DEV ? path : blogAssetUrl(path));
+const renderedSrc = imageUrl(src);
+const renderedDarkSrc = darkSrc ? imageUrl(darkSrc) : undefined;
 ---
 
 <figure class:list={["themed-image-frame", { "themed-image-frame--dashed": borderDashed }]}>

@@ -71,8 +71,8 @@ test("blog presents writing as part of the main site", async ({ page }) => {
 	);
 	await expect(page.getByRole("region", { name: "Blog post list" })).toBeVisible();
 
-	const firstPost = page.getByRole("region", { name: "Blog post list" }).getByRole("link").first();
-	await firstPost.click();
+	const publishedPost = page.locator('a[href="/writing/posts/resolving-rust-symbols"]').first();
+	await publishedPost.click();
 	await expect(page.locator("article[data-pagefind-body]")).toBeVisible();
 	await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
 });
@@ -116,7 +116,7 @@ test("article content uses the shared editorial system", async ({ page }) => {
 	await expect(
 		article.getByRole("heading", { level: 1, name: "Resolving Rust Symbols" }),
 	).toBeVisible();
-	await expect(article.locator(".article-cover")).toHaveCSS("border-width", "0px");
+	await expect(article.locator(".article-cover")).toHaveCSS("border-width", "1px");
 	await expect(article.locator(".article-tags")).toContainText("rust");
 	await expect(article.locator(".article-prose p").first()).toHaveCSS("font-size", "15px");
 	await expect(article.locator(".article-prose p").first()).toHaveCSS("line-height", "27px");
@@ -151,8 +151,8 @@ test("article content uses the shared editorial system", async ({ page }) => {
 			name: "Learnings from Contributing to the Rust Project",
 		}),
 	).toHaveCSS("width", "712px");
-	await expect(page.locator(".article-cover")).toHaveCSS("width", "544px");
-	await expect(page.locator(".article-cover__image")).toHaveCSS("width", "544px");
+	await expect(page.locator(".article-cover")).toHaveCSS("width", "712px");
+	await expect(page.locator(".article-cover__image")).toHaveCSS("width", "710px");
 	await expect(page.locator(".expressive-code pre code").first()).toHaveCSS("font-size", "13px");
 	await expect(page.locator(".themed-image-frame").first()).toHaveCSS("width", "712px");
 	await expect(page.locator(".themed-image").first()).toHaveCSS("width", "512px");
@@ -166,4 +166,237 @@ test("article content uses the shared editorial system", async ({ page }) => {
 	await expect(seriesNav).toBeVisible();
 	await expect(seriesNav.getByRole("link", { name: "Previous", exact: false })).toBeVisible();
 	await expect(seriesNav.getByRole("link", { name: "Next", exact: false })).toBeVisible();
+});
+
+test("the cart processes messages in arrival order", async ({ page }) => {
+	await page.emulateMedia({ reducedMotion: "no-preference" });
+	await page.goto("/writing/posts/building-enactor");
+
+	const demo = page.locator("actor-inbox");
+	const actor = demo.getByRole("group", { name: "Alice’s cart actor" });
+	const slots = actor.getByRole("listitem");
+	const cart = actor.locator(".state");
+	const handler = actor.locator(".current .name");
+	const requested = demo.locator("output");
+	const subtotal = demo.locator(".subtotal");
+	const add = demo.getByRole("button", { name: "Add 1" });
+	const remove = demo.getByRole("button", { name: "Remove 1" });
+	const reset = demo.getByRole("button", { name: "Reset" });
+
+	const snippet = await page
+		.locator(".expressive-code pre")
+		.filter({ hasText: "enum Message" })
+		.first()
+		.boundingBox();
+	expect(snippet).toBeTruthy();
+	for (const element of [
+		page.locator(".article-prose > p").first(),
+		demo,
+		page.locator(".article-cover"),
+	]) {
+		const bounds = await element.boundingBox();
+		expect(bounds?.x).toBe(snippet!.x);
+		expect(bounds?.width).toBe(snippet!.width);
+	}
+	const playback = demo.locator(".playback");
+	await expect(requested).toHaveText("0");
+	await expect(subtotal).toHaveText("$0");
+	await expect(cart).toHaveText("0 copies");
+	await expect(slots).toHaveText(["Remove", "", "", ""]);
+	await expect(handler).toHaveText("Add");
+	await expect(playback).toHaveAccessibleName("Play");
+
+	await playback.click();
+	await expect(cart).toHaveText("1 copy");
+	await expect(handler).toHaveText("Remove");
+	await expect(cart).toHaveText("0 copies");
+	await expect(handler).toHaveText("Idle");
+	await expect(playback).toHaveAccessibleName("Replay");
+
+	await add.click();
+	await expect(requested).toHaveText("1");
+	await expect(subtotal).toHaveText("$12");
+	await expect(handler).toHaveText("Add");
+	await playback.click();
+	await expect(playback).toHaveAccessibleName("Play");
+	await remove.click();
+	await expect(remove).toBeDisabled();
+	await expect(requested).toHaveText("0");
+	await expect(subtotal).toHaveText("$0");
+	await expect(slots).toHaveText(["Remove", "", "", ""]);
+	await expect(handler).toHaveText("Add");
+	await expect(cart).toHaveText("0 copies");
+	await playback.click();
+	await expect(cart).toHaveText("1 copy");
+	await expect(handler).toHaveText("Remove");
+	await expect(slots).toHaveText(["", "", "", ""]);
+	await expect(cart).toHaveText("0 copies");
+	await expect(handler).toHaveText("Idle");
+
+	await add.click();
+	await expect(handler).toHaveText("Add");
+	await playback.click();
+	await add.click();
+	await add.click();
+	await remove.click();
+	await remove.click();
+	await expect(slots).toHaveText(["Add", "Add", "Remove", "Remove"]);
+	await expect(add).toBeDisabled();
+	await expect(remove).toBeDisabled();
+	await reset.click();
+	await expect(requested).toHaveText("0");
+	await expect(handler).toHaveText("Idle");
+	await expect(cart).toHaveText("0 copies");
+	await expect(slots).toHaveText(["", "", "", ""]);
+	await expect(remove).toBeDisabled();
+	await add.click();
+	await expect(cart).toHaveText("1 copy");
+	await expect(slots).toHaveText(["", "", "", ""]);
+});
+
+test("the cart pauses incoming messages and delivers them in order", async ({ page }) => {
+	await page.emulateMedia({ reducedMotion: "no-preference" });
+	await page.setViewportSize({ width: 360, height: 800 });
+	await page.goto("/writing/posts/building-enactor");
+	const demo = page.locator("actor-inbox");
+	const playback = demo.locator(".playback");
+	const packets = demo.locator(".wire-packet");
+	const slots = demo.getByRole("listitem");
+	await demo.getByRole("button", { name: "Reset" }).click();
+	await demo.getByRole("button", { name: "Add 1" }).click();
+	await playback.click();
+	await expect(packets).toHaveText(["+"]);
+	await packets.first().evaluate(async (el) => {
+		const [flight] = el.getAnimations();
+		await flight.ready;
+		if (flight.playState !== "paused") throw new Error("The incoming message did not pause");
+		flight.currentTime = Number(flight.effect!.getTiming().duration) / 2;
+	});
+	await expect(slots).toHaveText(["", "", "", ""]);
+	await expect(demo.locator(".name")).toHaveText("Idle");
+	await demo.getByRole("button", { name: "Remove 1" }).click();
+	await expect(packets).toHaveText(["+", "−"]);
+	await expect(demo.locator("output")).toHaveText("0");
+	const arrival = await demo.evaluate(async (cart) => {
+		const [flight] = cart.querySelector(".wire-packet")!.getAnimations();
+		const delivered = new Promise<void>((resolve) => {
+			flight.addEventListener("finish", () => resolve(), { once: true });
+		});
+		cart.querySelector<HTMLButtonElement>(".playback")!.click();
+		await delivered;
+		return [cart.querySelector("li")!.textContent, cart.querySelector(".name")!.textContent];
+	});
+	expect(arrival).toEqual(["Add", "Idle"]);
+	await expect(demo.locator(".name")).toHaveText("Add");
+	await expect(slots.first()).toHaveText("Remove");
+	await playback.click();
+	const waiting = await demo.locator(".chip").elementHandle();
+	await playback.click();
+	expect(await waiting!.evaluate((el) => el.isConnected)).toBe(true);
+	await expect(demo.locator(".state")).toHaveText("1 copy");
+	await expect(demo.locator(".name")).toHaveText("Remove");
+	await expect(demo.locator(".state")).toHaveText("0 copies");
+});
+
+test("the cart follows the dashed path on a phone", async ({ page }) => {
+	await page.setViewportSize({ width: 390, height: 844 });
+	await page.emulateMedia({ reducedMotion: "no-preference" });
+	await page.goto("/writing/posts/building-enactor");
+	const cart = page.locator("actor-inbox");
+	await cart.getByRole("button", { name: "Reset" }).click();
+	await cart.getByRole("button", { name: "Add 1" }).click();
+	const errors = await cart.locator(".wire-packet").evaluate((packet) => {
+		const path = packet.parentElement!.querySelector<SVGPathElement>(".wire-track")!;
+		const [flight] = packet.getAnimations();
+		flight.pause();
+		return [0.1, 0.5, 0.9].map((fraction) => {
+			flight.currentTime = Number(flight.effect!.getTiming().duration) * fraction;
+			const point = path.getPointAtLength(path.getTotalLength() * fraction);
+			const target = point.matrixTransform(path.getScreenCTM()!);
+			const box = packet.getBoundingClientRect();
+			return Math.hypot(box.x + box.width / 2 - target.x, box.y + box.height / 2 - target.y);
+		});
+	});
+	expect(Math.max(...errors)).toBeLessThan(1);
+});
+
+test("the cart moves operation symbols along the arrows", async ({ page }) => {
+	await page.emulateMedia({ reducedMotion: "no-preference" });
+	await page.goto("/writing/posts/building-enactor");
+	const demo = page.locator("actor-inbox");
+	await demo.getByRole("button", { name: "Reset" }).click();
+
+	const positions = () =>
+		demo.evaluate((figure) => {
+			const origin = figure.getBoundingClientRect();
+			return Array.from(figure.querySelectorAll("li, .current"), (item) => {
+				const { x, y, width, height } = item.getBoundingClientRect();
+				return [x - origin.x, y - origin.y, width, height];
+			});
+		});
+	const before = await positions();
+	await expect(demo.locator(".connector")).toHaveCount(2);
+	await demo.getByRole("button", { name: "Add 1" }).click();
+	await expect(demo.locator(".wire-packet")).toHaveText("+");
+	for (const connector of await demo.locator(".connector").all()) {
+		const symbol = connector.locator(".connector-symbol");
+		await expect
+			.poll(
+				() =>
+					symbol.evaluate((el) => {
+						const [flight] = el.getAnimations();
+						flight?.pause();
+						return Boolean(flight);
+					}),
+				{ intervals: [40] },
+			)
+			.toBe(true);
+		await expect(symbol).toHaveText("+");
+		await symbol.evaluate(async (el) => {
+			const [flight] = el.getAnimations();
+			await flight.ready;
+			const { delay, duration } = flight.effect!.getTiming();
+			flight.currentTime = Number(delay) + Number(duration) / 2;
+		});
+		const line = (await connector.locator(".connector-line").boundingBox())!;
+		const marker = (await symbol.boundingBox())!;
+		expect(Math.abs(marker.x + marker.width / 2 - line.x - line.width / 2)).toBeLessThan(6);
+		expect(Math.abs(marker.y + marker.height / 2 - line.y - line.height / 2)).toBeLessThan(2);
+		expect(await positions()).toEqual(before);
+		await expect(demo.locator(".state")).toHaveText("0 copies");
+		await symbol.evaluate((el) => el.getAnimations()[0].play());
+	}
+	await expect(demo.locator(".state")).toHaveText("1 copy");
+	await demo.getByRole("button", { name: "Remove 1" }).click();
+	await expect(demo.locator(".wire-packet").last()).toHaveText("−");
+	await expect(demo.locator(".current-body")).toHaveText("Remove(Dune, 1)");
+	await expect(demo.locator(".connector-symbol")).toHaveText(["−", "−"]);
+});
+
+test("the cart accepts keyboard input with reduced motion", async ({ page }) => {
+	await page.setViewportSize({ width: 320, height: 720 });
+	await page.emulateMedia({ reducedMotion: "reduce" });
+	await page.goto("/writing/posts/building-enactor");
+	const demo = page.locator("actor-inbox");
+	const add = demo.getByRole("button", { name: "Add 1" });
+	const remove = demo.getByRole("button", { name: "Remove 1" });
+	await expect(add).toBeEnabled();
+	await demo.getByRole("button", { name: "Reset" }).press("Enter");
+	await expect(add).toBeFocused();
+	expect(await demo.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+	await add.press("Enter");
+	await expect(demo.locator("output")).toHaveText("1");
+	await expect(demo.locator(".current .name")).toHaveText("Add");
+	expect(await demo.evaluate((el) => el.getAnimations({ subtree: true }).length)).toBe(0);
+	await expect(demo.locator(".state")).toHaveText("1 copy");
+	await add.press("Enter");
+	await expect(demo.locator(".state")).toHaveText("2 copies");
+	await remove.press("Space");
+	await expect(demo.locator(".state")).toHaveText("1 copy");
+	await remove.press("Space");
+	await expect(demo.locator(".state")).toHaveText("0 copies");
+	await expect(remove).toBeDisabled();
+	await expect(add).toBeFocused();
+	await demo.getByRole("button", { name: "Reset" }).press("Enter");
+	await expect(add).toBeFocused();
 });
