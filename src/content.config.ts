@@ -29,6 +29,7 @@ const post = defineCollection({
 				.optional(),
 			draft: z.boolean().default(false),
 			shareDraft: z.boolean().default(false),
+			discussion: z.number().int().positive().optional(),
 			tags: z.array(z.string()).default([]).transform(removeDupsAndLowerCase),
 			ogImage: z.string().optional(),
 			series: z.string().optional(),

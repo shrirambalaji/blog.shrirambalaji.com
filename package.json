@@ -63,6 +63,7 @@
 		"classnames": "^2.5.1",
 		"cuelume": "0.2.10",
 		"framer-motion": "^12.23.11",
+		"giscus": "1.6.0",
 		"hast-util-to-string": "^3.0.1",
 		"hastscript": "^9.0.1",
 		"motion": "^12.23.11",

@@ -12,10 +12,19 @@ test("the production build shares only the selected draft and omits it from disc
 	const review = readFileSync(`dist/${draft}`, "utf8");
 	assert.match(review, /<meta name="robots" content="noindex, nofollow, noarchive"/);
 	assert.match(review, /<actor-benchmarks/);
+	assert.match(review, /<giscus-widget [^>]*mapping="number"[^>]*term="40"/);
+	assert.match(review, /href="https:\/\/github.com\/shrirambalaji\/blog.shrirambalaji.com\/discussions\/40"/);
+	for (const theme of ["dark", "light"]) {
+		assert.ok(review.includes(`data-${theme}="https://blog.shrirambalaji.com/giscus/${theme}.css"`));
+		const css = readFileSync(`dist/giscus/${theme}.css`, "utf8");
+		assert.ok(css.includes(`color-scheme: ${theme}`));
+	}
 	assert.doesNotMatch(review, /data-pagefind-body|dev-writer-root/);
 	for (const path of pages) {
 		if (path === draft) continue;
-		assert.doesNotMatch(readFileSync(`dist/${path}`, "utf8"), /building-enactor|Building a thread-per-core actor framework in Rust/, path);
+		const page = readFileSync(`dist/${path}`, "utf8");
+		assert.doesNotMatch(page, /building-enactor|Building a thread-per-core actor framework in Rust/, path);
+		assert.doesNotMatch(page, /<giscus-widget [^>]*term="40"/, path);
 	}
 
 	const fragments = files.filter((path) => path.startsWith("pagefind/fragment/"));

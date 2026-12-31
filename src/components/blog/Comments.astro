@@ -1,0 +1,88 @@
+---
+import { blogAssetUrl } from "@/utils/blog-asset-url";
+import styles from "../../styles/giscus.css?raw";
+
+interface Props {
+	discussion: number;
+}
+
+const { discussion } = Astro.props;
+const repo = "shrirambalaji/blog.shrirambalaji.com";
+
+function themeUrl(theme: "dark" | "light") {
+	if (!import.meta.env.DEV) return blogAssetUrl(`/giscus/${theme}.css`);
+
+	// The Giscus frame cannot request a stylesheet from localhost.
+	const css = `@import url("https://giscus.app/themes/${theme}.css"); :root { color-scheme: ${theme}; } ${styles}`;
+	return `data:text/css;base64,${Buffer.from(css).toString("base64")}`;
+}
+---
+
+<section id="comments" aria-labelledby="comments-title" data-pagefind-ignore>
+	<header>
+		<h2 id="comments-title">Comments</h2>
+		<a href={`https://github.com/${repo}/discussions/${discussion}`}>Public discussion on GitHub</a>
+	</header>
+	<giscus-widget
+		repo={repo}
+		repoid="R_kgDOKUel1w"
+		mapping="number"
+		term={String(discussion)}
+		reactionsenabled="0"
+		inputposition="top"
+		loading="lazy"
+		data-light={themeUrl("light")}
+		data-dark={themeUrl("dark")}
+		lang=""
+	></giscus-widget>
+</section>
+
+<style>
+	section {
+		min-width: 0;
+		scroll-margin-top: 5rem;
+	}
+
+	header {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: baseline;
+		justify-content: space-between;
+		gap: 0.25rem 1rem;
+		margin-bottom: 1rem;
+	}
+
+	h2 {
+		font-size: 1.125rem;
+		font-weight: 620;
+		color: hsl(var(--theme-accent-2));
+	}
+
+	a {
+		color: hsl(var(--theme-accent));
+		font-size: 0.875rem;
+	}
+
+	a:hover {
+		text-decoration: underline;
+		text-underline-offset: 0.2em;
+	}
+
+	giscus-widget {
+		display: block;
+	}
+</style>
+
+<script>
+	function syncComments() {
+		const widget = document.querySelector<HTMLElement>("giscus-widget");
+		if (!widget) return;
+		const dark = document.documentElement.classList.contains("dark");
+		const theme = dark ? widget.dataset.dark : widget.dataset.light;
+		if (theme) widget.setAttribute("theme", theme);
+		if (!customElements.get("giscus-widget")) void import("giscus");
+	}
+
+	document.addEventListener("astro:page-load", syncComments);
+	document.addEventListener("theme-change", syncComments);
+</script>

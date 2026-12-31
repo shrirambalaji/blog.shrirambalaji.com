@@ -1,0 +1,84 @@
+html {
+	--font-family-sans: Inter, system-ui, sans-serif;
+	--font-family-monospace: "JetBrains Mono", ui-monospace, monospace;
+	font-family: var(--font-family-sans);
+	font-feature-settings: "calt", "ss03";
+	background: light-dark(#fcfcfa, #111118);
+}
+
+main {
+	--color-fg-default: light-dark(#242433, #e0e0eb);
+	--color-fg-muted: light-dark(#63636c, #b4b4cb);
+	--color-fg-subtle: var(--color-fg-muted);
+	--color-canvas-default: light-dark(#fcfcfa, #111118);
+	--color-canvas-inset: light-dark(#fff, #15151f);
+	--color-canvas-subtle: light-dark(#f5f5f3, #1a1a26);
+	--color-canvas-overlay: var(--color-canvas-inset);
+	--color-border-default: light-dark(#d6d6d9, #3b3b49);
+	--color-border-muted: light-dark(#e7e7e5, #2b2b35);
+	--color-accent-fg: light-dark(#505072, #a5b4fc);
+	--color-accent-emphasis: var(--color-accent-fg);
+	--color-accent-muted: light-dark(#bdbdd1, #505072);
+	--color-accent-subtle: light-dark(#eaeaf0, #262636);
+	--color-btn-text: var(--color-fg-default);
+	--color-btn-bg: var(--color-canvas-default);
+	--color-btn-border: var(--color-border-default);
+	--color-btn-hover-bg: var(--color-canvas-subtle);
+	--color-btn-hover-border: var(--color-fg-muted);
+	--color-btn-primary-text: var(--color-canvas-default);
+	--color-btn-primary-bg: var(--color-accent-fg);
+	--color-btn-primary-hover-bg: light-dark(#3b3b54, #c7d2fe);
+	--color-btn-primary-selected-bg: var(--color-btn-primary-hover-bg);
+	--color-btn-primary-border: transparent;
+	--color-btn-primary-hover-border: transparent;
+	--color-btn-primary-disabled-bg: var(--color-canvas-subtle);
+	--color-btn-primary-disabled-text: var(--color-fg-muted);
+	--color-btn-primary-disabled-border: var(--color-border-muted);
+	--color-btn-shadow: none;
+	--color-btn-inset-shadow: none;
+	--color-btn-primary-shadow: none;
+	--color-btn-primary-inset-shadow: none;
+	--color-segmented-control-bg: var(--color-canvas-subtle);
+	--color-segmented-control-button-bg: var(--color-canvas-inset);
+	--color-segmented-control-button-selected-border: var(--color-border-default);
+}
+
+main :is(textarea:not(.gsc-is-fixed-width), button) {
+	font-family: inherit;
+	font-feature-settings: inherit;
+}
+
+main :is(.markdown, textarea) {
+	font-size: 0.9375rem;
+	line-height: 1.65;
+}
+
+main .gsc-header .gsc-left-header :is(h4, em, a) {
+	color: var(--color-fg-muted);
+	font-size: 0.875rem;
+	font-weight: 450;
+	font-style: normal;
+	text-decoration: none;
+}
+
+main .gsc-header .gsc-left-header a:hover {
+	color: var(--color-accent-fg);
+}
+
+main .gsc-main .gsc-comment-box {
+	border-radius: 0.625rem;
+}
+
+main .gsc-comment-box-tabs {
+	border-radius: 0.625rem 0.625rem 0 0;
+}
+
+main textarea::placeholder {
+	color: var(--color-fg-muted);
+}
+
+@media (pointer: coarse) {
+	main textarea {
+		font-size: 1rem;
+	}
+}
