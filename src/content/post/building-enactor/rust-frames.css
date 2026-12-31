@@ -1,3 +1,12 @@
+.article-prose .expressive-code pre[data-language="rust"] .scb-state-label {
+	display: block;
+	width: fit-content;
+	max-width: 100%;
+	margin: 0.25rem 0;
+	white-space: normal;
+	overflow-wrap: anywhere;
+}
+
 .article-prose a[href^="#mention:"] {
 	--sl-color-text-accent: light-dark(#625095, #bcb0e9);
 	color: var(--sl-color-text-accent);

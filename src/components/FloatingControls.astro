@@ -191,7 +191,7 @@
 		position: absolute;
 		right: 46px;
 		bottom: calc(100% + 6px);
-		display: inline-flex;
+		display: none;
 		align-items: flex-start;
 		gap: 3px;
 		color: light-dark(rgba(17, 17, 24, 0.38), rgba(224, 224, 235, 0.38));
@@ -202,6 +202,12 @@
 		transition:
 			opacity 220ms var(--fc-ease),
 			transform 220ms var(--fc-ease);
+	}
+
+	@media (min-width: 768px) and (hover: hover) and (pointer: fine) {
+		.menu-hint-callout {
+			display: inline-flex;
+		}
 	}
 
 	.menu-hint-callout[data-visible="true"] {
@@ -618,7 +624,7 @@
 	const showMenuHint = (force = false) => {
 		if (hintAcknowledged && !force) return;
 		const callout = document.querySelector<HTMLElement>(".menu-hint-callout");
-		if (!callout) return;
+		if (!callout?.offsetWidth) return;
 
 		// Restart path draw cleanly when entering view or re-triggered on hover/click.
 		callout.dataset.visible = "false";

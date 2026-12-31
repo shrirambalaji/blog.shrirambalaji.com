@@ -19,18 +19,24 @@ for (const { width, colorScheme } of [
 			.locator("pre")
 			.filter({ hasText: /let cart = system\.spawn(_with)?\(/ });
 		await expect(examples).toHaveCount(2);
-		await expect(examples.first()).toContainText("system.spawn(Cart::new(cart_id))");
-		await expect(examples.first().locator(".scb-state-label")).toContainText("Rc<PriceList> is not Send");
+		await expect(examples.first()).toContainText("let alices_cart = Cart::new(cart_id)");
+		await expect(examples.first()).toContainText("system.spawn(alices_cart)");
+		await expect(examples.first().locator(".scb-state-label")).toContainText(
+			"E0277: Rc<HashMap<String, u32>> cannot be sent between threads safely",
+		);
 		await expect(examples.last()).toContainText("system.spawn_with(cart_id, Cart::new)");
 		await expect(examples.last().locator(".scb-state-label")).toHaveCount(0);
 		for (const example of await examples.all()) {
 			expect(await example.evaluate((pre) => pre.scrollWidth <= pre.clientWidth)).toBe(true);
 		}
-		const worker = article.locator("figure").filter({ hasText: "let worker = cx.control()" });
+		const worker = article.locator("figure").filter({ hasText: ".thread(worker)" });
+		await expect(worker).toBeVisible();
 		await expect(worker).toContainText(".spawn_with(cart_id, Cart::new)");
-		await expect(
-			worker.getByText("Skip the worker running this task.").first(),
-		).toBeVisible();
+		const lookup = worker.locator(".ec-line").filter({ hasText: "let worker = cx.control()" });
+		await expect(lookup).toBeHidden();
+		await worker.locator(".scb-hidden-marker").click();
+		await expect(lookup).toBeVisible();
+		await expect(article.getByRole("group", { name: "Start Task 1 on" })).toBeVisible();
 		for (const snippet of [worker, article.locator("figure").filter({ hasText: "cart.tell(" })]) {
 			expect(
 				await snippet.locator("pre").evaluate((pre) => pre.scrollWidth <= pre.clientWidth),
@@ -66,6 +72,9 @@ for (const { width, colorScheme } of [
 		await expect(activeLine).toContainText("Message::Remove");
 
 		const signature = article.locator("figure").filter({ hasText: "pub fn spawn_with" });
+		await expect(signature).toBeHidden();
+		await article.locator("summary").filter({ hasText: "Why do we pass the data and constructor separately?" }).click();
+		await expect(signature).toBeVisible();
 		const notes = signature.locator(".scb-footnotes li");
 		await expect(notes).toHaveCount(2);
 		await expect(notes.first()).toContainText("A is the actor");
@@ -75,7 +84,16 @@ for (const { width, colorScheme } of [
 		await expect(activeLine).toContainText("make: fn(D) -> A");
 
 		const main = "https://github.com/microsoft/oxidizer/blob/main/crates/";
-		await expect(article.locator('a[href^="https://docs.rs/enactor/"]')).toHaveCount(0);
+		await expect(article.locator('a[href="https://crates.io/crates/enactor"]')).toHaveCount(2);
+		const docs = "https://docs.rs/enactor/latest/enactor/";
+		for (const [name, path] of [
+			["requirement for messages", "trait.Message.html"],
+			["ActorSystem", "struct.ActorSystem.html"],
+			["Reply", "struct.Reply.html"],
+			["stop", "struct.ActorRef.html#method.stop"],
+		]) {
+			await expect(article.locator(`a[href="${docs}${path}"]`)).toHaveText(name);
+		}
 		await expect(
 			article.locator(`a[href^="https://github.com/microsoft/oxidizer/blob/"]:not([href^="${main}"])`),
 		).toHaveCount(0);

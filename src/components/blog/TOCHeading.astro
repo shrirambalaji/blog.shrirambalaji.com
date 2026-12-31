@@ -3,19 +3,20 @@ import type { TocItem } from "@/utils";
 
 interface Props {
 	heading: TocItem;
+	number?: number;
 }
 
 const {
-	heading: { slug, text, depth, subheadings },
+	heading: { slug, text, subheadings },
+	number,
 } = Astro.props;
 ---
 
 <li>
-	<a
-		class:list={["toc-link", { "toc-link--nested": depth > 2 }]}
-		href={`#${slug}`}
-		aria-label={`Scroll to section: ${text}`}>{text}</a
-	>
+	<a class="toc-link" href={`#${slug}`}>
+		{number && <span aria-hidden="true">{String(number).padStart(2, "0")}</span>}
+		{text}
+	</a>
 	{
 		!!subheadings?.length && (
 			<ul>
