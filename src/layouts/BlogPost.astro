@@ -3,6 +3,7 @@ import { render, type CollectionEntry } from "astro:content";
 
 import BaseLayout from "./Base.astro";
 import BlogHero from "@/components/blog/Hero";
+import Comments from "@/components/blog/Comments";
 import TOC from "@/components/blog/TOC";
 import SeriesNavigation from "../components/blog/SeriesNavigation.astro";
 import DevBlogEditor from "../components/dev/DevBlogEditor.astro";
@@ -32,6 +33,7 @@ const { headings } = await render(post);
 			</div>
 			<SeriesNavigation post={post} />
 		</article>
+		{post.data.discussion && <Comments discussion={post.data.discussion} />}
 		{!!headings.length && <TOC headings={headings} />}
 	</div>
 	{import.meta.env.DEV && post.filePath && <DevBlogEditor filePath={post.filePath} />}
