@@ -1,0 +1,62 @@
+---
+import FerrisAsks from "./FerrisAsks.astro";
+
+interface Props {
+	title?: string;
+	open?: boolean;
+	mood?: "tip" | "curious";
+}
+
+const { title, open = false, mood = "tip" } = Astro.props;
+---
+
+<details class="tip-disclosure ferris-tip" open={open}>
+	<summary>
+		<FerrisAsks summary mood={mood}><slot name="title">{title}</slot></FerrisAsks>
+	</summary>
+	<slot />
+</details>
+
+<style>
+	.ferris-tip {
+		margin: 1.75rem 0;
+		padding: 0 1rem;
+		background: var(--ferris-panel);
+		border-radius: 0.75rem;
+	}
+	.ferris-tip[open] {
+		padding-bottom: 1rem;
+	}
+	.ferris-tip > summary {
+		padding: 1rem 1.5rem 1rem 0;
+	}
+	.ferris-tip > summary::before {
+		top: calc(50% - var(--chevron-size) / 2);
+		left: auto;
+		right: 0;
+		color: var(--color-muted);
+	}
+	.ferris-tip > summary:focus-visible {
+		outline: 2px solid var(--diagram-blue);
+		outline-offset: 2px;
+	}
+	.ferris-tip > summary + :global(p) {
+		margin-top: 0;
+	}
+	.ferris-tip > :global(p:last-child) {
+		margin-bottom: 0;
+	}
+	@media (max-width: 30rem) {
+		.ferris-tip > summary {
+			padding-right: 0;
+		}
+		.ferris-tip > summary::before {
+			top: calc(1.75rem - var(--chevron-size) / 2);
+		}
+	}
+	@media (prefers-reduced-motion: no-preference) {
+		.ferris-tip > summary::before {
+			transition: transform 160ms var(--ease-out-ui);
+		}
+	}
+</style>

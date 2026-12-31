@@ -1,6 +1,8 @@
 ---
 import { Image } from "astro:assets";
 import { render, type CollectionEntry } from "astro:content";
+import Signature from "@/assets/signature.svg";
+import ThemeAwareImage from "../ThemeAwareImage.astro";
 import FormattedDate from "../FormattedDate.astro";
 
 interface Props {
@@ -20,9 +22,13 @@ const dateTimeOptions: Intl.DateTimeFormatOptions = {
 <h1 class="article-title">{data.title}</h1>
 <div class="flex flex-wrap items-center gap-x-3 gap-y-2">
 	<p class="article-meta">
-		<FormattedDate date={data.publishDate} dateTimeOptions={dateTimeOptions} />
+		{data.draft ? "Draft" : <FormattedDate date={data.publishDate} dateTimeOptions={dateTimeOptions} />}
 		<span aria-hidden="true">{" "}·{" "}</span>
-		{remarkPluginFrontmatter.minutesRead}
+		{
+			data.readingTimeMinutes
+				? `${data.readingTimeMinutes} min read`
+				: remarkPluginFrontmatter.minutesRead
+		}
 	</p>
 	{
 		data.updatedDate && (
@@ -34,26 +40,98 @@ const dateTimeOptions: Intl.DateTimeFormatOptions = {
 </div>
 {
 	data.coverImage && (
-		<figure class:list={["article-cover", { "article-cover--contained": data.coverImage.contain }]}>
-			<Image
-				src={data.coverImage.src}
-				alt={data.coverImage.alt}
-				class:list={[
-					"article-cover__image",
-					{
-						"object-contain": data.coverImage.contain,
-						"object-cover": !data.coverImage.contain,
-						"article-cover__image--invert": data.coverImage.shouldInvert,
-					},
-				]}
-				loading="eager"
-				fetchpriority="high"
-				width={800}
-				height={450}
-			/>
+		<figure
+			class:list={[
+				"article-cover",
+				{
+					"article-cover--contained": data.coverImage.contain,
+					"article-cover--bordered": data.coverImage.border,
+				},
+			]}
+		>
+			{data.coverImage.themeFilter ? (
+				<ThemeAwareImage
+					src={data.coverImage.src}
+					alt={data.coverImage.alt}
+					class="article-cover__image object-cover"
+					loading="eager"
+					fetchpriority="high"
+				/>
+			) : data.coverImage.lightSrc ? (
+				<>
+					<Image
+						src={data.coverImage.src}
+						alt={data.coverImage.alt}
+						class:list={[
+							"article-cover__image article-cover__image--dual article-cover__image--dark",
+							{
+								"object-contain": data.coverImage.contain,
+								"object-cover": !data.coverImage.contain,
+							},
+						]}
+						loading="eager"
+						fetchpriority="high"
+						width={Math.min(data.coverImage.src.width, 800)}
+						densities={[1, 2]}
+						quality={95}
+					/>
+					<Image
+						src={data.coverImage.lightSrc}
+						alt=""
+						aria-hidden="true"
+						class:list={[
+							"article-cover__image article-cover__image--dual article-cover__image--light",
+							{
+								"object-contain": data.coverImage.contain,
+								"object-cover": !data.coverImage.contain,
+							},
+						]}
+						loading="eager"
+						fetchpriority="high"
+						width={Math.min(data.coverImage.lightSrc.width, 800)}
+						densities={[1, 2]}
+						quality={95}
+					/>
+				</>
+			) : (
+				<Image
+					src={data.coverImage.src}
+					alt={data.coverImage.alt}
+					class:list={[
+						"article-cover__image",
+						{
+							"object-contain": data.coverImage.contain,
+							"object-cover": !data.coverImage.contain,
+							"article-cover__image--invert": data.coverImage.shouldInvert,
+						},
+					]}
+					loading="eager"
+					fetchpriority="high"
+					width={Math.min(data.coverImage.src.width, 800)}
+					densities={[1, 2]}
+					quality={95}
+				/>
+			)}
+			{content.id === "building-enactor" && (
+				<svg class="cover-signature" viewBox="0 0 1200 630" aria-hidden="true">
+					<rect x="72" y="50" width="200" height="60" />
+					<Signature x="78" y="55" width="52" height="48" />
+				</svg>
+			)}
 		</figure>
 	)
 }
+
+<style>
+	.cover-signature {
+		position: absolute;
+		inset: 0;
+		width: 100%;
+		pointer-events: none;
+		color: light-dark(#625095, #bcb0e9);
+		fill: light-dark(#fcfcfa, #111118);
+	}
+</style>
 {
 	!!data.tags?.length && (
 		<p class="article-tags">

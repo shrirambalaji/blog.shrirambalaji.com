@@ -1,0 +1,111 @@
+.article-prose a[href^="#mention:"] {
+	--sl-color-text-accent: light-dark(#625095, #bcb0e9);
+	color: var(--sl-color-text-accent);
+	text-decoration-color: color-mix(in srgb, currentColor 65%, transparent);
+
+	code {
+		color: inherit;
+	}
+}
+
+.expressive-code .frame.has-title:has(> pre[data-language="rust"]) {
+	--rust-header-muted: light-dark(#646478, #8e8ea8);
+
+	.header {
+		background: var(--theme-code-bg);
+		border-bottom: 1px solid var(--theme-code-border);
+	}
+
+	/* Single-file header: quiet bar inside Expressive Code's native rounded border */
+	.header > .title {
+		position: relative;
+		z-index: 1;
+		display: inline-flex;
+		align-items: center;
+		gap: 0.45rem;
+		padding: 0.5rem 1rem;
+		border: 0;
+		border-radius: 0;
+		background: transparent;
+		color: light-dark(#4a4a5a, #c8c8da);
+		font: 500 0.8125rem/1.4 var(--font-sans);
+
+		&::before,
+		&::after {
+			display: none;
+		}
+	}
+
+	/* Zed-style elevated tabs (:::code-tabs) */
+	.header:has(.scb-tabs-list) {
+		background-color: light-dark(#f1f1f5, #0c0c12);
+		background-image: linear-gradient(to top, var(--theme-code-border) 1px, transparent 1px);
+		border-bottom: 0;
+		border-radius: calc(var(--ec-brdRad) + var(--ec-brdWd)) calc(var(--ec-brdRad) + var(--ec-brdWd)) 0 0;
+	}
+
+	.header .scb-tabs-list {
+		position: relative;
+		z-index: 1;
+		display: flex;
+		align-items: stretch;
+		gap: 0;
+		padding: 1px 1px 0;
+	}
+
+	.header .scb-tabs-list > [role="tab"] {
+		position: relative;
+		display: inline-flex;
+		align-items: center;
+		padding: 0.48rem 1rem;
+		margin: 0;
+		border: 0;
+		border-radius: 0;
+		background: transparent;
+		color: var(--rust-header-muted);
+		font: 500 0.8125rem/1.4 var(--font-sans);
+		cursor: pointer;
+		transition: color 140ms ease;
+
+		&:hover {
+			color: hsl(var(--theme-text));
+		}
+
+		&::before,
+		&::after {
+			display: none;
+		}
+	}
+
+	.header .scb-tabs-list > [role="tab"][aria-selected="true"] {
+		background: var(--theme-code-bg);
+		color: hsl(var(--theme-accent-2));
+		border-left: 1px solid var(--theme-code-border);
+		border-right: 1px solid var(--theme-code-border);
+		margin-inline: -1px;
+		z-index: 2;
+	}
+
+	.header .scb-tabs-list > [role="tab"][aria-selected="true"]:first-child {
+		border-left: 0;
+		margin-left: 0;
+		border-top-left-radius: var(--ec-brdRad);
+	}
+
+	@media (max-width: 26rem) {
+		.header .scb-tabs-list > [role="tab"] {
+			padding-inline: 0.625rem;
+
+			.scb-file-icon {
+				display: none;
+			}
+		}
+	}
+}
+
+@media (max-width: 30rem) {
+	.article-prose .scb-tabs ~ table :is(th, td) {
+		padding-inline: 0.375rem;
+		white-space: normal;
+	}
+}

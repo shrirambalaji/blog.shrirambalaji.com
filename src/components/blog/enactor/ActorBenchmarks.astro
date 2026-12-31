@@ -1,0 +1,579 @@
+---
+import samples from "./actor-benchmarks.json";
+const frameworks = { enactor: "Enactor", actix: "Actix", kameo: "Kameo", xtra_arty: "xtra" };
+const settings = [
+	{
+		name: "workload",
+		label: "Workload",
+		options: [
+			["single", "1 update"],
+			["batch", "64 updates"],
+		],
+		initial: "batch",
+	},
+	{
+		name: "metric",
+		label: "Metric",
+		options: [
+			["latency", "Latency"],
+			["throughput", "Throughput"],
+		],
+		initial: "throughput",
+	},
+	{
+		name: "display",
+		label: "Display",
+		options: [
+			["log", "Log"],
+			["linear", "Linear"],
+			["balls", "Balls"],
+		],
+		initial: "linear",
+	},
+];
+---
+
+<actor-benchmarks class="not-prose" data-blog-motion>
+	<figure aria-label="Counter benchmarks for four Rust actor libraries">
+		<div class="controls">
+			{
+				settings.map(({ name, label, options, initial }) => (
+					<div role="radiogroup" aria-label={label}>
+						{options.map(([value, text]) => (
+							<label>
+								<input type="radio" name={name} value={value} checked={value === initial} />
+								{text}
+							</label>
+						))}
+					</div>
+				))
+			}
+		</div>
+		<div class="legend" aria-live="polite" aria-atomic="true">
+			{
+				Object.entries(frameworks).map(([key, label]) => (
+					<div class:list={["series", key]} data-key={key}>
+						<div class="series-label">
+							<span>{label}</span>
+							<strong />
+						</div>
+						<div class="lane" aria-hidden="true">
+							<i />
+						</div>
+					</div>
+				))
+			}
+		</div>
+		<div class="lines">
+			<div class="readout"><span class="unit"></span><span class="selection"></span></div>
+			<div class="plot">
+				<div aria-hidden="true">
+					{
+						[0, 1, 2, 3, 4].map((i) => (
+							<div class="tick" style={{ bottom: i * 25 + "%" }}>
+								<span />
+							</div>
+						))
+					}
+					{
+						samples.batch.enactor
+							.slice(1)
+							.map((_, i) => (
+								<div
+									class="boundary"
+									style={{ left: ((i + 1) * 100) / samples.batch.enactor.length + "%" }}
+								/>
+							))
+					}
+					<svg viewBox="0 0 1000 300" preserveAspectRatio="none">
+						{
+							Object.keys(frameworks).map((key) => (
+								<g class={key}>
+									{samples.batch.enactor.map(() => (
+										<path />
+									))}
+								</g>
+							))
+						}
+					</svg>
+					<div class="cursor" hidden></div>
+				</div>
+				<input
+					type="range"
+					aria-label="Inspect a sample"
+					min="0"
+					max={samples.batch.enactor.flat().length - 1}
+					value="0"
+				/>
+			</div>
+			<div class="runs" aria-hidden="true">
+				{samples.batch.enactor.map((_, i) => <span>Run {i + 1}</span>)}
+			</div>
+		</div>
+		<figcaption>
+			<span class="sample-note"
+				>The gaps separate five runs of 30 samples each. Select a point to see the average for that
+				sample.</span
+			>
+			<div class="ball-note">
+				<span class="rate"></span>
+				<button type="button">Pause</button>
+			</div>
+		</figcaption>
+	</figure>
+</actor-benchmarks>
+<script>
+	// Criterion sample time divided by iterations, in nanoseconds per request or batch.
+	import samples from "./actor-benchmarks.json";
+
+	function median(values: number[]) {
+		const sorted = values.toSorted((a, b) => a - b);
+		const middle = Math.floor(sorted.length / 2);
+		return sorted.length % 2 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2;
+	}
+
+	function axis(values: number[], log: boolean) {
+		const peak = Math.max(...values);
+		if (log) {
+			const start = 2 ** Math.floor(Math.log2(Math.min(...values)));
+			const factor = Math.ceil((peak / start) ** 0.25);
+			return {
+				tick: (i: number) => start * factor ** i,
+				position: (v: number) => Math.log(v / start) / (4 * Math.log(factor)),
+			};
+		}
+		const scale = 10 ** Math.floor(Math.log10(peak / 4));
+		const step = Math.ceil(peak / 4 / scale) * scale;
+		return { tick: (i: number) => step * i, position: (v: number) => v / (4 * step) };
+	}
+
+	class ActorBenchmarks extends HTMLElement {
+		connectedCallback() {
+			const choice = (name: string) =>
+				this.querySelector<HTMLInputElement>(`[name="${name}"]:checked`)!.value;
+			const slider = this.querySelector<HTMLInputElement>('[type="range"]')!;
+			const cursor = this.querySelector<HTMLElement>(".cursor")!;
+			const selection = this.querySelector(".selection")!;
+			const pause = this.querySelector("button")!;
+			const rows = [...this.querySelectorAll<HTMLElement>(".series")];
+			const size = samples.batch.enactor[0].length;
+			const count = samples.batch.enactor.length;
+			// Leave a gap between separate runs.
+			const x = (i: number) => (Math.floor(i / size) + ((i % size) + 1) / (size + 1)) / count;
+			let inspect: (index?: number) => void;
+
+			const draw = () => {
+				const throughput = choice("metric") === "throughput";
+				const batch = choice("workload") === "batch";
+				const data = batch ? samples.batch : samples.single;
+				const convert = (ns: number) =>
+					throughput ? (batch ? 64_000 : 1_000) / ns : batch ? ns / 1000 : ns;
+				const unit = throughput ? "M/s" : batch ? "µs" : "ns";
+				const format = (ns: number) => `${convert(ns).toFixed(unit === "ns" ? 0 : 2)} ${unit}`;
+				const scale = axis(Object.values(data).flat(2).map(convert), choice("display") === "log");
+				this.dataset.display = choice("display");
+				this.querySelector(".unit")!.textContent = throughput
+					? "Updates per second"
+					: batch
+						? "Time for 64 updates (µs)"
+						: "Round trip (ns)";
+				this.querySelector(".rate")!.textContent = throughput
+					? "Ball speed follows median throughput. Twice the speed means twice as many updates per second."
+					: "Ball speed follows the inverse of median latency. Half the time means twice the speed.";
+				this.querySelectorAll(".tick span").forEach((tick, i) => {
+					tick.textContent = String(+scale.tick(i).toFixed(3)) + (throughput && i ? "M" : "");
+				});
+				const series = rows.map((row) => {
+					const key = row.dataset.key as keyof typeof data;
+					const runs = data[key];
+					this.querySelectorAll<SVGPathElement>(`g.${key} path`).forEach((line, run) => {
+						const points = runs[run].map(
+							(ns, i) => `${x(run * size + i) * 1000},${300 * (1 - scale.position(convert(ns)))}`,
+						);
+						line.setAttribute("d", "M" + points.join("L"));
+					});
+					return {
+						row,
+						name: row.querySelector("span")!.textContent,
+						label: row.querySelector("strong")!,
+						values: runs.flat(),
+						summary: median(runs.map(median)),
+					};
+				});
+				const fastest = Math.min(...series.map((s) => s.summary));
+				for (const { row, summary } of series) {
+					row.style.setProperty("--trip", `${(0.6 * summary) / fastest}s`);
+					row.style.setProperty("--position", `${(100 * fastest) / summary}cqi`);
+				}
+				inspect = (index) => {
+					cursor.hidden = index === undefined;
+					let title = `Median of ${count} runs`;
+					if (index !== undefined) {
+						slider.value = String(index);
+						cursor.style.left = x(index) * 100 + "%";
+						title = `Run ${Math.floor(index / size) + 1}, sample ${(index % size) + 1}`;
+					}
+					selection.textContent = title;
+					const values = series.map(({ label, name, values, summary }) => {
+						label.textContent = format(index === undefined ? summary : values[index]);
+						return name + " " + label.textContent;
+					});
+					slider.setAttribute("aria-valuetext", [title, ...values].join(". "));
+				};
+				inspect();
+			};
+			draw();
+			pause.onclick = () => {
+				const paused = this.toggleAttribute("data-paused");
+				pause.textContent = paused ? "Play" : "Pause";
+			};
+			this.onchange = (event) => {
+				if (event.target !== slider) draw();
+			};
+			slider.oninput = slider.onfocus = () => inspect(slider.valueAsNumber);
+			slider.onpointermove = (event) => {
+				if (event.pointerType !== "mouse") return;
+				const box = slider.getBoundingClientRect();
+				const run = Math.max(0, Math.min(1, (event.clientX - box.left) / box.width)) * count;
+				if (run === count) return inspect(count * size - 1);
+				const index = Math.min(size - 1, Math.max(0, Math.round((run % 1) * (size + 1)) - 1));
+				inspect(Math.floor(run) * size + index);
+			};
+			slider.onblur = () => inspect();
+			slider.onpointerleave = (event) => {
+				if (event.pointerType === "mouse") inspect();
+			};
+		}
+	}
+	customElements.define("actor-benchmarks", ActorBenchmarks);
+</script>
+<style>
+	actor-benchmarks {
+		display: block;
+		container-type: inline-size;
+		margin-block: 2rem;
+		font: 0.875rem/1.45 var(--font-sans);
+		font-variant-numeric: tabular-nums;
+	}
+	actor-benchmarks:not(:defined) {
+		display: none;
+	}
+	figure {
+		margin: 0;
+	}
+	.controls,
+	.legend,
+	.readout {
+		display: flex;
+		align-items: center;
+		flex-wrap: wrap;
+		gap: 0.65rem 1rem;
+	}
+	[role="radiogroup"] {
+		display: flex;
+		gap: 2px;
+		background: var(--color-rule);
+		border-radius: 8px;
+		padding: 3px;
+	}
+	label {
+		position: relative;
+		display: grid;
+		place-items: center;
+		padding: 0.4rem 0.7rem;
+		font-size: 0.8125rem;
+		font-weight: 500;
+		border-radius: 6px;
+		color: var(--color-muted);
+		cursor: pointer;
+	}
+	label:hover {
+		color: hsl(var(--theme-text));
+	}
+	label:has(:checked) {
+		background: var(--color-paper-strong);
+		color: hsl(var(--theme-accent-2));
+		box-shadow: 0 1px 3px rgb(0 0 0 / 12%);
+	}
+	label:has(:focus-visible),
+	.plot:has(:focus-visible) {
+		outline: 2px solid var(--diagram-blue);
+		outline-offset: 3px;
+		z-index: 1;
+	}
+	input {
+		position: absolute;
+		inset: 0;
+		width: 100%;
+		height: 100%;
+		margin: 0;
+		opacity: 0;
+		cursor: inherit;
+	}
+	.legend {
+		margin-block: 1.35rem 1.65rem;
+		gap: 0.75rem 2rem;
+	}
+
+	.enactor {
+		--series: light-dark(#c54606, #ff832e);
+	}
+	.actix {
+		--series: var(--diagram-blue);
+	}
+	.kameo {
+		--series: light-dark(#00765e, #57d5aa);
+	}
+	.xtra_arty {
+		--series: light-dark(#ad3069, #ff88b2);
+	}
+	.legend {
+		display: grid;
+		grid-template-columns: repeat(4, 1fr);
+		gap: 1rem;
+	}
+	.series {
+		display: grid;
+		grid-template-columns: 1.3rem auto;
+		column-gap: 0.55rem;
+		align-items: center;
+	}
+	.series span {
+		font-weight: 600;
+	}
+	.series-label {
+		display: contents;
+	}
+	.series::before {
+		content: "";
+		background: var(--series);
+		height: 3px;
+	}
+	.series strong {
+		font-weight: 500;
+		grid-column: 2;
+		color: var(--series);
+	}
+	.lane,
+	.ball-note,
+	[data-display="balls"] .lines,
+	[data-display="balls"] .sample-note,
+	[data-display="balls"] .series::before {
+		display: none;
+	}
+	[data-display="balls"] .legend {
+		grid-template-columns: 1fr;
+		gap: 0.85rem;
+	}
+	[data-display="balls"] .series {
+		grid-template-columns: 9rem 1fr;
+		column-gap: 1rem;
+	}
+	[data-display="balls"] .series-label {
+		display: flex;
+		flex-direction: column;
+		gap: 0.15rem;
+		padding: 0.65rem 1rem;
+		border-radius: 8px;
+		background: var(--color-rule);
+	}
+	[data-display="balls"] .lane {
+		container-type: inline-size;
+		position: relative;
+		display: block;
+		height: 2px;
+		margin-inline: 1rem;
+		background: var(--diagram-border);
+	}
+	.lane i {
+		display: block;
+		animation: travel calc(var(--trip) / var(--anim-speed, 0.5)) linear infinite alternate;
+		width: var(--diameter, 1.625rem);
+		aspect-ratio: 1;
+		translate: -50% -50%;
+		border-radius: 50%;
+		background: var(--series);
+		border: 1px solid color-mix(in srgb, currentColor 50%, transparent);
+	}
+	@keyframes travel {
+		from {
+			transform: translateX(0);
+		}
+		to {
+			transform: translateX(100cqi);
+		}
+	}
+	[data-paused] .lane i {
+		animation-play-state: paused;
+	}
+	[data-display="balls"] .ball-note {
+		display: flex;
+		gap: 1rem;
+		align-items: center;
+		justify-content: space-between;
+	}
+	.ball-note button {
+		border: 1px solid var(--diagram-border);
+		padding: 0.5rem 0.8rem;
+		cursor: pointer;
+		color: inherit;
+		font-weight: 500;
+	}
+	:global(html[data-anim-speed="0"]) .lane i {
+		animation: none;
+		transform: translateX(var(--position));
+	}
+	:global(html[data-anim-speed="0"]) .ball-note button {
+		display: none;
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.lane i {
+			animation: none;
+			transform: translateX(var(--position));
+		}
+		.ball-note button {
+			display: none;
+		}
+	}
+	.readout,
+	.runs,
+	.tick {
+		font-size: 0.75rem;
+		color: var(--color-muted);
+	}
+	.boundary {
+		position: absolute;
+		inset-block: 0;
+		border-left: 1px solid var(--color-rule);
+	}
+	.readout {
+		justify-content: space-between;
+		margin-bottom: 1.25rem;
+	}
+	.plot,
+	.runs {
+		margin-left: 3.25rem;
+	}
+	.plot {
+		position: relative;
+		height: clamp(12rem, 38cqi, 18rem);
+		border-left: 1px solid var(--diagram-border);
+		border-bottom: 1px solid var(--diagram-border);
+		cursor: crosshair;
+	}
+	.tick {
+		position: absolute;
+		width: 100%;
+		border-top: 1px dashed var(--diagram-border);
+	}
+	.tick:first-child {
+		border-color: transparent;
+	}
+	.tick span {
+		position: absolute;
+		right: calc(100% + 0.625rem);
+		transform: translateY(-50%);
+	}
+	svg {
+		position: absolute;
+		inset: 0;
+		width: 100%;
+		height: 100%;
+		overflow: visible;
+	}
+	path {
+		vector-effect: non-scaling-stroke;
+		stroke: var(--series);
+		stroke-width: 1.65;
+		fill: none;
+		stroke-linejoin: round;
+		stroke-linecap: round;
+	}
+
+	.cursor {
+		position: absolute;
+		inset-block: 0;
+		border-left: 1px dashed currentColor;
+		opacity: 0.65;
+	}
+	.runs {
+		display: flex;
+		text-align: center;
+	}
+	.runs span {
+		flex: 1;
+		padding-top: 0.65rem;
+		position: relative;
+	}
+	.runs span::before {
+		position: absolute;
+		content: "";
+		height: 0.3rem;
+		top: 0;
+		left: 0;
+		border-left: 1px solid var(--diagram-border);
+	}
+	figcaption {
+		margin-top: 1rem;
+		font: 0.875rem/1.55 var(--font-sans);
+		color: var(--color-muted);
+	}
+
+	@container (max-width: 40rem) {
+		.controls {
+			gap: 0.625rem;
+		}
+		label {
+			padding: 0.55rem 0.4rem;
+		}
+		.legend {
+			grid-template-columns: 1fr 1fr;
+			margin-block: 1.25rem;
+			gap: 0.85rem;
+		}
+		.readout {
+			font-size: 0.6875rem;
+			gap: 0.25rem;
+		}
+		.runs,
+		.tick {
+			font-size: 0.6875rem;
+		}
+		.plot,
+		.runs {
+			margin-left: 2.75rem;
+		}
+	}
+	@container (max-width: 33rem) {
+		.controls {
+			display: grid;
+			grid-template-columns: 1fr 1fr;
+			font-size: 0.75rem;
+		}
+		[role="radiogroup"]:last-child {
+			grid-column: 1 / -1;
+		}
+		label {
+			flex: 1 0 auto;
+			padding: 0.65rem 0.1rem;
+		}
+		.series {
+			font-size: 0.75rem;
+		}
+		.readout {
+			min-height: 2.1rem;
+			align-content: end;
+		}
+		path {
+			stroke-width: 1.4;
+		}
+		[data-display="balls"] .series {
+			grid-template-columns: 6.75rem 1fr;
+			column-gap: 0.6rem;
+			--diameter: 1.25rem;
+		}
+		[data-display="balls"] .series-label {
+			padding-inline: 0.65rem;
+		}
+	}
+</style>

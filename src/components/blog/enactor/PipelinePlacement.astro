@@ -1,0 +1,594 @@
+---
+---
+
+<figure class="pipeline-placement not-prose">
+	<pipeline-placement-viz data-mode="other" data-blog-sound data-blog-motion>
+		<div class="toolbar">
+			<div class="choices" role="radiogroup" aria-label="Transform placement">
+				<span class="choices-label" aria-hidden="true">Transform on</span>
+				<label>
+					<input type="radio" name="pipeline-placement" value="same" />
+					Same thread
+				</label>
+				<label>
+					<input type="radio" name="pipeline-placement" value="other" checked />
+					Another thread
+				</label>
+			</div>
+			<div class="meta">
+				<span>Events <strong class="event-count">0</strong></span>
+				<span>Wakeups <strong class="wake-count">0</strong></span>
+				<button type="button" class="pause-btn" aria-pressed="false">Pause</button>
+			</div>
+		</div>
+
+		<div
+			class="stage"
+			role="img"
+			aria-label="Decode runs on Thread 1 and sends pairs of events to Transform."
+		>
+			<svg viewBox="0 0 600 232" width="100%" aria-hidden="true">
+				<!-- Thread 1 lane (top) -->
+				<rect class="thread-box thread-1" x="72" y="6" width="456" height="96" rx="12" />
+				<text class="thread-title" x="90" y="28">Thread 1</text>
+
+				<!-- Thread 2 lane (bottom) -->
+				<rect class="thread-box thread-2" x="72" y="130" width="456" height="96" rx="12" />
+				<text class="thread-title" x="90" y="152">Thread 2</text>
+				<text class="thread-2-badge" x="510" y="152">Sleeping</text>
+				<text class="thread-2-empty" x="300" y="192">Idle</text>
+
+				<!-- Incoming stream rail into Decode (always top lane, y=64) -->
+				<path class="rail path-in" d="M 8 64 L 103 64" />
+				<path class="arrow-muted" d="M98 60 L104 64 L98 68" />
+				<text class="rail-label" x="36" y="54">events</text>
+
+				<!-- Route A: Same thread (straight across Thread 1, y=64) -->
+				<g class="route route--same">
+					<path class="rail rail--blue path-hop-same" d="M 236 64 L 359 64" />
+					<path class="arrow-blue" d="M354 60 L360 64 L354 68" />
+					<path class="rail path-out-same" d="M 492 64 L 591 64" />
+					<path class="arrow-muted" d="M586 60 L592 64 L586 68" />
+					<text class="rail-label" x="564" y="54">out</text>
+				</g>
+
+				<!-- Route B: Cross-thread (drops from Thread 1 y=64 into Thread 2 y=188) -->
+				<g class="route route--other">
+					<path
+						class="cross-path path-hop-other"
+						d="M 236 64 L 284 64 Q 300 64 300 80 L 300 172 Q 300 188 316 188 L 359 188"
+					/>
+					<path class="arrow-amber" d="M354 184 L360 188 L354 192" />
+					<path class="rail path-out-other" d="M 492 188 L 591 188" />
+					<path class="arrow-muted" d="M586 184 L592 188 L586 192" />
+					<text class="rail-label" x="564" y="178">out</text>
+				</g>
+
+				<!-- Stage 1: Decode (always in Thread 1) -->
+				<g class="actor actor-1">
+					<rect class="actor-box" x="108" y="44" width="128" height="40" rx="8" />
+					<rect class="actor-flash" x="108" y="44" width="128" height="40" rx="8" />
+					<text class="actor-name" x="172" y="69">Decode</text>
+				</g>
+
+				<!-- Stage 2: Transform (glides vertically between Thread 1 y=64 and Thread 2 y=188) -->
+				<g class="actor actor-2">
+					<rect class="actor-box" x="364" y="44" width="128" height="40" rx="8" />
+					<rect class="actor-flash" x="364" y="44" width="128" height="40" rx="8" />
+					<text class="actor-name" x="428" y="69">Transform</text>
+				</g>
+
+				<!-- Animated event tokens -->
+				<g class="packets">
+					<circle class="pkt" r="4.5" />
+					<circle class="pkt" r="4.5" />
+				</g>
+			</svg>
+		</div>
+
+		<figcaption aria-live="polite" aria-atomic="true">
+			<span data-caption="same">
+				Both actors run on Thread 1, so neither event needs to wake Thread 2.
+			</span>
+			<span data-caption="other">
+				Thread 2 sleeps between pairs. The first event wakes it. The second arrives while it’s still awake.
+			</span>
+		</figcaption>
+	</pipeline-placement-viz>
+</figure>
+
+<style>
+	.pipeline-placement {
+		--pp-blue: var(--diagram-blue);
+		--pp-blue-fill: var(--diagram-blue-fill);
+		--pp-amber: var(--diagram-amber);
+		--pp-amber-fill: var(--diagram-amber-fill);
+		--pp-edge: var(--diagram-border);
+		--pp-ease: cubic-bezier(0.23, 1, 0.32, 1);
+		container-type: inline-size;
+		margin: 1.75rem 0;
+		font: 450 0.9375rem/1.4 var(--font-sans);
+	}
+
+	pipeline-placement-viz {
+		display: block;
+	}
+
+	.toolbar {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		flex-wrap: wrap;
+		gap: 0.25rem 1rem;
+		margin-bottom: 0.75rem;
+	}
+
+	.choices {
+		display: flex;
+		align-items: center;
+		flex-wrap: wrap;
+		gap: 0 1.25rem;
+	}
+
+	.choices-label {
+		font-weight: 550;
+	}
+
+	label {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.4em;
+		min-height: 40px;
+		cursor: pointer;
+		white-space: nowrap;
+	}
+
+	input {
+		width: 1em;
+		height: 1em;
+		accent-color: var(--pp-blue);
+		cursor: pointer;
+	}
+
+	label:has(:checked) {
+		color: var(--pp-blue);
+	}
+
+	.meta {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.85rem;
+		font-size: 0.8125rem;
+		color: var(--color-muted);
+	}
+
+	.meta span {
+		font-variant-numeric: tabular-nums;
+		white-space: nowrap;
+	}
+
+	.meta strong {
+		font-weight: 600;
+		color: hsl(var(--theme-text));
+	}
+
+	pipeline-placement-viz[data-mode="other"] .wake-count {
+		color: var(--pp-amber);
+	}
+
+	.pause-btn {
+		display: inline-flex;
+		align-items: center;
+		min-height: 32px;
+		padding: 0;
+		border: 0;
+		background: transparent;
+		font: 450 0.8125rem/1 var(--font-sans);
+		color: color-mix(in srgb, currentColor 82%, transparent);
+		cursor: pointer;
+		white-space: nowrap;
+		transition: transform 150ms var(--pp-ease);
+	}
+
+	.pause-btn:active {
+		transform: scale(0.96);
+	}
+
+	.pause-btn:focus-visible {
+		outline: 2px solid currentColor;
+		outline-offset: 2px;
+	}
+
+	.stage {
+		width: 100%;
+	}
+
+	.stage svg {
+		display: block;
+		width: 100%;
+		height: auto;
+		overflow: visible;
+	}
+
+	.thread-box {
+		fill: none;
+		stroke: var(--pp-edge);
+		stroke-width: 1.25;
+		stroke-dasharray: 4 4;
+		transition:
+			stroke 160ms ease,
+			opacity 180ms ease;
+	}
+
+	.thread-1 {
+		stroke: color-mix(in srgb, var(--pp-blue) 42%, var(--pp-edge));
+	}
+
+	pipeline-placement-viz[data-mode="same"] .thread-2 {
+		opacity: 0.52;
+	}
+
+	pipeline-placement-viz[data-wake="true"] .thread-2 {
+		stroke: var(--pp-amber);
+	}
+
+	.thread-title {
+		font-size: 0.78125rem;
+		font-weight: 550;
+		fill: currentColor;
+	}
+
+	.thread-2-badge {
+		text-anchor: end;
+		font-size: 0.78125rem;
+		fill: var(--color-muted);
+		transition: fill 140ms ease;
+	}
+
+	pipeline-placement-viz[data-wake="true"] .thread-2-badge {
+		fill: var(--pp-amber);
+		font-weight: 600;
+	}
+
+	.thread-2-empty {
+		text-anchor: middle;
+		font-size: 0.78125rem;
+		fill: var(--color-muted);
+		opacity: 0;
+		transition: opacity 160ms ease;
+	}
+
+	pipeline-placement-viz[data-mode="same"] .thread-2-empty {
+		opacity: 0.55;
+	}
+
+	.rail,
+	.cross-path {
+		fill: none;
+		stroke: currentColor;
+		stroke-width: 1.25;
+		stroke-linecap: round;
+		opacity: 0.3;
+	}
+
+	.rail--blue {
+		stroke: var(--pp-blue);
+		opacity: 0.55;
+	}
+
+	.cross-path {
+		stroke: var(--pp-amber);
+		opacity: 0.65;
+	}
+
+	.arrow-muted,
+	.arrow-blue,
+	.arrow-amber {
+		fill: none;
+		stroke-width: 1.4;
+		stroke-linecap: round;
+		stroke-linejoin: round;
+	}
+
+	.arrow-muted {
+		stroke: currentColor;
+		opacity: 0.36;
+	}
+
+	.arrow-blue {
+		stroke: var(--pp-blue);
+		opacity: 0.72;
+	}
+
+	.arrow-amber {
+		stroke: var(--pp-amber);
+		opacity: 0.82;
+	}
+
+	.rail-label {
+		font-size: 0.6875rem;
+		fill: var(--color-muted);
+		text-anchor: middle;
+	}
+
+	.route {
+		transition: opacity 160ms ease;
+	}
+
+	.route--other {
+		opacity: 0;
+		pointer-events: none;
+	}
+
+	.actor {
+		color: var(--pp-blue);
+		transition: transform 240ms var(--pp-ease);
+	}
+
+	.actor-box {
+		fill: var(--pp-blue-fill);
+		stroke: color-mix(in srgb, var(--pp-blue) 78%, transparent);
+		stroke-width: 1.3;
+		transition:
+			fill 180ms ease,
+			stroke 180ms ease;
+	}
+
+	.actor-flash {
+		fill: currentColor;
+		opacity: 0;
+		pointer-events: none;
+	}
+
+	.actor-name {
+		text-anchor: middle;
+		fill: currentColor;
+		font-size: 0.84375rem;
+		font-weight: 550;
+		user-select: none;
+	}
+
+	pipeline-placement-viz[data-mode="other"] .actor-2 {
+		transform: translateY(124px);
+		color: var(--pp-amber);
+	}
+
+	pipeline-placement-viz[data-mode="other"] .actor-2 .actor-box {
+		fill: var(--pp-amber-fill);
+		stroke: color-mix(in srgb, var(--pp-amber) 78%, transparent);
+	}
+
+	pipeline-placement-viz[data-mode="other"] .route--same {
+		opacity: 0;
+		pointer-events: none;
+	}
+
+	pipeline-placement-viz[data-mode="other"] .route--other {
+		opacity: 1;
+	}
+
+	.pkt {
+		opacity: 0;
+		fill: var(--pp-blue);
+		stroke: var(--color-paper-strong);
+		stroke-width: 2;
+		paint-order: stroke;
+		pointer-events: none;
+		will-change: transform, opacity;
+	}
+
+	figcaption {
+		display: grid;
+		margin-top: 0.75rem;
+		font-size: 0.875rem;
+		line-height: 1.6;
+		color: var(--color-muted);
+	}
+
+	figcaption span {
+		grid-area: 1 / 1;
+		visibility: hidden;
+	}
+
+	pipeline-placement-viz[data-mode="same"] figcaption [data-caption="same"],
+	pipeline-placement-viz[data-mode="other"] figcaption [data-caption="other"] {
+		visibility: visible;
+	}
+
+	@media (hover: hover) and (pointer: fine) {
+		label:hover,
+		.pause-btn:hover {
+			text-decoration: underline;
+			text-underline-offset: 0.2em;
+		}
+	}
+
+	@media (prefers-reduced-motion: reduce) {
+		.actor {
+			transition: none;
+		}
+		.pause-btn {
+			display: none;
+		}
+	}
+
+	:global(html[data-anim-speed="0"]) .actor {
+		transition: none;
+	}
+
+	:global(html[data-anim-speed="0"]) .pause-btn {
+		display: none;
+	}
+
+	@container (max-width: 36rem) {
+		.actor-name, .thread-title, .thread-2-badge, .thread-2-empty {
+			font-size: clamp(1rem, 1.85rem - 2.5cqw, 1.375rem);
+		}
+		.rail-label {
+			font-size: 1.0625rem;
+		}
+	}
+
+	@container (max-width: 26rem) {
+		.choices-label {
+			width: 100%;
+		}
+	}
+</style>
+
+<script>
+	import { getEffectiveSpeed, onMotionChange, playDiagramTap } from "@/utils/reader-prefs";
+
+	// The second event arrives before Thread 2 goes back to sleep.
+	const EVENT_GAP_MS = 780;
+	const IDLE_MS = 1100;
+	const SPEED = 0.23; // SVG units per millisecond
+
+	class PipelinePlacementViz extends HTMLElement {
+		private cleanup?: () => void;
+
+		connectedCallback() {
+			const controller = new AbortController();
+			const { signal } = controller;
+			const reduced = matchMedia("(prefers-reduced-motion: reduce)");
+			const pause = this.querySelector<HTMLButtonElement>(".pause-btn")!;
+			const badge = this.querySelector<SVGTextElement>(".thread-2-badge")!;
+			const eventCount = this.querySelector<HTMLElement>(".event-count")!;
+			const wakeCount = this.querySelector<HTMLElement>(".wake-count")!;
+			const dots = [...this.querySelectorAll<SVGCircleElement>(".pkt")];
+			const flashes = [...this.querySelectorAll<SVGRectElement>(".actor-flash")];
+			const route = (mode: string) =>
+				[".path-in", ".path-hop-" + mode, ".path-out-" + mode].map((selector) => {
+					const path = this.querySelector<SVGPathElement>(selector)!;
+					return { path, length: path.getTotalLength() };
+				});
+			const routes = { same: route("same"), other: route("other") };
+			let other = this.dataset.mode === "other";
+			let speed = 0;
+			let elapsed = 0;
+			let previous: number | undefined;
+			let frame: number | undefined;
+			let inView = false;
+			let paused = false;
+			let events = 0;
+			let wakes = 0;
+
+			const setAwake = (awake: boolean) => {
+				this.dataset.wake = String(awake);
+				badge.textContent = other ? (awake ? "Awake" : "Sleeping") : "";
+			};
+
+			const deliver = () => {
+				eventCount.textContent = String(++events);
+				if (other && this.dataset.wake !== "true") {
+					setAwake(true);
+					wakeCount.textContent = String(++wakes);
+				}
+			};
+
+			// One clock keeps the dots, the worker state and both counts in sync on pause.
+			const tick = (now: number) => {
+				const before = elapsed;
+				elapsed += Math.min(now - (previous ?? now), 100) * speed;
+				previous = now;
+				const paths = other ? routes.other : routes.same;
+				const [input, hop, output] = paths;
+				const decode = input.length / SPEED;
+				const transform = decode + hop.length / SPEED;
+				const end = transform + output.length / SPEED;
+				// The bend is symmetric. Thread 2 starts 14 units below the middle of the path.
+				const handoff = decode + (hop.length / 2 + (other ? 14 : 0)) / SPEED;
+				const pairEnd = end + EVENT_GAP_MS;
+				const fade = [0, 0];
+
+				dots.forEach((dot, index) => {
+					const offset = index * EVENT_GAP_MS;
+					const age = elapsed - offset;
+					if (before < offset + handoff && elapsed >= offset + handoff) deliver();
+					if (age < 0 || age >= end) {
+						dot.style.opacity = "0";
+						return;
+					}
+					const leg = age < decode ? 0 : age < transform ? 1 : 2;
+					const { path, length } = paths[leg];
+					const distance = (age - [0, decode, transform][leg]) * SPEED;
+					const point = path.getPointAtLength(distance);
+					dot.style.transform = `translate(${point.x}px, ${point.y}px)`;
+					dot.style.fill = other && leg > 0 ? "var(--pp-amber)" : "var(--pp-blue)";
+					dot.style.opacity = String(Math.min(1, distance / 10, (length - distance) / 10));
+					for (const [i, arrival] of [decode, transform].entries()) {
+						fade[i] = Math.max(fade[i], 0.16 * (1 - Math.abs(age - arrival) / 140));
+					}
+				});
+				flashes.forEach((flash, i) => { flash.style.opacity = String(fade[i]); });
+				if (before < pairEnd && elapsed >= pairEnd) setAwake(false);
+				if (elapsed >= pairEnd + IDLE_MS) elapsed = 0;
+				frame = requestAnimationFrame(tick);
+			};
+
+			const syncPlayback = () => {
+				if (frame !== undefined) cancelAnimationFrame(frame);
+				previous = undefined;
+				frame = inView && !paused && speed ? requestAnimationFrame(tick) : undefined;
+			};
+
+			const reset = () => {
+				elapsed = events = wakes = 0;
+				eventCount.textContent = wakeCount.textContent = "0";
+				setAwake(false);
+				for (const el of [...dots, ...flashes]) el.style.opacity = "0";
+				// Show the result of one pair when the reader has disabled animation.
+				if (!speed) {
+					deliver();
+					deliver();
+				}
+				syncPlayback();
+			};
+
+			const updateSpeed = () => {
+				const next = reduced.matches ? 0 : getEffectiveSpeed();
+				const resetPair = !speed || !next;
+				speed = next;
+				if (resetPair) reset();
+				else syncPlayback();
+			};
+			updateSpeed();
+			onMotionChange(updateSpeed, signal);
+			reduced.addEventListener("change", updateSpeed, { signal });
+
+			for (const input of this.querySelectorAll<HTMLInputElement>('input[name="pipeline-placement"]')) {
+				input.addEventListener("change", () => {
+					if (!input.checked) return;
+					playDiagramTap();
+					this.dataset.mode = input.value;
+					other = input.value === "other";
+					reset();
+				}, { signal });
+			}
+			pause.addEventListener("click", () => {
+				playDiagramTap();
+				paused = !paused;
+				pause.setAttribute("aria-pressed", String(paused));
+				pause.textContent = paused ? "Play" : "Pause";
+				syncPlayback();
+			}, { signal });
+
+			const observer = new IntersectionObserver(([entry]) => {
+				inView = entry.intersectionRatio >= 0.25;
+				syncPlayback();
+			}, { threshold: 0.25 });
+			observer.observe(this);
+			this.cleanup = () => {
+				controller.abort();
+				observer.disconnect();
+				if (frame !== undefined) cancelAnimationFrame(frame);
+			};
+		}
+
+		disconnectedCallback() {
+			this.cleanup?.();
+		}
+	}
+
+	customElements.define("pipeline-placement-viz", PipelinePlacementViz);
+</script>

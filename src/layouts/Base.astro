@@ -1,7 +1,6 @@
 ---
+import { Font } from "astro:assets";
 import { ClientRouter } from "astro:transitions";
-import "@fontsource-variable/inter";
-import "@fontsource-variable/jetbrains-mono";
 
 import type { SiteMeta } from "@/types";
 import BaseHead from "@/components/BaseHead";
@@ -22,9 +21,13 @@ const {
 const currentPath = Astro.url.pathname;
 ---
 
-<html lang={siteConfig.lang}>
+<html lang={siteConfig.lang} data-pagefind-ignore={currentPath.startsWith("/drafts/") ? "all" : undefined}>
 	<head>
 		<BaseHead title={title} description={description} ogImage={ogImage} articleDate={articleDate} />
+		<Font cssVariable="--font-inter" preload />
+		<Font cssVariable="--font-jetbrains-mono" preload />
+		<Font cssVariable="--font-source-serif-4" />
+		<Font cssVariable="--font-hand" />
 		<ClientRouter />
 	</head>
 	<body data-page={currentPath}>

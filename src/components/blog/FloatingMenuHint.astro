@@ -1,0 +1,96 @@
+---
+---
+
+<aside class="floating-menu-hint not-prose" data-floating-menu-hint>
+	<div class="floating-menu-hint__text">
+		<slot />
+	</div>
+</aside>
+
+<style>
+	.floating-menu-hint {
+		margin: 0.25rem 0 1.5rem;
+		padding: 0.15rem 0 0.15rem 0.75rem;
+		border-left: 2px solid light-dark(rgba(98, 80, 149, 0.36), rgba(188, 176, 233, 0.36));
+		color: var(--color-muted);
+		font-size: 0.875rem;
+		line-height: 1.55;
+		cursor: default;
+		transition:
+			border-color 160ms ease,
+			color 160ms ease;
+	}
+
+	.floating-menu-hint__text,
+	.floating-menu-hint__text :global(p) {
+		margin: 0;
+	}
+
+	@media (hover: hover) and (pointer: fine) {
+		.floating-menu-hint:hover {
+			border-left-color: light-dark(#625095, #bcb0e9);
+			color: hsl(var(--theme-text));
+		}
+	}
+</style>
+
+<script>
+	const bindMenuHints = () => {
+		const hints = document.querySelectorAll<HTMLElement>("[data-floating-menu-hint]");
+		for (const hint of hints) {
+			if (hint.dataset.hintBound === "true") continue;
+			hint.dataset.hintBound = "true";
+
+			let showTimer: number | undefined;
+			let isShown = false;
+
+			const trigger = (force = false) => {
+				isShown = true;
+				document.dispatchEvent(
+					new CustomEvent("floating-menu-hint-show", { detail: { force } }),
+				);
+			};
+
+			const hide = () => {
+				window.clearTimeout(showTimer);
+				showTimer = undefined;
+				if (isShown) {
+					isShown = false;
+					document.dispatchEvent(new CustomEvent("floating-menu-hint-hide"));
+				}
+			};
+
+			// Trigger when the disclaimer line is clearly visible in the viewport.
+			const observer = new IntersectionObserver(
+				([entry]) => {
+					if (entry.isIntersecting && entry.intersectionRatio >= 0.75) {
+						if (!isShown) {
+							window.clearTimeout(showTimer);
+							showTimer = window.setTimeout(() => trigger(false), 280);
+						}
+					} else if (!entry.isIntersecting) {
+						hide();
+					}
+				},
+				{ rootMargin: "-6% 0px -2% 0px", threshold: [0, 0.75] },
+			);
+
+			observer.observe(hint);
+
+			hint.addEventListener("pointerenter", () => trigger(true));
+			hint.addEventListener("click", () => trigger(true));
+
+			document.addEventListener(
+				"astro:before-swap",
+				() => {
+					observer.disconnect();
+					hide();
+				},
+				{ once: true },
+			);
+		}
+	};
+
+	bindMenuHints();
+	document.addEventListener("astro:page-load", bindMenuHints);
+</script>

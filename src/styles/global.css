@@ -3,9 +3,13 @@
 @plugin "@tailwindcss/aspect-ratio";
 @custom-variant dark (&:where(.dark, .dark *));
 
+@theme inline {
+	--font-sans: var(--font-inter);
+	--font-serif: var(--font-source-serif-4);
+	--font-mono: var(--font-jetbrains-mono);
+}
+
 @theme {
-	--font-sans: "Inter Variable", "Inter", system-ui, sans-serif;
-	--font-mono: "JetBrains Mono Variable", "JetBrains Mono", ui-monospace, monospace;
 	--color-bgColor: hsl(var(--theme-bg));
 	--color-textColor: hsl(var(--theme-text));
 	--color-link: hsl(var(--theme-link));
@@ -48,11 +52,14 @@
 		--theme-accent: 240deg 18% 29%;
 		--theme-accent-2: 240deg 17% 8%;
 		--theme-quote: 240deg 18% 29%;
+		--slide-bg-padding-color-light: #fcfcfa;
+		--slide-bg-padding-color-dark: #181822;
 		--color-paper: #fcfcfa;
 		--color-paper-strong: #ffffff;
 		--color-rule: rgba(17, 17, 24, 0.09);
 		--color-muted: rgba(17, 17, 24, 0.58);
 		--color-muted-soft: rgba(17, 17, 24, 0.4);
+		--color-ember: #c2410c;
 		--nav-idle: rgba(17, 17, 24, 0.4);
 		--nav-hover: rgba(17, 17, 24, 0.72);
 		--nav-active-underline: rgba(17, 17, 24, 0.38);
@@ -66,8 +73,15 @@
 		--code-line-highlight-color: hsl(0, 0%, 87%);
 		--astro-code-border: hsl(234.45deg 89.47% 90%) !important;
 		--code-font-size: 0.8125rem;
-		--summary-marker-open: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='1.2em' height='1.2em' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='3' stroke-linecap='round' stroke-linejoin='round' class='lucide lucide-chevron-down'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
-		--summary-marker-closed: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='1.2em' height='1.2em' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='3' stroke-linecap='round' stroke-linejoin='round' class='lucide lucide-chevron-right'%3E%3Cpath d='m9 18 6-6-6-6'/%3E%3C/svg%3E");
+		--code-font-weight: 450;
+		--inline-code-weight: 460;
+		--diagram-surface: #ffffff;
+		--diagram-surface-subtle: #fafaf8;
+		--diagram-border: rgba(17, 17, 24, 0.16);
+		--diagram-blue: #1a6ce0;
+		--diagram-blue-fill: #edf5ff;
+		--diagram-amber: #c84b11;
+		--diagram-amber-fill: #fff3e8;
 	}
 
 	:root.dark {
@@ -84,6 +98,7 @@
 		--color-rule: rgba(234, 234, 240, 0.12);
 		--color-muted: rgba(224, 224, 235, 0.78);
 		--color-muted-soft: rgba(180, 180, 203, 0.86);
+		--color-ember: #fb923c;
 		--nav-idle: rgba(160, 160, 187, 0.82);
 		--nav-hover: #c7d2fe;
 		--nav-active-underline: rgba(234, 234, 240, 0.42);
@@ -96,8 +111,15 @@
 		--shiki-dark-bg: hsl(240deg 17.1% 8%);
 		--code-line-highlight-color: hsl(240deg 17.1% 14%);
 		--astro-code-border: #262636 !important;
-		--summary-marker-open: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='1.2em' height='1.2em' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3' stroke-linecap='round' stroke-linejoin='round' class='lucide lucide-chevron-down'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
-		--summary-marker-closed: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='1.2em' height='1.2em' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3' stroke-linecap='round' stroke-linejoin='round' class='lucide lucide-chevron-right'%3E%3Cpath d='m9 18 6-6-6-6'/%3E%3C/svg%3E");
+		--code-font-weight: 400;
+		--inline-code-weight: 420;
+		--diagram-surface: #1a1a26;
+		--diagram-surface-subtle: #161621;
+		--diagram-border: rgba(234, 234, 244, 0.2);
+		--diagram-blue: #70bbff;
+		--diagram-blue-fill: rgba(112, 187, 255, 0.15);
+		--diagram-amber: #ffae5c;
+		--diagram-amber-fill: rgba(255, 174, 92, 0.16);
 	}
 
 	:root,
@@ -210,6 +232,12 @@
 	animation-delay: 80ms;
 }
 
+html[data-anim-speed="0"] .site-intro-fade,
+html[data-anim-speed="0"] .page-content > :not(.to-top-button) {
+	opacity: 1;
+	animation: none;
+}
+
 .site-header {
 	position: sticky;
 	top: 0;
@@ -277,6 +305,28 @@
 
 .site-nav-link[aria-current="page"]::after {
 	background: var(--nav-active-underline);
+}
+
+/* The serif option changes the reading text. Its letters are smaller than Inter's, so size them up. */
+html[data-serif] .site-main {
+	font-family: var(--font-serif);
+	font-feature-settings: normal;
+	font-size-adjust: 0.51;
+}
+
+/* Code keeps the mono font, and diagrams keep the font their labels were laid out in. */
+html[data-serif]
+	.site-main
+	:is(pre, code, kbd, samp, .tip-label, .ferris-asks .label, figure:not(.source-quote)) {
+	font-feature-settings:
+		"calt" 1,
+		"tnum" 1,
+		"ss03" 1;
+	font-size-adjust: none;
+}
+
+html[data-serif] .site-main figure:not(.source-quote) {
+	font-family: var(--font-sans);
 }
 
 .mobile-menu-button {
@@ -576,7 +626,7 @@
 .article-cover {
 	position: relative;
 	display: flex;
-	width: min(100%, 34rem);
+	width: 100%;
 	align-items: center;
 	justify-content: flex-start;
 	margin: 1.45rem 0 0.85rem;
@@ -594,9 +644,79 @@
 	object-fit: contain;
 }
 
+.article-cover__image--dual {
+	transition: opacity 180ms ease;
+}
+
+.article-cover__image--light {
+	position: absolute;
+	inset: 0;
+	height: 100%;
+	opacity: 1;
+}
+
+.article-cover__image--dark {
+	opacity: 0;
+}
+
+.dark .article-cover__image--light {
+	opacity: 0;
+}
+
+.dark .article-cover__image--dark {
+	opacity: 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.article-cover__image--dual {
+		transition: none;
+	}
+}
+
+.theme-filtered-image {
+	filter: none;
+}
+
+.theme-filtered-frame {
+	position: relative;
+	isolation: isolate;
+	display: block;
+	width: 100%;
+	border-radius: inherit;
+}
+
+.dark .theme-filtered-image {
+	filter: invert(92%) hue-rotate(180deg) saturate(72%) brightness(96%) contrast(104%);
+}
+
+.dark .theme-filtered-frame::after {
+	position: absolute;
+	z-index: 1;
+	inset: 0;
+	border-radius: inherit;
+	background: #111118;
+	content: "";
+	mix-blend-mode: lighten;
+	pointer-events: none;
+}
+
+.dark .article-cover .theme-filtered-image {
+	filter: invert(94%) hue-rotate(180deg) saturate(72%) brightness(96%) contrast(104%);
+}
+
+.dark .article-cover .theme-filtered-frame::after {
+	background: #0c0c10;
+}
+
 .article-cover--contained .article-cover__image {
 	padding: 0.65rem;
 	background: rgba(255, 255, 255, 0.02);
+}
+
+.article-cover--bordered {
+	border: 1px solid var(--theme-code-border);
+	border-radius: 0.5rem;
+	overflow: hidden;
 }
 
 .article-cover__image--invert {
@@ -617,6 +737,17 @@
 	line-height: 1.32;
 	letter-spacing: -0.012em;
 	text-wrap: balance;
+}
+
+:is([data-page^="/writing/posts/building-enactor"], [data-page^="/drafts/building-enactor"]) .article-title {
+	line-height: 1.5;
+}
+
+@media (max-width: 36rem) {
+	:is([data-page^="/writing/posts/building-enactor"], [data-page^="/drafts/building-enactor"]) .article-title {
+		line-height: 1.55;
+		text-wrap: pretty;
+	}
 }
 
 .article-meta,
@@ -676,7 +807,6 @@
 }
 
 .article-prose :where(p, li):not(:where([class~="not-prose"] *)) {
-	max-width: 70ch;
 	font-size: 0.9375rem;
 	line-height: 1.8;
 	letter-spacing: -0.00563rem;
@@ -731,18 +861,63 @@
 }
 
 .article-prose :where(table):not(:where([class~="not-prose"] *)) {
-	font-size: 0.8125rem;
+	width: 100%;
+	margin-block: 1.75rem;
+	border-collapse: separate;
+	border-spacing: 0;
+	border: 1px solid var(--color-rule);
+	border-radius: 0.625rem;
+	background: light-dark(#ffffff, rgba(255, 255, 255, 0.015));
+	font-size: 0.84375rem;
 	line-height: 1.55;
+	font-variant-numeric: tabular-nums;
+	overflow: hidden;
 }
 
-.article-prose :where(th):not(:where([class~="not-prose"] *)) {
-	color: hsl(var(--theme-accent-2));
-	font-weight: 600;
+.article-prose :where(thead):not(:where([class~="not-prose"] *)) {
+	background: light-dark(#f7f7f5, rgba(255, 255, 255, 0.032));
 }
 
-.article-prose :where(th, td):not(:where([class~="not-prose"] *)) {
-	padding: 0.7rem 0.85rem;
+.article-prose :where(thead th):not(:where([class~="not-prose"] *)) {
+	padding: 0.625rem 1rem;
 	border-bottom: 1px solid var(--color-rule);
+	color: var(--color-muted);
+	font-size: 0.75rem;
+	font-weight: 560;
+	letter-spacing: 0.01em;
+	text-align: left;
+	vertical-align: bottom;
+	white-space: nowrap;
+}
+
+.article-prose :where(tbody td):not(:where([class~="not-prose"] *)) {
+	padding: 0.8rem 1rem;
+	border-bottom: 1px solid var(--color-rule);
+	color: hsl(var(--theme-text));
+	vertical-align: top;
+}
+
+.article-prose :where(tbody td:first-child):not(:where([class~="not-prose"] *)) {
+	color: hsl(var(--theme-accent-2));
+	font-weight: 550;
+}
+
+.article-prose :where(tbody tr:last-child td):not(:where([class~="not-prose"] *)) {
+	border-bottom: 0;
+}
+
+.article-prose :where(tbody tr):not(:where([class~="not-prose"] *)) {
+	transition: background-color 140ms ease;
+}
+
+@media (hover: hover) and (pointer: fine) {
+	.article-prose :where(tbody tr:hover):not(:where([class~="not-prose"] *)) {
+		background: light-dark(rgba(17, 17, 24, 0.02), rgba(255, 255, 255, 0.024));
+	}
+}
+
+.article-prose :where(td code, th code):not(:where([class~="not-prose"] *)) {
+	font-size: 0.88em;
 }
 
 .series-navigation {
@@ -837,7 +1012,7 @@
 	padding-left: 0.85rem;
 }
 
-.to-top-button {
+#to-top-btn {
 	position: fixed;
 	right: 1rem;
 	bottom: 1.5rem;
@@ -860,12 +1035,12 @@
 		border-color 160ms ease;
 }
 
-.to-top-button[data-show="true"] {
+#to-top-btn[data-show="true"] {
 	transform: translateY(0);
 	opacity: 1;
 }
 
-.to-top-button:hover {
+#to-top-btn:hover {
 	border-color: var(--nav-active-underline);
 }
 
@@ -971,7 +1146,13 @@
 }
 
 .callout-commend {
-	--calloutAccent: #fbbf24;
+	--calloutAccent: light-dark(#a65b00, #fbbf24);
+	--tip-icon-size: 1em;
+	border-radius: 0.5rem;
+}
+
+.callout-warn {
+	--calloutAccent: var(--diagram-amber);
 }
 
 .callout-caution,
@@ -999,12 +1180,23 @@
 	fill: currentColor;
 }
 
+.callout-commend .callout-hint > svg {
+	height: 1em;
+	margin-right: 0.4375rem;
+	fill: none;
+}
+
+.callout-commend .callout-hint,
+.callout-commend .callout-title {
+	font-size: 0.875rem;
+}
+
 .callout-content:first-child,
 .callout-content:only-child {
 	margin-block-start: 0;
 }
 
-.callout-content > * {
+.callout-content > :not(.tip-disclosure) {
 	margin-top: 10px !important;
 	margin-bottom: 10px !important;
 }
@@ -1094,8 +1286,13 @@ h6:hover span.anchor-icon {
 .astro-code,
 .astro-code span {
 	font-size: var(--code-font-size);
+	font-weight: var(--code-font-weight);
 	line-height: 1.65;
+	letter-spacing: -0.015em;
 	tab-size: 2;
+	font-variant-ligatures: contextual;
+	font-feature-settings: "liga" 1, "calt" 1;
+	-webkit-font-smoothing: antialiased;
 }
 
 .expressive-code {
@@ -1106,7 +1303,21 @@ h6:hover span.anchor-icon {
 .expressive-code pre,
 .expressive-code code {
 	font-size: var(--code-font-size) !important;
+	font-weight: var(--code-font-weight) !important;
 	line-height: 1.65 !important;
+	letter-spacing: -0.015em !important;
+	font-variant-ligatures: contextual !important;
+	font-feature-settings: "liga" 1, "calt" 1 !important;
+	-webkit-font-smoothing: antialiased;
+}
+
+.article-prose :where(code):not(:where(pre *, [class~="not-prose"], [class~="not-prose"] *)) {
+	font-size: 0.85em;
+	font-weight: var(--inline-code-weight);
+	letter-spacing: -0.01em;
+	font-variant-ligatures: contextual;
+	font-feature-settings: "liga" 1, "calt" 1;
+	-webkit-font-smoothing: antialiased;
 }
 
 .dark .astro-code span {
@@ -1145,9 +1356,10 @@ a {
 }
 
 .article-prose details summary {
+	--chevron-size: var(--tip-icon-size, 1.25rem);
 	position: relative;
 	display: block;
-	padding-left: 1.25rem;
+	padding-left: calc(var(--chevron-size) + 0.375rem);
 	list-style: none;
 	cursor: pointer;
 }
@@ -1162,17 +1374,165 @@ a {
 
 .article-prose details summary::before {
 	position: absolute;
-	top: 0.32em;
+	top: calc((1lh - var(--chevron-size)) / 2);
 	left: 0;
-	width: 0.85rem;
-	height: 0.85rem;
-	color: var(--calloutAccent);
-	content: var(--summary-marker-closed);
-	display: inline-block;
-	text-align: center;
-	vertical-align: middle;
+	width: var(--chevron-size);
+	height: var(--chevron-size);
+	content: "";
+	background: currentColor;
+	mask: url("@coolicons/svg/line/round/chevron-right-large.svg") center / contain no-repeat;
 }
 
-.article-prose details[open] summary::before {
-	content: var(--summary-marker-open);
+.article-prose details[open] > summary::before {
+	transform: rotate(90deg);
+}
+
+.article-prose {
+	--ferris-panel: color-mix(in srgb, hsl(var(--theme-text)) 5%, hsl(var(--theme-bg)));
+}
+
+/* The summary is the title and the whole row opens the tip. */
+.callout-commend:has(> .callout-content > .tip-disclosure:only-child) {
+	--row-height: 3.25rem;
+	--tip-inset: 1rem;
+	/* A soft panel sets the tip apart from the article, with no accent bar. */
+	--tip-bg: light-dark(#f6f6f4, #15151f);
+	--color-paper-strong: var(--tip-bg);
+	position: relative;
+	padding: 0 var(--tip-inset);
+	border: 0;
+	border-radius: 0.75rem;
+	background: var(--tip-bg);
+
+	.callout-indicator {
+		position: absolute;
+		inset: 0 auto auto var(--tip-inset);
+		height: var(--row-height);
+		margin: 0;
+		pointer-events: none;
+	}
+
+	.callout-title {
+		display: none;
+	}
+
+	.tip-disclosure {
+		margin: 0;
+	}
+
+	.tip-disclosure[open] {
+		padding-bottom: var(--tip-inset);
+	}
+
+	summary + p {
+		margin-top: 0;
+	}
+
+	summary {
+		display: flex;
+		align-items: center;
+		min-height: var(--row-height);
+		padding: 0.625rem 1.5rem;
+		font-weight: 500;
+		line-height: 1.5;
+	}
+
+	summary::before {
+		top: calc(50% - var(--chevron-size) / 2);
+		left: auto;
+		right: 0;
+		color: var(--color-muted);
+	}
+
+	summary:focus-visible {
+		outline: 2px solid currentColor;
+		outline-offset: 3px;
+	}
+
+	@media (hover: hover) and (pointer: fine) {
+		summary:hover::before {
+			color: inherit;
+		}
+	}
+
+	/* The chevron dips while the row is pressed. */
+	summary:active::before {
+		scale: 0.85;
+	}
+
+	@media (prefers-reduced-motion: no-preference) and (pointer: fine) {
+		summary:not(:focus-visible)::before {
+			transition:
+				transform 160ms var(--ease-out-ui),
+				scale 160ms var(--ease-out-ui);
+		}
+	}
+
+	/* The tip's content fades when it opens or closes. A keyboard toggle stays instant. */
+	.tip-disclosure::details-content {
+		opacity: 0;
+		transition:
+			opacity 180ms var(--ease-out-ui),
+			content-visibility 180ms allow-discrete;
+	}
+
+	.tip-disclosure[open]::details-content {
+		opacity: 1;
+	}
+
+	.tip-disclosure:has(> summary:focus-visible)::details-content {
+		transition: none;
+	}
+}
+
+/* A Ferris tip: Ferris beside a small "Ferris' tip" label and the title, like the FerrisAsks block. */
+.callout-commend:has(> .callout-content > .ferris-tip:only-child) {
+	--ferris-width: 4.25rem;
+	--row-pad: 1rem;
+
+	/* Ferris is drawn on the summary row, so he stays centred on the label and title however they wrap. */
+	.callout-indicator {
+		display: none;
+	}
+
+	summary {
+		flex-direction: column;
+		align-items: flex-start;
+		justify-content: center;
+		gap: 0.25rem;
+		min-height: calc(var(--ferris-width) * 736 / 933 + 2 * var(--row-pad));
+		padding: var(--row-pad) 1.5rem var(--row-pad) calc(var(--ferris-width) + 1rem);
+		/* The bulb sits above him, so the image moves up until the crab himself is centred. */
+		background: url("../assets/ferris/tip.webp") left calc(50% - var(--ferris-width) * 0.11) /
+			var(--ferris-width) auto no-repeat;
+	}
+
+	.tip-disclosure[open] > summary {
+		margin-bottom: 0.25rem;
+	}
+
+	.ferris-question > summary {
+		background-image: url("../assets/ferris/curious.webp");
+		background-position: left center;
+	}
+
+	.ferris-question .tip-title {
+		font-size: 1rem;
+		font-weight: 400;
+		text-wrap: pretty;
+	}
+
+	.tip-label {
+		color: var(--color-muted);
+		font-family: var(--font-mono);
+		font-size: 0.6875rem;
+		font-weight: 500;
+		letter-spacing: 0.09em;
+		line-height: 1.4;
+		text-transform: uppercase;
+	}
+
+	@media (max-width: 30rem) {
+		--ferris-width: 3.75rem;
+	}
 }
