@@ -161,43 +161,6 @@ const libs = [
 	const PAD_Y = 8;
 	const CHAR_W = 6.6;
 
-	function hashStr(str: string): number {
-		let h = 2166136261;
-		for (let i = 0; i < str.length; i++) {
-			h ^= str.charCodeAt(i);
-			h = Math.imul(h, 16777619);
-		}
-		return (h >>> 0) / 4294967295;
-	}
-
-	// Deterministic subtle shade variation per function within each semantic crate group.
-	function frameColors(kind: Kind, group: number, key: string, dark: boolean): { fill: string; text: string } {
-		const jitter = (hashStr(key) - 0.5) * 2;
-		if (kind === "alloc") {
-			const hues = [184, 202, 152, 220, 215, 268];
-			const sats = [54, 48, 52, 28, 16, 40];
-			const hue = (hues[group] ?? 184) + jitter * 5;
-			const sat = (sats[group] ?? 30) + jitter * 4;
-			if (dark) {
-				const light = (group === 4 ? 26 : 30) + jitter * 3.5;
-				return { fill: `hsl(${hue.toFixed(1)} ${sat.toFixed(0)}% ${light.toFixed(1)}%)`, text: "#f2f4f8" };
-			}
-			const light = (group === 4 ? 85 : 80) + jitter * 3.5;
-			return { fill: `hsl(${hue.toFixed(1)} ${sat.toFixed(0)}% ${light.toFixed(1)}%)`, text: "#141820" };
-		}
-
-		const hues = [16, 34, 158, 46, 218, 286];
-		const sats = [74, 72, 46, 52, 16, 42];
-		const hue = (hues[group] ?? 24) + jitter * 5;
-		const sat = (sats[group] ?? 50) + jitter * 4;
-		if (dark) {
-			const light = (group === 4 ? 27 : 31) + jitter * 3.5;
-			return { fill: `hsl(${hue.toFixed(1)} ${sat.toFixed(0)}% ${light.toFixed(1)}%)`, text: "#f5f5f8" };
-		}
-		const light = (group === 4 ? 86 : 80) + jitter * 3.5;
-		return { fill: `hsl(${hue.toFixed(1)} ${sat.toFixed(0)}% ${light.toFixed(1)}%)`, text: "#16141a" };
-	}
-
 	function formatValue(kind: Kind, val: number): string {
 		if (kind === "cpu") {
 			const sec = val / 1e9;
@@ -243,13 +206,6 @@ const libs = [
 		return chain;
 	}
 
-	function isDarkTheme(): boolean {
-		const attr = document.documentElement.dataset.theme;
-		if (attr === "dark") return true;
-		if (attr === "light") return false;
-		return matchMedia("(prefers-color-scheme: dark)").matches;
-	}
-
 	interface RectItem {
 		id: number;
 		depth: number;
@@ -278,7 +234,6 @@ const libs = [
 		private query = "";
 		private lastWidth = 0;
 		private resizeObserver?: ResizeObserver;
-		private themeObserver?: MutationObserver;
 
 		connectedCallback() {
 			const figure = this.querySelector<HTMLElement>("figure.diagram-frame")!;
@@ -387,18 +342,11 @@ const libs = [
 			});
 			this.resizeObserver.observe(stage);
 
-			this.themeObserver = new MutationObserver(() => this.render());
-			this.themeObserver.observe(document.documentElement, {
-				attributes: true,
-				attributeFilter: ["data-theme"],
-			});
-
 			this.render();
 		}
 
 		disconnectedCallback() {
 			this.resizeObserver?.disconnect();
-			this.themeObserver?.disconnect();
 			if (this.fullscreen) {
 				document.documentElement.style.overflow = "";
 			}
@@ -477,7 +425,6 @@ const libs = [
 				? Math.max(0, stageWrap.scrollHeight - stageWrap.clientHeight - stageWrap.scrollTop)
 				: 0;
 			this.lastWidth = width;
-			const dark = isDarkTheme();
 
 			resetBtn.disabled = this.isAtDefaultZoom();
 
@@ -554,7 +501,7 @@ const libs = [
 			const frag = document.createDocumentFragment();
 			for (const item of items) {
 				const node = profile.nodes[item.id];
-				const [label, full, group] = profile.symbols[node[0]];
+				const [label, , group] = profile.symbols[node[0]];
 				const x = item.xFrac * width;
 				const rawW = item.wFrac * width;
 				const w = Math.max(1, rawW - (rawW > 2.5 ? 1 : 0));
@@ -563,6 +510,7 @@ const libs = [
 				const matches = q.length > 0 && !item.dimmed && matchesQuery(item.id);
 				const g = document.createElementNS(SVG_NS, "g");
 				g.setAttribute("class", "frame");
+				g.dataset.group = String(group);
 				g.setAttribute("tabindex", w >= 12 ? "0" : "-1");
 				g.setAttribute("role", "button");
 				g.setAttribute("aria-pressed", String(item.id === this.zoomId));
@@ -577,9 +525,6 @@ const libs = [
 				rect.setAttribute("width", w.toFixed(2));
 				rect.setAttribute("height", String(BAR_H));
 				rect.setAttribute("rx", "2");
-
-				const colors = frameColors(this.kind, group, full, dark);
-				rect.setAttribute("fill", matches ? (dark ? "#7c3aed" : "#c084fc") : colors.fill);
 				g.append(rect);
 
 				const displayLabel =
@@ -591,7 +536,6 @@ const libs = [
 					const text = document.createElementNS(SVG_NS, "text");
 					text.setAttribute("x", (x + 4).toFixed(2));
 					text.setAttribute("y", (y + BAR_H - 4.5).toFixed(2));
-					text.setAttribute("fill", matches ? (dark ? "#ffffff" : "#1a0b2e") : colors.text);
 					text.textContent = clipped;
 					g.append(text);
 				}
@@ -674,46 +618,47 @@ const libs = [
 		height: 0.625rem;
 		border-radius: 2px;
 		display: inline-block;
+		background: var(--group-color);
+		transition-property: none;
 	}
 
-	/* CPU legend swatches */
-	actor-profiles[data-kind="cpu"] .swatch[data-group="0"] i {
-		background: light-dark(hsl(16 74% 72%), hsl(16 74% 38%));
+	/* The legend and SVG frames share a palette for each profile. */
+	actor-profiles[data-kind="cpu"] :global([data-group="0"]) {
+		--group-color: light-dark(hsl(16 74% 72%), hsl(16 74% 38%));
 	}
-	actor-profiles[data-kind="cpu"] .swatch[data-group="1"] i {
-		background: light-dark(hsl(34 72% 72%), hsl(34 72% 38%));
+	actor-profiles[data-kind="cpu"] :global([data-group="1"]) {
+		--group-color: light-dark(hsl(34 72% 72%), hsl(34 72% 37%));
 	}
-	actor-profiles[data-kind="cpu"] .swatch[data-group="2"] i {
-		background: light-dark(hsl(158 46% 72%), hsl(158 46% 36%));
+	actor-profiles[data-kind="cpu"] :global([data-group="2"]) {
+		--group-color: light-dark(hsl(158 46% 72%), hsl(158 46% 35%));
 	}
-	actor-profiles[data-kind="cpu"] .swatch[data-group="3"] i {
-		background: light-dark(hsl(46 52% 74%), hsl(46 52% 36%));
+	actor-profiles[data-kind="cpu"] :global([data-group="3"]) {
+		--group-color: light-dark(hsl(46 52% 74%), hsl(46 52% 35%));
 	}
-	actor-profiles[data-kind="cpu"] .swatch[data-group="4"] i {
-		background: light-dark(hsl(218 16% 78%), hsl(218 16% 32%));
+	actor-profiles[data-kind="cpu"] :global([data-group="4"]) {
+		--group-color: light-dark(hsl(218 16% 78%), hsl(218 16% 32%));
 	}
-	actor-profiles[data-kind="cpu"] .swatch[data-group="5"] i {
-		background: light-dark(hsl(286 42% 74%), hsl(286 42% 38%));
+	actor-profiles[data-kind="cpu"] :global([data-group="5"]) {
+		--group-color: light-dark(hsl(286 42% 74%), hsl(286 42% 38%));
 	}
 
-	/* Allocation legend swatches */
-	actor-profiles[data-kind="alloc"] .swatch[data-group="0"] i {
-		background: light-dark(hsl(184 54% 72%), hsl(184 54% 36%));
+	actor-profiles[data-kind="alloc"] :global([data-group="0"]) {
+		--group-color: light-dark(hsl(184 54% 72%), hsl(184 54% 34%));
 	}
-	actor-profiles[data-kind="alloc"] .swatch[data-group="1"] i {
-		background: light-dark(hsl(202 48% 72%), hsl(202 48% 36%));
+	actor-profiles[data-kind="alloc"] :global([data-group="1"]) {
+		--group-color: light-dark(hsl(202 48% 72%), hsl(202 48% 36%));
 	}
-	actor-profiles[data-kind="alloc"] .swatch[data-group="2"] i {
-		background: light-dark(hsl(152 52% 72%), hsl(152 52% 36%));
+	actor-profiles[data-kind="alloc"] :global([data-group="2"]) {
+		--group-color: light-dark(hsl(152 52% 72%), hsl(152 52% 34%));
 	}
-	actor-profiles[data-kind="alloc"] .swatch[data-group="3"] i {
-		background: light-dark(hsl(220 28% 74%), hsl(220 28% 34%));
+	actor-profiles[data-kind="alloc"] :global([data-group="3"]) {
+		--group-color: light-dark(hsl(220 28% 74%), hsl(220 28% 34%));
 	}
-	actor-profiles[data-kind="alloc"] .swatch[data-group="4"] i {
-		background: light-dark(hsl(215 16% 78%), hsl(215 16% 32%));
+	actor-profiles[data-kind="alloc"] :global([data-group="4"]) {
+		--group-color: light-dark(hsl(215 16% 78%), hsl(215 16% 32%));
 	}
-	actor-profiles[data-kind="alloc"] .swatch[data-group="5"] i {
-		background: light-dark(hsl(268 40% 74%), hsl(268 40% 36%));
+	actor-profiles[data-kind="alloc"] :global([data-group="5"]) {
+		--group-color: light-dark(hsl(268 40% 74%), hsl(268 40% 36%));
 	}
 
 	.tools {
@@ -887,12 +832,15 @@ const libs = [
 		align-items: end;
 		grid-template-columns: minmax(0, 1fr);
 		width: 100%;
+		/* Zoom reads the new height immediately to keep the selected row in place. */
+		transition-property: none;
 	}
 
 	.flame-svg {
 		display: block;
 		width: 100%;
 		height: auto;
+		transition-property: none;
 	}
 
 	.flame-svg :global(.frame) {
@@ -900,6 +848,7 @@ const libs = [
 	}
 
 	.flame-svg :global(.frame rect) {
+		fill: var(--group-color);
 		transition: opacity 120ms ease;
 	}
 
@@ -921,7 +870,12 @@ const libs = [
 		opacity: 0.32;
 	}
 
+	.flame-svg :global(.frame[data-match="yes"] rect) {
+		fill: light-dark(#c084fc, #7c3aed);
+	}
+
 	.flame-svg :global(.frame text) {
+		fill: light-dark(#16141a, #fff);
 		font: 450 11px/1 var(--font-mono);
 		pointer-events: none;
 		user-select: none;

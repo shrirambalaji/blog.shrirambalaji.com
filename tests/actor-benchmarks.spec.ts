@@ -100,3 +100,38 @@ for (const width of [390, 1440]) {
 		expect(after.y).toBeCloseTo(before.y, 0);
 	});
 }
+
+test("flame graph colors follow the legend when the site overrides the phone theme", async ({
+	page,
+}) => {
+	await page.setViewportSize({ width: 390, height: 844 });
+	await page.emulateMedia({ colorScheme: "dark", reducedMotion: "reduce" });
+	await page.addInitScript(() => localStorage.setItem("theme", "light"));
+	await page.goto("/writing/posts/building-enactor/");
+	const profiles = page.locator("actor-profiles");
+	const expand = page.getByRole("button", { name: "Show reading controls" });
+
+	const matchesLegend = () =>
+		profiles.evaluate((root) => {
+			const colors = Array.from(
+				root.querySelectorAll(".swatch i"),
+				(el) => getComputedStyle(el).backgroundColor,
+			);
+			const frames = root.querySelectorAll<SVGGElement>(".frame");
+			if (!frames.length || new Set(colors).size !== 6) return false;
+			return Array.from(frames).every((frame) => {
+				const fill = getComputedStyle(frame.querySelector("rect")!).fill;
+				return fill === colors[Number(frame.dataset.group)];
+			});
+		});
+
+	for (const kind of ["CPU", "Allocations"]) {
+		await profiles.getByRole("radio", { name: kind, exact: true }).check();
+		for (const theme of ["light", "dark"]) {
+			await expect(page.locator("html")).toHaveCSS("color-scheme", theme);
+			await expect.poll(matchesLegend, { message: kind + " " + theme }).toBe(true);
+			if (await expand.isVisible()) await expand.click();
+			await page.locator(".theme-toggle-btn").click();
+		}
+	}
+});

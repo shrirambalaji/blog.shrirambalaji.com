@@ -1076,12 +1076,22 @@ html[data-anim-speed="0"] [data-blog-motion] * {
 	padding-block: 1.25rem calc(2.5rem + env(safe-area-inset-bottom));
 }
 
+.footer-credit {
+	display: inline-block;
+}
+
 @media (max-width: 27rem) {
-	.site-footer .footer-link:last-of-type + span {
+	.site-footer p {
+		font-size: clamp(0.75rem, 3.33vw, 0.875rem);
+	}
+}
+
+@media (max-width: 22rem) {
+	.site-footer p > [aria-hidden] {
 		display: none;
 	}
 
-	.site-footer p > span:last-child {
+	.footer-credit {
 		display: block;
 	}
 }
@@ -1178,6 +1188,7 @@ html[data-anim-speed="0"] [data-blog-motion] * {
 
 	.article-prose.prose :where(p):not(:where([class~="not-prose"] *)) {
 		margin-block: 1.25rem;
+		text-wrap: balance;
 	}
 
 	.article-prose :where(h2):not(:where([class~="not-prose"] *)) {
