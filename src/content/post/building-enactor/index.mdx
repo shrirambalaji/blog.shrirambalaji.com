@@ -100,9 +100,7 @@ Now, Alice didn't have to wait for the cart to finish processing `Add` to send `
 	Actors are asynchronous, autonomous objects which interact by message-passing.
 </SourceQuote>
 
-What if we processed `Remove` first? Well, there's nothing in the cart to begin with. We'd then process `Add` and Alice would end up with a copy of *Dune* she didn't want.
-
-In our example, `Add` gets to the inbox first. The cart processes the messages in the order they arrive, so Alice ends up with an empty cart.
+`Add` gets to the inbox first. The cart processes messages in the order they arrive, so Alice ends up with an empty cart.
 
 ## What is a thread-aware / thread-per-core async runtime?
 
@@ -128,9 +126,9 @@ Task 1 needs more data and returns `Pending`, so the executor can run Task 2 on 
 
 </FerrisTip>
 
-Well, how does Arty map those threads to CPU cores? Let's stay in Alice's bookstore. Say we have two checkout counters and a bookseller at each counter.
+So how does Arty spread these tasks across OS threads and CPU cores? Let's stay in Alice's bookstore. Say we have two checkout counters and a bookseller at each counter.
 
-Think of each counter as a CPU core and each bookseller as a **worker thread** (we will call this an async worker or worker for the rest of the blog).
+Think of each counter as a CPU core and each bookseller as a **worker thread** (we'll call it a worker).
 
 The booksellers together form our **thread pool**. If we ask each bookseller to stick to the same counter for the entire shift, we've effectively **pinned** each worker to a core.
 
@@ -156,7 +154,7 @@ Core 2 has to fetch that line first. If we keep the cart on Core 1, we can reuse
 
 </FerrisTip>
 
-Arty defines itself as **thread-aware** rather than just thread-per-core. Pinning one worker per core is how the built-in pool lays out threads, while thread-aware is the programming model: our code can see which worker it's running on, and state that crosses between these workers gets a way to adapt.
+Arty calls itself **thread-aware** rather than just thread-per-core. Pinning one worker per core is how the built-in pool lays out threads. Thread-aware is the programming model: our code can see which worker it's running on, and a value that moves to another worker can implement `ThreadAware` to update itself for that worker.
 
 ## Why yet another actor framework?
 
@@ -175,8 +173,8 @@ Hit **Play** to send two events. Now move `Transform` to the same thread as `Dec
 Let's look at how other actor frameworks spawn tasks:
 
 - **Kameo** calls `tokio::spawn` by default. We can't tell Tokio to run the task on a particular Arty worker.
-- **Actix** lets us keep an actor on one thread, but it spawns the task on the current Actix runtime's local task set.
-- **Ractor** lets us pick an async runtime at compile time like Tokio or `async-std`.
+- **Actix** lets us keep an actor on one thread, but it spawns the task on the current Actix runtime's local task set. We can't choose which Arty worker runs it.
+- **Ractor** lets us pick an async runtime at compile time like Tokio or `async-std`. Arty isn't one of them, and the default Tokio spawn requires the actor to be `Send`.
 - **Quickwit** lets each actor choose a Tokio runtime. Tokio still decides which worker runs the task.
 
 :::code-tabs
@@ -538,7 +536,7 @@ I've kept Task 1's data on Node 1. Try running the task on Worker 2 and see wher
 
 <NumaLocality />
 
-What's nice about Arty is that I can also find out [which NUMA node a worker belongs to](https://github.com/microsoft/oxidizer/blob/main/crates/arty/src/runtime/thread/attach.rs#L256-L269). So if I know where my data resides, I can pick a worker on the same node.
+Arty also tells us [which NUMA node a worker belongs to](https://github.com/microsoft/oxidizer/blob/main/crates/arty/src/runtime/thread/attach.rs#L256-L269). So if I know where my data resides, I can pick a worker on the same node.
 
 If you'd like to read more about NUMA, [Abhinav Upadhyay explains how memory placement affects access time](https://blog.codingconfessions.com/i/190799146/numa-non-uniform-memory-access-the-physical-topology-of-memory).
 
@@ -564,7 +562,7 @@ This microbenchmark only measures updates to a counter actor. If you see an issu
 
 I ran [the same counter](https://github.com/microsoft/oxidizer/blob/d70bab21bd28abaa56536634ec7c6aa9f5ead1bc/crates/enactor_benches/benches/enactor_frameworks.rs) with Enactor, Actix, Kameo and xtra. Each inbox held 64 messages. I asked for the total on every 64th update and checked it before sending the next batch.
 
-I used a Boat VM with four AMD EPYC vCPUs, Ubuntu 24.04 and Rust 1.97.1.
+I used a VM with four AMD EPYC vCPUs, Ubuntu 24.04 and Rust 1.97.1.
 
 - Enactor 0.4.1 and xtra 0.6.0 ran on Arty 0.9.1.
 - Kameo 0.22.2 ran on Tokio 1.54.1.
@@ -587,9 +585,9 @@ I [measured CPU time and peak memory separately](/attachments/enactor-resources.
 
 <ActorBenchmarks />
 
-Enactor handled about 10.7 million updates per second. That's \~3x as Kameo and xtra (note that for the benchmark, we ran xtra on Arty too).
+Enactor handled about 10.7 million updates per second, about 2.5x Kameo (4.1 million) and xtra (4.2 million). Note that for the benchmark, we ran xtra on Arty too.
 
-Enactor still has some catching up to do with Actix :)
+Actix handled about 13.5 million, so Enactor still has some catching up to do :)
 
 ### CPU and allocation profiles
 
