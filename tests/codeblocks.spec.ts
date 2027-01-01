@@ -94,7 +94,7 @@ for (const { width, colorScheme } of [
 		await article.locator('a[href="#mention:cart-make"]').focus();
 		await expect(activeLine).toContainText("make: fn(D) -> A");
 
-		const main = "https://github.com/microsoft/oxidizer/blob/main/crates/";
+		const revision = "https://github.com/microsoft/oxidizer/blob/d70bab21bd28abaa56536634ec7c6aa9f5ead1bc/crates/";
 		await expect(article.locator("pre a.scb-link").filter({ hasText: "actix_rt::spawn" })).toHaveAttribute(
 			"href",
 			"https://docs.rs/actix-rt/2.16.1/src/actix_rt/lib.rs.html#213-219",
@@ -104,17 +104,20 @@ for (const { width, colorScheme } of [
 		for (const [name, path] of [
 			["requirement for messages", "trait.Message.html"],
 			["ActorSystem", "struct.ActorSystem.html"],
-			["Reply", "struct.Reply.html"],
+			["Reply<u32>", "struct.Reply.html"],
 			["stop", "struct.ActorRef.html#method.stop"],
 		]) {
 			await expect(article.locator(`a[href="${docs}${path}"]`)).toHaveText(name);
 		}
-		await expect(article.locator(`td a[href="${main}enactor/src/actor/actor_ref.rs#L524-L528"]`)).toHaveText("drain");
-		const benchmark = "https://github.com/microsoft/oxidizer/blob/d70bab21bd28abaa56536634ec7c6aa9f5ead1bc/crates/";
-		const pinned = article.locator(`a[href^="https://github.com/microsoft/oxidizer/blob/"]:not([href^="${main}"])`);
-		await expect(pinned).toHaveCount(2);
-		await expect(pinned.first()).toHaveAttribute("href", `${benchmark}enactor_benches/benches/enactor_frameworks.rs`);
-		await expect(pinned.last()).toHaveAttribute("href", `${benchmark}benchmarking/src/lib.rs`);
+		await expect(article.locator(`td a[href="${revision}enactor/src/actor/actor_ref.rs#L528-L532"]`)).toHaveText("drain");
+		await expect(article.locator(`a[href="${revision}enactor_benches/benches/enactor_frameworks.rs"]`)).toHaveText("the same counter");
+		await expect(article.locator(`a[href="${revision}benchmarking/src/lib.rs"]`)).toHaveText("timer");
+		await expect(article.locator('a[href^="https://github.com/microsoft/oxidizer/blob/main/"][href*="#L"]')).toHaveCount(0);
+		await expect(article.getByRole("link", { name: "reply channel", exact: true })).toHaveAttribute(
+			"href",
+			"#getting-a-carts-total",
+		);
+		await expect(article.locator("#getting-a-carts-total")).toHaveCount(1);
 		const sources: [string, string[]][] = [
 			["enactor/src/actor/mod.rs", ["Actor", "handle"]],
 			["enactor/src/message.rs", ["Message"]],
@@ -129,7 +132,7 @@ for (const { width, colorScheme } of [
 			["thread_aware_core/src/thread_aware.rs", ["ThreadAware"]],
 		];
 		for (const [file, names] of sources) {
-			const links = article.locator(`pre a.scb-link[href^="${main}${file}#L"]`);
+			const links = article.locator(`pre a.scb-link[href^="${revision}${file}#L"]`);
 			await expect(links).toHaveText(names);
 		}
 

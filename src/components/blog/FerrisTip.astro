@@ -2,22 +2,40 @@
 import FerrisAsks from "./FerrisAsks.astro";
 
 interface Props {
+	id?: string;
 	title?: string;
 	open?: boolean;
 	mood?: "tip" | "curious";
 }
 
-const { title, open = false, mood = "tip" } = Astro.props;
+const { id, title, open = false, mood = "tip" } = Astro.props;
 ---
 
-<details class="tip-disclosure ferris-tip" open={open}>
+<details id={id} class="tip-disclosure ferris-tip" open={open}>
 	<summary>
 		<FerrisAsks summary mood={mood}><slot name="title">{title}</slot></FerrisAsks>
 	</summary>
 	<slot />
 </details>
 
+<script>
+	document.addEventListener("click", (event) => {
+		if (!(event.target instanceof Element)) return;
+		const link = event.target.closest<HTMLAnchorElement>('a[href^="#"]');
+		if (!link?.hash) return;
+		const tip = document.getElementById(link.hash.slice(1));
+		if (tip instanceof HTMLDetailsElement && tip.classList.contains("ferris-tip")) {
+			tip.open = true;
+		}
+	});
+</script>
+
 <style>
+	@media (min-width: 700px) {
+		.ferris-tip[id] {
+			scroll-margin-top: 6.5rem;
+		}
+	}
 	.ferris-tip {
 		margin: 1.75rem 0;
 		padding: 0 1rem;

@@ -38,7 +38,7 @@ const unitPrice = 12;
 		</div>
 
 		<div class="bridge" aria-hidden="true">
-			<svg class="wire-svg" preserveAspectRatio="none">
+			<svg class="wire-svg">
 				<path class="wire-track" d=""></path>
 				<path class="wire-arrow" d=""></path>
 			</svg>
@@ -130,9 +130,9 @@ const unitPrice = 12;
 			const stage = this.querySelector<HTMLElement>(".stage")!;
 			const stepper = this.querySelector<HTMLElement>(".stepper")!;
 			const bridge = this.querySelector<HTMLElement>(".bridge")!;
-			const wireSvg = this.querySelector<SVGSVGElement>(".wire-svg")!;
 			const wireTrack = this.querySelector<SVGPathElement>(".wire-track")!;
 			const wireArrow = this.querySelector<SVGPathElement>(".wire-arrow")!;
+			const rail = this.querySelector<HTMLOListElement>(".inbox-rail")!;
 			const slots = Array.from(this.querySelectorAll<HTMLLIElement>(".inbox-rail li"));
 			const [receiveSymbol, writeSymbol] = this.querySelectorAll<HTMLElement>(".connector-symbol");
 			const current = this.querySelector<HTMLElement>(".current")!;
@@ -165,18 +165,21 @@ const unitPrice = 12;
 				const entryRect = slots[slots.length - 1].getBoundingClientRect();
 				if (!bridgeRect.width || !stepperRect.width || !entryRect.width) return;
 
-				const h = bridgeRect.height || 38;
-				const startX = Math.round(stepperRect.left + stepperRect.width / 2 - bridgeRect.left);
+				// In the stacked layout the entry is on the right, clear of both labels.
+				// In the horizontal layout the arrow points to the Cart actor heading.
+				const stacked = entryRect.left > slots[0].getBoundingClientRect().left;
+				const targetY = stacked ? rail.getBoundingClientRect().top : bridgeRect.bottom;
+				const endY = targetY - bridgeRect.top - 5;
 				const endX = Math.round(entryRect.left + entryRect.width / 2 - bridgeRect.left);
-				const midY = Math.round(h * 0.52);
-				const r = Math.min(10, Math.abs(startX - endX) / 2, midY - 2, h - midY - 6);
+				const stepperX = Math.round(stepperRect.left + stepperRect.width / 2 - bridgeRect.left);
+				const startX = Math.abs(stepperX - endX) < stepperRect.width / 4 ? endX : stepperX;
+				const midY = Math.round(bridgeRect.height / 2);
+				const r = Math.min(10, Math.abs(startX - endX) / 2, midY - 2, endY - midY - 2);
 				const dir = endX < startX ? -1 : 1;
 
 				let wirePathD: string;
-				wireSvg.setAttribute("viewBox", `0 0 ${bridgeRect.width} ${h}`);
-
-				if (Math.abs(startX - endX) < 16) {
-					wirePathD = `M ${startX} 0 L ${endX} ${h - 4}`;
+				if (startX === endX) {
+					wirePathD = `M ${startX} 0 V ${endY}`;
 				} else {
 					wirePathD = [
 						`M ${startX} 0`,
@@ -184,7 +187,7 @@ const unitPrice = 12;
 						`Q ${startX} ${midY} ${startX + dir * r} ${midY}`,
 						`L ${endX - dir * r} ${midY}`,
 						`Q ${endX} ${midY} ${endX} ${midY + r}`,
-						`L ${endX} ${h - 4}`,
+						`L ${endX} ${endY}`,
 					].join(" ");
 				}
 
@@ -203,7 +206,7 @@ const unitPrice = 12;
 				for (const flight of incoming.keys()) {
 					if (flight.effect instanceof KeyframeEffect) flight.effect.setKeyframes(wireFrames);
 				}
-				wireArrow.setAttribute("d", `M ${endX - 4.5} ${h - 9.5} L ${endX} ${h - 3.5} L ${endX + 4.5} ${h - 9.5}`);
+				wireArrow.setAttribute("d", `M ${endX - 4.5} ${endY - 6} l 4.5 6 l 4.5 -6`);
 			};
 
 			const resizeObserver = new ResizeObserver(() => layoutWire());
@@ -317,7 +320,7 @@ const unitPrice = 12;
 				} else if (inbox.length) {
 					status.textContent = `${inbox[0]} is next.`;
 				} else if (still) {
-					status.textContent = "Press + or − to send a message. Step processes one message.";
+					status.textContent = "Press + or − to send a message. Step processes 1 message.";
 				} else {
 					status.textContent = copies
 						? "The actor has caught up. Click + or − to send more."

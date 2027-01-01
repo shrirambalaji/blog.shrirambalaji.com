@@ -22,7 +22,7 @@ const intervals = [
 		<div
 			class="timeline diagram-body"
 			role="img"
-			aria-label="Two tasks share one worker thread. The executor polls Task 1, then Task 2. Both return Pending. Data wakes Task 1. The executor polls it again and gets Ready."
+			aria-label="2 tasks share 1 worker thread. The executor polls Task 1, then Task 2. Both return Pending. Data wakes Task 1. The executor polls it again and gets Ready."
 		>
 			<div class="names" aria-hidden="true">
 				<span class="second">Task 2</span>
@@ -88,7 +88,7 @@ const intervals = [
 			</svg>
 		</div>
 		<div class="diagram-footer">
-			<span>Two tasks share one worker thread.</span>
+			<span>2 tasks share 1 worker thread.</span>
 			<div class="diagram-actions"><PlaybackButton /></div>
 		</div>
 	</task-playback>
@@ -199,6 +199,9 @@ const intervals = [
 	.time {
 		text-anchor: end;
 	}
+	.turn text {
+		font-family: var(--font-mono);
+	}
 	.call {
 		font-weight: 600;
 	}
@@ -213,6 +216,8 @@ const intervals = [
 		text {
 			font-size: 0.75rem;
 		}
+	}
+	@container (width < 39rem) {
 		.short {
 			display: inline;
 		}

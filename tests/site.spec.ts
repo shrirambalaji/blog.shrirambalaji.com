@@ -320,6 +320,10 @@ test("the cart follows the dashed path on a phone", async ({ page }) => {
 	const last = (await slots.last().boundingBox())!;
 	const exit = (await cart.locator(".connector--receive .connector-line").boundingBox())!;
 	const entry = (await cart.locator(".wire-arrow").boundingBox())!;
+	const rail = (await cart.locator(".inbox-rail").boundingBox())!;
+	const gap = rail.y - (entry.y + entry.height);
+	expect(gap).toBeGreaterThanOrEqual(4);
+	expect(gap).toBeLessThanOrEqual(6);
 	expect(first.x).toBeLessThan(last.x);
 	expect(Math.abs(exit.x + exit.width / 2 - first.x - first.width / 2)).toBeLessThan(4);
 	expect(Math.abs(entry.x + entry.width / 2 - last.x - last.width / 2)).toBeLessThan(1);

@@ -1,3 +1,10 @@
+@media (max-width: 30rem) {
+	/* Halve the visual indent in folded Rust examples without changing copied code. */
+	.article-prose .expressive-code pre.wrap[data-language="rust"]:has(.scb-hidden-marker) .ec-line .code {
+		margin-inline-start: calc(-0.5 * var(--ecIndent, 0ch));
+	}
+}
+
 .article-prose .expressive-code pre[data-language="rust"] .scb-state-label {
 	display: block;
 	width: fit-content;
