@@ -7,18 +7,6 @@ const remotePath = "M125 0V26Q125 44 143 44H357Q375 44 375 62V88";
 ---
 
 <figure class="cache-diagram locality not-prose" data-blog-sound data-blog-motion>
-	<div class="choices" role="group" aria-label="Start Task 1 on">
-		<span aria-hidden="true">Start Task 1 on</span>
-		{
-			nodes.map((id) => (
-				<label>
-					<input type="radio" name="task-worker" value={id} checked={id === 1} />
-					Worker {id}
-				</label>
-			))
-		}
-	</div>
-
 	<div class="machine" aria-hidden="true">
 		{
 			nodes.map((id) => (
@@ -54,6 +42,18 @@ const remotePath = "M125 0V26Q125 44 143 44H357Q375 44 375 62V88";
 		</div>
 	</div>
 
+	<div class="choices" role="group" aria-label="Start Task 1 on">
+		<span aria-hidden="true">Start Task 1 on</span>
+		{
+			nodes.map((id) => (
+				<label>
+					<input type="radio" name="task-worker" value={id} checked={id === 1} />
+					Worker {id}
+				</label>
+			))
+		}
+	</div>
+
 	<figcaption aria-live="polite" aria-atomic="true">
 		<span><strong>Local read.</strong> Worker 1 gets the data from memory on its own node.</span>
 		<span><strong>Remote read.</strong> The data crosses from Node 1 to Worker 2 on Node 2.</span>
@@ -65,6 +65,7 @@ const remotePath = "M125 0V26Q125 44 143 44H357Q375 44 375 62V88";
 
 	document.addEventListener("astro:page-load", () => {
 		for (const figure of document.querySelectorAll<HTMLElement>(".locality")) {
+			const controller = new AbortController();
 			const options = figure.querySelector<HTMLElement>(".choices")!;
 			const pulses = figure.querySelectorAll<SVGCircleElement>(".pulse");
 			let flight: Animation | undefined;
@@ -75,7 +76,11 @@ const remotePath = "M125 0V26Q125 44 143 44H357Q375 44 375 62V88";
 				} else if (flight) {
 					flight.playbackRate = getEffectiveSpeed(speed);
 				}
-			});
+			}, controller.signal);
+			document.addEventListener("astro:before-swap", () => {
+				controller.abort();
+				flight?.cancel();
+			}, { once: true });
 			options.onchange = ({ target }) => {
 				if (!(target instanceof HTMLInputElement)) return;
 				const remote = target.value === "2";
@@ -109,7 +114,7 @@ const remotePath = "M125 0V26Q125 44 143 44H357Q375 44 375 62V88";
 		align-items: center;
 		flex-wrap: wrap;
 		gap: 0 1.25rem;
-		margin-bottom: 1rem;
+		margin-top: 1rem;
 	}
 	.choices span {
 		font-weight: 550;

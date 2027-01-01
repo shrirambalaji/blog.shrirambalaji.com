@@ -91,25 +91,14 @@ import "./cache-diagrams.css";
 				update();
 			};
 
-			const placeStaticBead = (worker: Worker, label: string, state: "running" | "waiting") => {
-				const task = document.createElement("span");
-				task.className = "task";
-				task.textContent = label;
-				task.dataset.instant = "true";
-				task.dataset.state = state;
-				worker.tasks.push(task);
-				worker.thread.append(task);
-				line(worker);
-			};
-
-			// Still end-state snapshot for 0x: Task 2 already finished on Worker 2, while Task 3 stays stuck behind Task 1 on Worker 1.
-			const renderStillEndState = () => {
-				clear();
-				spawned = 3;
-				placeStaticBead(workers[0], "1", "running");
-				placeStaticBead(workers[0], "3", "waiting");
-				workers[0].progress.style.strokeDashoffset = "0.42";
-				update();
+			// With motion off, show the shorter task finishing as soon as Task 3 queues.
+			const finishShortTask = () => {
+				const second = workers[1];
+				if (spawned < 3 || second.tasks[0]?.textContent !== "2") return;
+				second.tasks.shift()!.remove();
+				line(second);
+				if (second.tasks.length) second.tasks[0].dataset.state = "running";
+				else second.progress.style.strokeDashoffset = "";
 			};
 
 			const work = async (worker: Worker) => {
@@ -152,6 +141,7 @@ import "./cache-diagrams.css";
 				if (still) {
 					task.dataset.state = worker.tasks.length === 1 ? "running" : "waiting";
 					line(worker);
+					finishShortTask();
 					if (worker.tasks.length === 1) worker.progress.style.strokeDashoffset = "0.42";
 				} else {
 					// Enter at the start of the thread, then slide along it.
@@ -176,17 +166,20 @@ import "./cache-diagrams.css";
 
 			const unsubscribeMotion = onMotionChange((speed) => {
 				if (speed === 0) {
-					renderStillEndState();
-					return;
-				}
-				// Returning from 0x still snapshot: clear back to interactive prompt if frozen.
-				const hasFrozenRing = workers.some((w) => w.progress.style.strokeDashoffset !== "");
-				if (hasFrozenRing) {
-					clear();
+					for (const worker of workers) {
+						worker.progress.getAnimations().forEach((animation) => animation.cancel());
+						if (worker.tasks.length) worker.progress.style.strokeDashoffset = "0.42";
+					}
+					finishShortTask();
+					update();
 					return;
 				}
 				const rate = getEffectiveSpeed(speed);
 				workers.forEach((worker) => {
+					if (worker.progress.style.strokeDashoffset) {
+						worker.progress.style.strokeDashoffset = "";
+						void work(worker);
+					}
 					worker.progress.getAnimations().forEach((anim) => {
 						anim.playbackRate = rate;
 					});
@@ -198,11 +191,7 @@ import "./cache-diagrams.css";
 				clear();
 			};
 
-			if (isMotionDisabled()) {
-				renderStillEndState();
-			} else {
-				update();
-			}
+			update();
 			this.querySelector<HTMLElement>(".controls")!.hidden = false;
 		}
 

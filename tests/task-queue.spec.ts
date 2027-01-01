@@ -65,4 +65,8 @@ test("the thread pool works with reduced motion and a keyboard", async ({ page }
 	await expect(spawn).toBeFocused();
 	await spawn.press("Enter");
 	await expect(task).toHaveText("1");
+	await spawn.press("Enter");
+	await spawn.press("Enter");
+	await expect(demo.locator("figcaption")).toHaveText("Worker 2 is free, but Task 3 stays on Worker 1.");
+	await expect(demo.locator(".task")).toHaveText(["1", "3"]);
 });

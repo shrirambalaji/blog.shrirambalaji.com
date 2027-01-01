@@ -608,6 +608,18 @@ html[data-serif] .site-main figure:not(.source-quote) {
 	font-variant-numeric: tabular-nums;
 }
 
+html[data-anim-speed="0"] [data-blog-motion] * {
+	transition: none !important;
+}
+
+[data-blog-motion] :is(button, label, [role="button"]) {
+	touch-action: manipulation;
+}
+
+[data-blog-motion] input[type="range"] {
+	touch-action: pan-y pinch-zoom;
+}
+
 .article-layout {
 	display: grid;
 	gap: 2.5rem;

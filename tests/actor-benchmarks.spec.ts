@@ -28,3 +28,46 @@ test("the benchmark distinguishes batch time from updates per second", async ({ 
 	await expect(slider).toBeHidden();
 	expect(await chart.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
 });
+
+test("the benchmark controls stay below both views and preserve a manual pause", async ({ page }) => {
+	await page.setViewportSize({ width: 390, height: 844 });
+	await page.goto("/writing/posts/building-enactor");
+	const chart = page.locator("actor-benchmarks");
+	await chart.scrollIntoViewIfNeeded();
+	await page.evaluate(() => document.fonts.ready);
+	const controlsTop = () => chart.evaluate((el) =>
+		el.querySelector(".controls")!.getBoundingClientRect().top - el.getBoundingClientRect().top,
+	);
+	const top = await controlsTop();
+	await chart.getByLabel("Balls").check();
+	expect(await controlsTop()).toBeCloseTo(top, 0);
+	const ball = chart.locator(".lane i").first();
+	await expect(ball).toHaveCSS("animation-play-state", "running");
+	const position = () => ball.evaluate((el) => el.getBoundingClientRect().x);
+	const start = await position();
+	await expect.poll(async () => Math.abs(await position() - start)).toBeGreaterThan(2);
+	const away = () => page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
+	await away();
+	await expect(ball).toHaveCSS("animation-play-state", "paused");
+	await chart.scrollIntoViewIfNeeded();
+	await expect(ball).toHaveCSS("animation-play-state", "running");
+	await chart.getByRole("button", { name: "Pause" }).click();
+	await away();
+	await chart.scrollIntoViewIfNeeded();
+	await expect(chart).not.toHaveAttribute("data-offscreen", "");
+	await expect(ball).toHaveCSS("animation-play-state", "paused");
+});
+
+test("Balls shows the relative rates without movement when motion is off", async ({ page }) => {
+	await page.emulateMedia({ reducedMotion: "reduce" });
+	await page.goto("/writing/posts/building-enactor");
+	const chart = page.locator("actor-benchmarks");
+	await chart.getByLabel("Balls").check();
+	await expect(chart.locator(".distance")).toBeVisible();
+	await expect(chart.getByRole("button", { name: "Pause" })).toBeHidden();
+	const balls = chart.locator(".lane i");
+	await expect(balls).toHaveCount(4);
+	expect(await balls.evaluateAll((items) => items.every((ball) => !ball.getAnimations().length))).toBe(true);
+	const positions = await balls.evaluateAll((items) => items.map((ball) => ball.getBoundingClientRect().x));
+	expect(new Set(positions).size).toBeGreaterThan(1);
+});

@@ -38,3 +38,46 @@ const { headings } = await render(post);
 	</div>
 	{import.meta.env.DEV && post.filePath && <DevBlogEditor filePath={post.filePath} />}
 </BaseLayout>
+
+<script>
+	// Resume only the animations that scrolling paused. Keep the reader's own pause.
+	document.addEventListener("astro:page-load", () => {
+		const diagrams = document.querySelectorAll<HTMLElement>("[data-blog-motion]");
+		if (!diagrams.length) return;
+
+		const visible = new Set<Element>();
+		const suspended = new Map<Element, Animation[]>();
+		function sync(diagram: Element) {
+			const hidden = document.hidden || !visible.has(diagram);
+			diagram.toggleAttribute("data-offscreen", hidden);
+			if (hidden) {
+				if (suspended.has(diagram)) return;
+				const running = diagram.getAnimations({ subtree: true }).filter((animation) =>
+					animation.playState === "running" &&
+					!(animation instanceof CSSAnimation) && !(animation instanceof CSSTransition)
+				);
+				for (const animation of running) animation.pause();
+				suspended.set(diagram, running);
+			} else {
+				for (const animation of suspended.get(diagram) ?? []) {
+					if (animation.playState === "paused") animation.play();
+				}
+				suspended.delete(diagram);
+			}
+		}
+		const observer = new IntersectionObserver((entries) => {
+			for (const { target, isIntersecting } of entries) {
+				if (isIntersecting) visible.add(target);
+				else visible.delete(target);
+				sync(target);
+			}
+		});
+		for (const diagram of diagrams) observer.observe(diagram);
+		const syncAll = () => diagrams.forEach(sync);
+		document.addEventListener("visibilitychange", syncAll);
+		document.addEventListener("astro:before-swap", () => {
+			observer.disconnect();
+			document.removeEventListener("visibilitychange", syncAll);
+		}, { once: true });
+	});
+</script>

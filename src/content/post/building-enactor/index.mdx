@@ -78,7 +78,7 @@ enum Message {
 }
 ```
 
-Hit **Play** to see what happens to Alice's cart.
+Hit **Play** to see what happens to Alice's cart. With animations off, use **Step** to process one message at a time.
 
 Now hit **Reset** to start with an empty cart. Try clicking **+** and then **−** while the cart is still processing [`Add`](#mention:message-add). Where does [`Remove`](#mention:message-remove) go in the meantime?
 
@@ -114,7 +114,7 @@ In Rust, `async` code doesn't run on its own. A runtime schedules and drives it 
 
 Calling an `async fn` in Rust gives you a **Future**. A **Future** represents a value that may not be available yet (similar to Promises in JS), so none of the code in the function runs until the first poll. In Rust, futures form a tree: a future can contain many other futures as well. The root of each tree is a **task.** The futures at the tip of the tree have no inner future, and depend on some data either in the same process (like channels) or external to it (I/O). These are called **leaf futures.**
 
-An async runtime's **executor** calls `poll()` on the task to find out “Are we done yet?”, which in turn polls each future in its tree.
+The **executor** calls `poll()` on the task. The task can then poll the future it's waiting on. Pick a leaf below to see how a poll gets to it.
 
 <FutureTree />
 
@@ -162,7 +162,7 @@ I'd like to run both actors on the same worker. That way, we can avoid waking up
 
 The downside is that if `Transform` takes a while, [another worker could sit idle](#what-if-one-worker-gets-most-of-the-work) even as events queue up on the first one.
 
-In the example below, events arrive in pairs. Try moving `Transform` to the same thread as `Decode` and watch the wakeup count.
+Click **Send two events**. How many times did we wake up the other thread? Now move `Transform` to the same thread as `Decode` and send the pair again.
 
 <PipelinePlacement />
 
