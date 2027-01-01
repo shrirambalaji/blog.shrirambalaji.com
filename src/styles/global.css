@@ -206,7 +206,13 @@
 	animation: fade-up-in 560ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
+/* A transform here would anchor the fixed desktop controls to the header. */
+@keyframes header-in {
+	to { opacity: 1; }
+}
+
 .site-intro-fade-header {
+	animation-name: header-in;
 	animation-delay: 20ms;
 }
 
@@ -1084,22 +1090,110 @@ html[data-anim-speed="0"] [data-blog-motion] * {
 }
 
 @media (max-width: 43.99rem) {
+	.article-toc .toc-link {
+		font-size: 1rem;
+		padding-block: 0.625rem;
+	}
+
 	.article-toc ul .toc-link {
-		padding-block: 0.45rem;
+		font-size: 0.9375rem;
+		padding-block: 0.675rem;
 	}
 }
 
 @media (max-width: 699px) {
+	html {
+		scroll-padding-top: 4rem;
+	}
+
+	.site-header {
+		padding-block: 0.375rem;
+		border-bottom: 1px solid var(--color-rule);
+	}
+
+	.site-header::after {
+		content: none;
+	}
+
+	.site-header__inner {
+		display: grid;
+		grid-template-columns: 1fr auto 1fr;
+		width: calc(100% - 16px);
+		gap: 0;
+		padding: 0;
+	}
+
+	.site-header__actions {
+		justify-self: end;
+	}
+
+	.site-title-link {
+		margin: 0;
+	}
+
 	.site-nav {
 		display: none;
 	}
 
 	.mobile-menu-button {
 		display: inline-block;
+		min-height: 44px;
+		padding-inline: 8px;
+		color: var(--color-muted);
 	}
 
 	.site-main {
 		padding-top: 0;
+	}
+
+	.article-title {
+		font-size: clamp(1.5rem, 6.5vw, 1.75rem);
+	}
+
+	.article-layout .article-title {
+		line-height: 1.32;
+		text-wrap: balance;
+	}
+
+	.article-prose {
+		--code-font-size: 0.875rem;
+		font-size: 1.0625rem;
+		line-height: 1.65;
+	}
+
+	.article-prose .expressive-code {
+		--ec-codePadInl: 0.875rem;
+	}
+
+	.article-prose :where(p, li):not(:where([class~="not-prose"] *)) {
+		font-size: 1.0625rem;
+		line-height: 1.65;
+		letter-spacing: normal;
+	}
+
+	.article-prose.prose :where(p):not(:where([class~="not-prose"] *)) {
+		margin-block: 1.25rem;
+	}
+
+	.article-prose :where(h2):not(:where([class~="not-prose"] *)) {
+		font-size: 1.4375rem;
+		margin-top: 2.75rem;
+	}
+
+	.article-prose :where(h3):not(:where([class~="not-prose"] *)) {
+		font-size: 1.1875rem;
+		margin-top: 2.25rem;
+	}
+
+	.article-prose :where(h2, h3):not(:where([class~="not-prose"] *)) {
+		line-height: 1.35;
+		text-wrap: balance;
+	}
+
+	.article-meta,
+	.article-tags,
+	.article-updated {
+		color: var(--color-muted);
 	}
 
 	.series-navigation__links {

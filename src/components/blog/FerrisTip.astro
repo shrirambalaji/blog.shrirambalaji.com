@@ -62,6 +62,14 @@ const { title, open = false, mood = "tip" } = Astro.props;
 		border-radius: 0;
 		background: transparent;
 	}
+	@media (max-width: 699px) {
+		/* Keep the same reading width inside and outside the disclosure. */
+		.ferris-tip {
+			margin-inline: -1rem;
+			border-inline: 0;
+			border-radius: 0;
+		}
+	}
 	@media (max-width: 30rem) {
 		.ferris-tip > summary {
 			padding-right: 0;

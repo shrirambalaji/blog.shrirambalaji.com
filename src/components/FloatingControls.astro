@@ -313,7 +313,7 @@
 		padding: 0 11px;
 		border: 0;
 		border-radius: 999px;
-		background: transparent;
+		background: var(--button-bg, transparent);
 		color: hsl(var(--theme-text));
 		cursor: pointer;
 		user-select: none;
@@ -364,8 +364,9 @@
 	.speed-toggle[data-speed="2"],
 	.speed-toggle[data-speed="0.5"],
 	.speed-toggle[data-speed="0"],
-	.speed-toggle[aria-expanded="true"] {
-		background: var(--fc-active-bg);
+	.speed-toggle[aria-expanded="true"],
+	.reader-pill-btn[aria-pressed="true"] {
+		--button-bg: var(--fc-active-bg);
 		color: var(--fc-active-fg);
 	}
 
@@ -448,11 +449,6 @@
 		padding: 0;
 	}
 
-	.sound-toggle[aria-pressed="true"] {
-		background: var(--fc-active-bg);
-		color: var(--fc-active-fg);
-	}
-
 	.sound-icon {
 		display: block;
 		flex-shrink: 0;
@@ -475,11 +471,6 @@
 		font-size: 0.875rem;
 		font-weight: 500;
 		line-height: 1;
-	}
-
-	.font-toggle[aria-pressed="true"] {
-		background: var(--fc-active-bg);
-		color: var(--fc-active-fg);
 	}
 
 	.theme-toggle-btn {
@@ -552,8 +543,83 @@
 		transform: scale(0.94);
 	}
 
+	/* On phones the header holds all reading controls, clear of the article. */
+	@media (max-width: 699px) {
+		.floating-controls {
+			position: static;
+			gap: 0;
+		}
+
+		.to-top-button {
+			display: none;
+		}
+
+		.reader-pill {
+			height: 34px;
+			padding: 0 1px;
+			gap: 0;
+			background: light-dark(#f0f0f1, #20202a);
+			box-shadow: inset 0 0 0 1px light-dark(#1111180b, #ffffff0c);
+			backdrop-filter: none;
+			-webkit-backdrop-filter: none;
+		}
+
+		/* Keep the tap area taller than the pill and its selected state. */
+		.reader-pill-btn {
+			position: relative;
+			isolation: isolate;
+			width: 44px;
+			min-width: 0;
+			height: 44px;
+			padding: 0;
+			touch-action: manipulation;
+			background: transparent;
+		}
+
+		.reader-pill-btn::before {
+			content: "";
+			position: absolute;
+			inset: 9px 3px;
+			z-index: -1;
+			border-radius: inherit;
+			background: var(--button-bg, transparent);
+		}
+
+		.reader-pill-btn svg {
+			width: 16px;
+			height: 16px;
+		}
+
+		.speed-toggle {
+			font-family: var(--font-sans);
+			font-size: min(0.8125rem, 4vw);
+			font-weight: 550;
+		}
+
+		.font-toggle {
+			font-size: 1rem;
+		}
+
+		.speed-popover {
+			top: calc(100% + 0.5rem);
+			bottom: auto;
+			height: auto;
+			transform-origin: top left;
+			background: var(--color-paper);
+		}
+
+		.speed-option {
+			min-width: 44px;
+			height: 44px;
+			padding-inline: 0.25rem;
+		}
+	}
+
 	@media (hover: hover) and (pointer: fine) {
-		.reader-pill-btn:not([aria-pressed="true"]):not([aria-expanded="true"]):not([data-speed="2"]):not([data-speed="0.5"]):not([data-speed="0"]):hover,
+		.reader-pill-btn:not([aria-pressed="true"]):not([aria-expanded="true"]):not([data-speed="2"]):not([data-speed="0.5"]):not([data-speed="0"]):hover {
+			--button-bg: light-dark(rgba(17, 17, 24, 0.06), rgba(234, 234, 240, 0.09));
+		}
+
 		.speed-option:not([aria-checked="true"]):hover {
 			background: light-dark(rgba(17, 17, 24, 0.06), rgba(234, 234, 240, 0.09));
 			color: hsl(var(--theme-text));

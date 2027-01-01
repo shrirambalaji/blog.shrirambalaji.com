@@ -112,9 +112,45 @@
 	}
 }
 
-@media (max-width: 30rem) {
-	.article-prose .scb-tabs ~ table :is(th, td) {
-		padding-inline: 0.375rem;
-		white-space: normal;
+/* Give each explanation the width of the article on a phone. */
+@media (max-width: 36rem) {
+	.article-prose .scb-tabs ~ table {
+		display: block;
+		font-size: 1rem;
+
+		thead {
+			position: absolute;
+			width: 1px;
+			height: 1px;
+			overflow: hidden;
+			clip-path: inset(50%);
+		}
+
+		tbody, tr, td {
+			display: block;
+		}
+
+		tr {
+			padding: 1rem;
+		}
+
+		tr + tr {
+			border-top: 1px solid var(--block-border);
+		}
+
+		td {
+			padding: 0;
+			border: 0;
+		}
+
+		td:nth-child(2) {
+			margin-block: 0.125rem 0.625rem;
+			color: var(--color-muted);
+			font-size: 0.875rem;
+		}
+
+		td:nth-child(2)::before {
+			content: "Inspired by ";
+		}
 	}
 }
