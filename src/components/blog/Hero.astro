@@ -2,6 +2,7 @@
 import { Image } from "astro:assets";
 import { render, type CollectionEntry } from "astro:content";
 import Signature from "@/assets/signature.svg";
+import { getAllPosts, getUniqueTags } from "@/utils/post";
 import ThemeAwareImage from "../ThemeAwareImage.astro";
 import FormattedDate from "../FormattedDate.astro";
 
@@ -11,6 +12,7 @@ interface Props {
 
 const { content } = Astro.props;
 const { data } = content;
+const availableTags = data.draft ? new Set(getUniqueTags(await getAllPosts())) : undefined;
 
 const { remarkPluginFrontmatter } = await render(content);
 
@@ -135,7 +137,9 @@ const dateTimeOptions: Intl.DateTimeFormatOptions = {
 {
 	!!data.tags?.length && (
 		<p class="article-tags">
-			{data.tags.map((tag: string) => (
+			{data.tags.map((tag: string) => availableTags && !availableTags.has(tag) ? (
+				<span class="inline-block text-sm">{tag}</span>
+			) : (
 				<a
 					class="editorial-link inline-block text-sm"
 					aria-label={`View more blogs with the tag ${tag}`}

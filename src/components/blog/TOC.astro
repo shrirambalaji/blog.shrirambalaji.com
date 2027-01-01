@@ -17,7 +17,7 @@ const toc = generateToc(headings);
 	<nav class="article-toc" aria-labelledby="article-toc-title">
 		<h2 id="article-toc-title">On this page</h2>
 		<ol>
-			{toc.map((heading, index) => <TOCHeading heading={heading} number={index + 1} />)}
+			{toc.map((heading) => <TOCHeading heading={heading} />)}
 		</ol>
 	</nav>
 )}

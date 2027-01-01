@@ -33,8 +33,8 @@ const { headings } = await render(post);
 			</div>
 			<SeriesNavigation post={post} />
 		</article>
-		{post.data.discussion && <Comments discussion={post.data.discussion} />}
 		{!!headings.length && <TOC headings={headings} />}
+		{post.data.discussion && <Comments discussion={post.data.discussion} />}
 	</div>
 	{import.meta.env.DEV && post.filePath && <DevBlogEditor filePath={post.filePath} />}
 </BaseLayout>

@@ -21,8 +21,9 @@ const { title, open = false, mood = "tip" } = Astro.props;
 	.ferris-tip {
 		margin: 1.75rem 0;
 		padding: 0 1rem;
+		border: 1px solid var(--block-border);
+		border-radius: var(--block-radius);
 		background: var(--ferris-panel);
-		border-radius: 0.75rem;
 	}
 	.ferris-tip[open] {
 		padding-bottom: 1rem;
@@ -45,6 +46,21 @@ const { title, open = false, mood = "tip" } = Astro.props;
 	}
 	.ferris-tip > :global(p:last-child) {
 		margin-bottom: 0;
+	}
+	/* A diagram inside a tip uses the tip's frame. Its own would be a box inside a box. */
+	.ferris-tip :global(.diagram-frame) {
+		border: 0;
+		border-radius: 0;
+		background: transparent;
+	}
+	.ferris-tip :global(.diagram-frame),
+	.ferris-tip :global(.diagram-frame .diagram-body),
+	.ferris-tip :global(.diagram-frame .diagram-footer) {
+		--frame-inset: 0rem;
+	}
+	.ferris-tip :global(.diagram-frame .diagram-footer) {
+		border-radius: 0;
+		background: transparent;
 	}
 	@media (max-width: 30rem) {
 		.ferris-tip > summary {

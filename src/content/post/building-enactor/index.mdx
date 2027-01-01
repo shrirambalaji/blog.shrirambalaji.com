@@ -26,6 +26,7 @@ import ActorInbox from "../../../components/blog/enactor/ActorInbox.astro";
 import ActorBenchmarks from "../../../components/blog/enactor/ActorBenchmarks.astro";
 import Bookstore from "../../../components/blog/enactor/Bookstore.astro";
 import CacheCoherence from "../../../components/blog/enactor/CacheCoherence.astro";
+import CoreLayout from "../../../components/blog/enactor/CoreLayout.astro";
 import FerrisAsks from "../../../components/blog/FerrisAsks.astro";
 import FerrisTip from "../../../components/blog/FerrisTip.astro";
 import FloatingMenuHint from "../../../components/blog/FloatingMenuHint.astro";
@@ -88,9 +89,7 @@ Now hit **Reset** to start with an empty cart. Try clicking **+** and then **−
 
 <ActorInbox />
 
-Now, Alice didn't have to wait for the cart to finish processing `Add` to send `Remove`.
-
-That's **asynchronous message passing**.
+Now, Alice didn't have to wait for the cart to finish processing `Add` to send `Remove`. That's **asynchronous message passing**.
 
 <SourceQuote
 	author="Gul Agha and WooYoung Kim"
@@ -140,9 +139,13 @@ By default, `#[arty::main]` starts one async worker. For simplicity, let's assum
 
 Say Core 1 ran `Add`. Alice now has one copy of *Dune* in her cart. Where should we run `Remove`?
 
-A CPU caches data in small blocks called **cache lines**. In this example, only Core 1 has the cache line with the updated count.
+In this example, each core has its own L1 and L2 caches. They share an L3 cache.
 
-Click **Transfer cache line** to see what Core 2 has to do before it can update the count.
+A CPU caches data in small blocks called **cache lines**. Say the line with Alice's updated count is in Core 1's L1 cache. Core 2 doesn't have a copy yet.
+
+<CoreLayout />
+
+Hit **Play** to see how Core 2 gets the cache line from Core 1.
 
 <CacheCoherence />
 
@@ -150,7 +153,7 @@ Core 2 has to fetch that line first. If we keep the cart on Core 1, we can reuse
 
 </FerrisTip>
 
-Arty defines itself as **thread-aware** rather than just thread-per-core. Pinning one worker per core is how the built-in pool lays out threads, while thread-aware is the programming model: our code can see which worker it's running on, and state that crosses between workers gets a chance to adapt.
+Arty defines itself as **thread-aware** rather than just thread-per-core. Pinning one worker per core is how the built-in pool lays out threads, while thread-aware is the programming model: our code can see which worker it's running on, and state that crosses between these workers gets a way to adapt.
 
 ## Why yet another actor framework?
 
@@ -162,11 +165,11 @@ I'd like to run both actors on the same worker. That way, we can avoid waking up
 
 The downside is that if `Transform` takes a while, [another worker could sit idle](#what-if-one-worker-gets-most-of-the-work) even as events queue up on the first one.
 
-Click **Send two events**. How many times did we wake up the other thread? Now move `Transform` to the same thread as `Decode` and send the pair again.
+Hit **Play** to send two events. Now move `Transform` to the same thread as `Decode` and send the pair again.
 
 <PipelinePlacement />
 
-Now, can we tell an actor framework which Arty worker to run an actor on?
+Let's look at how other actor frameworks spawn tasks:
 
 - **Kameo** calls `tokio::spawn` by default. We can't tell Tokio to run the task on a particular Arty worker.
 - **Actix** lets us keep an actor on one thread, but it spawns the task on the current Actix runtime's local task set.
@@ -189,7 +192,7 @@ pub fn spawn(self, args: A::Args) -> JoinHandle<Result<(A, ActorStopReason), Pan
 pub fn run(self, act: A) -> Addr<A> {
     let fut = self.into_future(act);
     let addr = fut.address();
-    // [!link /actix_rt::spawn/ https://docs.rs/actix-rt/2.16.1/src/actix-rt/lib.rs.html#213-219] Spawns onto actix-rt's local task set.
+    // [!link /actix_rt::spawn/ https://docs.rs/actix-rt/2.16.1/src/actix_rt/lib.rs.html#213-219] Spawns onto actix-rt's local task set.
     actix_rt::spawn(fut);
     addr
 }
@@ -531,7 +534,7 @@ If we captured `cx` in a closure, Arty couldn't reach inside it to call `relocat
 
 ### When does the choice of worker matter?
 
-Say we have to fetch the cart's data from main memory. On some machines, a group of cores and the memory closest to them form a **NUMA node**. A core can usually read local memory faster than memory on another node. This is called [non-uniform memory access (NUMA)](https://docs.kernel.org/mm/numa.html).
+Say we have to fetch the cart's data from main memory. On larger machines, like servers with more than one processor, each group of cores has its own memory close by. A core can usually read that memory faster than memory that sits next to another group. This is called [non-uniform memory access (NUMA)](https://docs.kernel.org/mm/numa.html), and each group of cores with its memory is a **NUMA node**.
 
 I've kept Task 1's data on Node 1. Try running the task on Worker 2 and see where it has to go to get that data.
 
@@ -570,9 +573,9 @@ Like `drain`, `stop` returns once the request is queued. Both requests go over a
 
 ## Benchmarks
 
-> [!WARNING]
->
-> **This is a microbenchmark.** This isn't a claim for Enactor being better than other libraries, but just a measurement I found interesting. If you find discrepancies or inaccuracies, please do report.
+:::warning{title="Disclaimer"}
+**This is a microbenchmark.** It only times updates to a counter actor, so don't read it as a ranking of these libraries. If something in the setup looks wrong, please open an issue.
+:::
 
 ### How I ran the benchmarks
 
@@ -593,7 +596,7 @@ RAYON_NUM_THREADS=2 cargo +1.97.1 bench --locked \
   --warm-up-time 1 --measurement-time 2 --noplot --save-baseline run1
 ```
 
-I started the timer after the first reply and stopped it before shutdown. For **64 updates**, latency covers the whole batch, including the time to check the total.
+I started the timer after the first reply and stopped it before shutdown. Each batch is 64 updates followed by a request for the total. Latency covers the whole batch.
 
 I took the median of each run, then the median of those five values. Here are the [raw samples](/attachments/enactor-boat-d70bab21.csv).
 
@@ -603,7 +606,7 @@ I took the median of each run, then the median of those five values. Here are th
 
 Enactor has some catching up to do with Actix here. The two use different runtimes, but I'd have to dig a bit deeper to see how much that matters.
 
-Kameo was about 3x as fast as Enactor for a single update. Asking for the total once every 64 updates flipped the results, with Enactor handling about 2.6x as many updates per second.
+Enactor handled about 2.6x as many updates per second as Kameo.
 
 <details>
 <summary>What might explain the gap between Kameo & Enactor?</summary>

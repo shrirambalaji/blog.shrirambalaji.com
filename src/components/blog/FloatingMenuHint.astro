@@ -10,15 +10,11 @@
 <style>
 	.floating-menu-hint {
 		margin: 0.25rem 0 1.5rem;
-		padding: 0.15rem 0 0.15rem 0.75rem;
-		border-left: 2px solid light-dark(rgba(98, 80, 149, 0.36), rgba(188, 176, 233, 0.36));
 		color: var(--color-muted);
-		font-size: 0.875rem;
+		font-size: 0.8125rem;
 		line-height: 1.55;
 		cursor: default;
-		transition:
-			border-color 160ms ease,
-			color 160ms ease;
+		transition: color 160ms ease;
 	}
 
 	.floating-menu-hint__text,
@@ -28,7 +24,6 @@
 
 	@media (hover: hover) and (pointer: fine) {
 		.floating-menu-hint:hover {
-			border-left-color: light-dark(#625095, #bcb0e9);
 			color: hsl(var(--theme-text));
 		}
 	}
@@ -68,8 +63,11 @@
 							window.clearTimeout(showTimer);
 							showTimer = window.setTimeout(() => trigger(false), 280);
 						}
-					} else if (!entry.isIntersecting) {
-						hide();
+					} else {
+						// The reader scrolled on before the delay ran out, so don't start the hint late.
+						window.clearTimeout(showTimer);
+						showTimer = undefined;
+						if (!entry.isIntersecting) hide();
 					}
 				},
 				{ rootMargin: "-6% 0px -2% 0px", threshold: [0, 0.75] },

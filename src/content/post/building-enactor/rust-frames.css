@@ -47,7 +47,7 @@
 
 	/* Zed-style elevated tabs (:::code-tabs) */
 	.header:has(.scb-tabs-list) {
-		background-color: light-dark(#f1f1f5, #0c0c12);
+		background-color: var(--block-surface);
 		background-image: linear-gradient(to top, var(--theme-code-border) 1px, transparent 1px);
 		border-bottom: 0;
 		border-radius: calc(var(--ec-brdRad) + var(--ec-brdWd)) calc(var(--ec-brdRad) + var(--ec-brdWd)) 0 0;

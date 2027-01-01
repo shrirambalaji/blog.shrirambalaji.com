@@ -3,20 +3,15 @@ import type { TocItem } from "@/utils";
 
 interface Props {
 	heading: TocItem;
-	number?: number;
 }
 
 const {
 	heading: { slug, text, subheadings },
-	number,
 } = Astro.props;
 ---
 
 <li>
-	<a class="toc-link" href={`#${slug}`}>
-		{number && <span aria-hidden="true">{String(number).padStart(2, "0")}</span>}
-		{text}
-	</a>
+	<a class="toc-link" href={`#${slug}`}>{text}</a>
 	{
 		!!subheadings?.length && (
 			<ul>

@@ -1,10 +1,10 @@
 ---
 import Cpu from "@coolicons/svg/line/round/cpu.svg";
-import Play from "@coolicons/svg/line/round/play.svg";
+import PlaybackButton from "./PlaybackButton.astro";
 import "./cache-diagrams.css";
 ---
 
-<figure class="cache-diagram coherence not-prose" aria-label="Where does Remove run?" data-blog-sound data-blog-motion>
+<figure class="cache-diagram coherence diagram-frame not-prose" aria-label="Where does Remove run?" data-blog-sound data-blog-motion>
 	{
 		[1, 2].map((core) => (
 			<div class="sequence">
@@ -20,12 +20,12 @@ import "./cache-diagrams.css";
 						<span class="label">Use local copy</span>
 					</div>
 				) : (
-					<button type="button" class="route transfer" disabled>
-						<span class="label"><Play aria-hidden="true" /> Transfer cache line</span>
+					<div class="route transfer" aria-hidden="true">
+						<span class="label">Fetch cache line</span>
 						<span class="track" aria-hidden="true">
 							<span class="packet">1</span>
 						</span>
-					</button>
+					</div>
 				)}
 				<div class="step" aria-hidden="true">
 					<span class:list={["core-label", { remote: core === 2 }]}><Cpu /> Core {core}</span>
@@ -37,20 +37,20 @@ import "./cache-diagrams.css";
 			</div>
 		))
 	}
-	<figcaption class="sr-only">
-		Add on Core 1 sets the count to 1. Remove sets it to 0 on either core.
-		Core 1 can use its local copy. Core 2 first needs the cache line from Core 1.
-		<span role="status"></span>
+	<figcaption class="diagram-footer">
+		<span class="sr-only">Add on Core 1 sets the count to 1. Remove sets it to 0 on either core.</span>
+		<span role="status">Core 2 needs the cache line from Core 1.</span>
+		<div class="diagram-actions"><PlaybackButton /></div>
 	</figcaption>
 </figure>
 
 <script>
-	import { getEffectiveSpeed, onMotionChange, playDiagramArrival, playDiagramTap } from "@/utils/reader-prefs";
+	import { bindPlayback } from "./playback";
+	import { getEffectiveSpeed, onMotionChange, playDiagramArrival } from "@/utils/reader-prefs";
 
 	document.addEventListener("astro:page-load", () => {
 		for (const figure of document.querySelectorAll<HTMLElement>(".coherence")) {
-			const button = figure.querySelector<HTMLButtonElement>(".transfer")!;
-			const track = button.querySelector<HTMLElement>(".track")!;
+			const track = figure.querySelector<HTMLElement>(".track")!;
 			const count = figure.querySelector<HTMLElement>(".transfer + .step .count")!;
 			const status = figure.querySelector<HTMLElement>('[role="status"]')!;
 			const reduced = matchMedia("(prefers-reduced-motion: reduce)");
@@ -58,7 +58,10 @@ import "./cache-diagrams.css";
 			const { signal } = controller;
 			let flight: Animation | undefined;
 
+			const prompt = status.textContent;
 			const reset = () => {
+				setPlayback("Play");
+				status.textContent = prompt;
 				if (flight) {
 					flight.onfinish = null;
 					flight.cancel();
@@ -69,20 +72,20 @@ import "./cache-diagrams.css";
 
 			const complete = () => {
 				reset();
-				status.textContent = "Core 2 received the cache line and removed the book. Count is now 0.";
+				setPlayback("Replay");
+				status.textContent = "Core 2 received the line and set the count to 0.";
 			};
 
-			button.disabled = false;
-			button.addEventListener("click", () => {
-				playDiagramTap();
+			const setPlayback = bindPlayback(figure, () => {
 				reset();
-				status.textContent = "";
 				const rate = getEffectiveSpeed();
 				if (reduced.matches || !rate) {
 					complete();
 					return;
 				}
 
+				setPlayback("Pause");
+				status.textContent = "Core 2 is waiting for the cache line.";
 				count.textContent = "Waiting";
 				flight = track.animate(
 					[
@@ -102,7 +105,7 @@ import "./cache-diagrams.css";
 					flight.playbackRate = getEffectiveSpeed();
 					flight.onfinish = complete;
 				};
-			}, { signal });
+			}, signal);
 
 			onMotionChange((speed) => {
 				if (!speed) reset();
@@ -120,7 +123,7 @@ import "./cache-diagrams.css";
 
 <style>
 	.coherence {
-		margin-block: 1.5rem;
+		margin-block: 2rem;
 		--transfer: light-dark(#984009, var(--diagram-amber));
 	}
 
@@ -129,10 +132,7 @@ import "./cache-diagrams.css";
 		grid-template-columns: 1fr 1.15fr 1fr;
 		align-items: center;
 		gap: 0.5rem;
-	}
-
-	.sequence + .sequence {
-		margin-top: 1.25rem;
+		margin: 1.25rem clamp(0.5rem, 3cqi, 1.375rem);
 	}
 
 	.step {
@@ -144,8 +144,8 @@ import "./cache-diagrams.css";
 	.core-label {
 		justify-self: start;
 		color: light-dark(#195eb7, var(--blue));
-		font-size: 0.875rem;
-		font-weight: 550;
+		font-size: 0.8125rem;
+		font-weight: 600;
 	}
 
 	.remote, .transfer {
@@ -157,7 +157,7 @@ import "./cache-diagrams.css";
 		gap: 0.1875rem;
 		padding-block: 0.75rem;
 		border: 1px solid var(--edge);
-		border-radius: 0.375rem;
+		border-radius: var(--block-radius-inner);
 	}
 
 	.operation strong {
@@ -212,21 +212,6 @@ import "./cache-diagrams.css";
 		inset: auto 0 calc(100% - var(--line-y) + 0.75rem);
 		line-height: 1.25;
 		text-wrap: balance;
-	}
-
-	.transfer {
-		cursor: pointer;
-	}
-
-	.transfer :global(svg) {
-		display: inline;
-		width: 1em;
-		height: 1em;
-		vertical-align: -0.125em;
-	}
-
-	.transfer:is(:hover, :focus-visible) :global(svg) {
-		fill: currentColor;
 	}
 
 	/* A full track width moves the packet from one end to the other at any screen size. */

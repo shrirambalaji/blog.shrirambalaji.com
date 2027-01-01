@@ -1,0 +1,13 @@
+---
+import Play from "@coolicons/svg/line/round/play.svg";
+import Pause from "@coolicons/svg/line/round/pause.svg";
+import "./diagram-frame.css";
+
+const { running = false } = Astro.props;
+---
+
+<button class:list={["playback", { running }]} type="button" disabled>
+	<Play class="play" width="14" height="14" aria-hidden="true" />
+	<Pause class="pause" width="14" height="14" aria-hidden="true" />
+	<span>{running ? "Pause" : "Play"}</span>
+</button>

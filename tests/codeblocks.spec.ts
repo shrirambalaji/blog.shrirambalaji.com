@@ -36,7 +36,7 @@ for (const { width, colorScheme } of [
 		await expect(lookup).toBeHidden();
 		await worker.locator(".scb-hidden-marker").click();
 		await expect(lookup).toBeVisible();
-		await expect(article.getByRole("group", { name: "Start Task 1 on" })).toBeVisible();
+		await expect(article.getByRole("radiogroup", { name: "Start Task 1 on" })).toBeVisible();
 		for (const snippet of [worker, article.locator("figure").filter({ hasText: "cart.tell(" })]) {
 			expect(
 				await snippet.locator("pre").evaluate((pre) => pre.scrollWidth <= pre.clientWidth),
@@ -84,6 +84,10 @@ for (const { width, colorScheme } of [
 		await expect(activeLine).toContainText("make: fn(D) -> A");
 
 		const main = "https://github.com/microsoft/oxidizer/blob/main/crates/";
+		await expect(article.locator("pre a.scb-link").filter({ hasText: "actix_rt::spawn" })).toHaveAttribute(
+			"href",
+			"https://docs.rs/actix-rt/2.16.1/src/actix_rt/lib.rs.html#213-219",
+		);
 		await expect(article.locator('a[href="https://crates.io/crates/enactor"]')).toHaveCount(2);
 		const docs = "https://docs.rs/enactor/latest/enactor/";
 		for (const [name, path] of [

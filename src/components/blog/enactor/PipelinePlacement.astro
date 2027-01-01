@@ -1,18 +1,40 @@
 ---
+import PlaybackButton from "./PlaybackButton.astro";
+import Reload from "@coolicons/svg/line/round/undo.svg";
+
 // Keep the thread boundaries at the edges on phones. The controls name the input.
 const layouts = [
 	{ name: "wide", width: 600, inset: 72, top: 6, height: 96, gap: 28, cy: 64, boxHeight: 40,
-		decode: [108, 128], transform: [364, 128], input: 8, output: 591 },
-	{ name: "compact", width: 320, inset: 1, top: 2, height: 108, gap: 24, cy: 68, boxHeight: 46,
-		decode: [30, 96], transform: [182, 110], input: 5, output: 315 },
+		decode: [88, 128], transform: [364, 128], input: 8, output: 591 },
+	{ name: "compact", width: 320, inset: 1, top: 2, height: 108, gap: 24, cy: 68, boxHeight: 50,
+		decode: [24, 102], transform: [182, 114], input: 5, output: 315 },
 ];
 const arrow = (x: number, y: number) => `M ${x - 5} ${y - 4} l 5 4 -5 4`;
 ---
 
-<figure class="pipeline-placement not-prose">
+<figure class="pipeline-placement diagram-frame not-prose">
 	<pipeline-placement-viz data-mode="other" data-blog-sound data-blog-motion>
+		<div class="diagram-header">
+			<div class="setting">
+				<span aria-hidden="true">Transform on</span>
+				<div class="radio-set" role="radiogroup" aria-label="Transform placement">
+					<label>
+						<input type="radio" name="pipeline-placement" value="same" />
+						Same thread
+					</label>
+					<label>
+						<input type="radio" name="pipeline-placement" value="other" checked />
+						Another thread
+					</label>
+				</div>
+			</div>
+			<div class="meta">
+				<span>Events <strong class="event-count">0</strong></span>
+				<span>Wakeups <strong class="wake-count">0</strong></span>
+			</div>
+		</div>
 		<div
-			class="stage"
+			class="stage diagram-body"
 			role="img"
 			aria-label="Decode runs on Thread 1 and sends pairs of events to Transform."
 		>
@@ -29,10 +51,10 @@ const arrow = (x: number, y: number) => `M ${x - 5} ${y - 4} l 5 4 -5 4`;
 						{[0, offset].map((dy, index) => (
 							<g transform={`translate(0 ${dy})`}>
 								<rect class={`thread-box thread-${index + 1}`} x={inset} y={top} width={width - 2 * inset} height={height} rx="12" />
-								<text class="thread-title" x={inset + 16} y={top + 23}>Thread {index + 1}</text>
+								<text class="thread-title" x={decode[0]} y={top + 23}>Thread {index + 1}</text>
 							</g>
 						))}
-						<text class="thread-2-badge" x={width - inset - 16} y={top + offset + 23}>Sleeping</text>
+						<text class="thread-2-badge" x={transform[0] + transform[1]} y={top + offset + 23}>Sleeping</text>
 						<text class="thread-2-empty" x={width / 2} y={cy + offset + 5}>Idle</text>
 						<path class="rail path-in" d={`M ${input} ${cy} H ${decode[0] - 5}`} />
 						<path class="arrow-muted" d={arrow(decode[0] - 5, cy)} />
@@ -67,34 +89,19 @@ const arrow = (x: number, y: number) => `M ${x - 5} ${y - 4} l 5 4 -5 4`;
 			})}
 		</div>
 
-		<div class="toolbar">
-			<div class="choices" role="radiogroup" aria-label="Transform placement">
-				<span class="choices-label" aria-hidden="true">Transform on</span>
-				<label>
-					<input type="radio" name="pipeline-placement" value="same" />
-					Same thread
-				</label>
-				<label>
-					<input type="radio" name="pipeline-placement" value="other" checked />
-					Another thread
-				</label>
+		<div class="diagram-footer">
+			<div class="result" role="status">
+				<span data-caption="start">Decode has two events for Transform.</span>
+				<span data-caption="same">Both events stay on Thread 1. Thread 2 stays idle.</span>
+				<span data-caption="other">The first event wakes Thread 2. The second arrives while it’s awake.</span>
 			</div>
-			<button type="button" class="send-btn">Send two events</button>
+			<div class="diagram-actions">
+				<button type="button" class="reset" disabled>
+					<Reload width="14" height="14" aria-hidden="true" /> Reset
+				</button>
+				<PlaybackButton />
+			</div>
 		</div>
-		<div class="meta" role="status" aria-atomic="true">
-			<span>Events <strong class="event-count">0</strong></span>
-			<span>Wakeups <strong class="wake-count">0</strong></span>
-		</div>
-
-		<figcaption aria-live="polite" aria-atomic="true">
-			<span data-caption="start">Decode has two events for Transform.</span>
-			<span data-caption="same">
-				Both actors run on Thread 1, so neither event needs to wake Thread 2.
-			</span>
-			<span data-caption="other">
-				The first event wakes Thread 2. The second arrives while it’s still awake.
-			</span>
-		</figcaption>
 	</pipeline-placement-viz>
 </figure>
 
@@ -107,61 +114,18 @@ const arrow = (x: number, y: number) => `M ${x - 5} ${y - 4} l 5 4 -5 4`;
 		--pp-edge: var(--diagram-border);
 		--pp-ease: cubic-bezier(0.23, 1, 0.32, 1);
 		container-type: inline-size;
-		margin: 1.75rem 0;
-		font: 450 0.9375rem/1.4 var(--font-sans);
+		margin: 2rem 0;
+		font: 400 0.9375rem/1.4 var(--font-sans);
 	}
 
 	pipeline-placement-viz {
 		display: block;
 	}
 
-	.toolbar {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		flex-wrap: wrap;
-		gap: 0.25rem 1rem;
-		margin-top: 0.75rem;
-	}
-
-	.choices {
-		display: flex;
-		align-items: center;
-		flex-wrap: wrap;
-		gap: 0 1.25rem;
-	}
-
-	.choices-label {
-		font-weight: 550;
-	}
-
-	label {
-		display: inline-flex;
-		align-items: center;
-		gap: 0.4em;
-		min-height: 40px;
-		cursor: pointer;
-		white-space: nowrap;
-	}
-
-	input {
-		width: 1em;
-		height: 1em;
-		accent-color: var(--pp-blue);
-		cursor: pointer;
-	}
-
-	label:has(:checked) {
-		color: var(--pp-blue);
-	}
-
 	.meta {
 		display: flex;
 		align-items: center;
-		gap: 0.85rem;
-		margin-top: 0.75rem;
-		font-size: 0.8125rem;
-		color: var(--color-muted);
+		gap: 0.875rem;
 	}
 
 	.meta span {
@@ -178,24 +142,12 @@ const arrow = (x: number, y: number) => `M ${x - 5} ${y - 4} l 5 4 -5 4`;
 		color: var(--pp-amber);
 	}
 
-	.send-btn {
-		min-height: 44px;
-		min-width: 10rem;
-		padding: 0.5rem 0.875rem;
-		border: 1px solid var(--pp-edge);
-		border-radius: 0.5rem;
-		color: inherit;
-		font-weight: 500;
-		cursor: pointer;
-	}
-
-	.send-btn:focus-visible {
-		outline: 2px solid var(--pp-blue);
-		outline-offset: 2px;
-	}
-
-	.stage {
-		width: 100%;
+	.stage.diagram-body {
+		padding: 1rem 0.75rem;
+		/* How far the drawing is scaled. Dividing by it keeps the labels the same size at any width. */
+		--svg-w: calc(100cqi - 1.5rem);
+		--vb: 600px;
+		--k: tan(atan2(var(--svg-w), var(--vb)));
 	}
 
 	.stage svg {
@@ -228,14 +180,14 @@ const arrow = (x: number, y: number) => `M ${x - 5} ${y - 4} l 5 4 -5 4`;
 	}
 
 	.thread-title {
-		font-size: 0.78125rem;
-		font-weight: 550;
+		font-size: calc(13px / var(--k));
+		font-weight: 600;
 		fill: currentColor;
 	}
 
 	.thread-2-badge {
 		text-anchor: end;
-		font-size: 0.78125rem;
+		font-size: calc(13px / var(--k));
 		fill: var(--color-muted);
 		transition: fill 140ms ease;
 	}
@@ -247,7 +199,7 @@ const arrow = (x: number, y: number) => `M ${x - 5} ${y - 4} l 5 4 -5 4`;
 
 	.thread-2-empty {
 		text-anchor: middle;
-		font-size: 0.78125rem;
+		font-size: calc(13px / var(--k));
 		fill: var(--color-muted);
 		opacity: 0;
 		transition: opacity 160ms ease;
@@ -301,7 +253,7 @@ const arrow = (x: number, y: number) => `M ${x - 5} ${y - 4} l 5 4 -5 4`;
 	}
 
 	.rail-label {
-		font-size: 0.6875rem;
+		font-size: calc(12px / var(--k));
 		fill: var(--color-muted);
 		text-anchor: middle;
 	}
@@ -338,8 +290,8 @@ const arrow = (x: number, y: number) => `M ${x - 5} ${y - 4} l 5 4 -5 4`;
 	.actor-name {
 		text-anchor: middle;
 		fill: currentColor;
-		font-size: 0.84375rem;
-		font-weight: 550;
+		font-size: calc(15px / var(--k));
+		font-weight: 600;
 		user-select: none;
 	}
 
@@ -372,15 +324,10 @@ const arrow = (x: number, y: number) => `M ${x - 5} ${y - 4} l 5 4 -5 4`;
 		offset-rotate: 0deg;
 	}
 
-	figcaption {
+	.result {
 		display: grid;
-		margin-top: 0.75rem;
-		font-size: 0.875rem;
-		line-height: 1.6;
-		color: var(--color-muted);
 	}
-
-	figcaption span {
+	.result span {
 		grid-area: 1 / 1;
 		visibility: hidden;
 	}
@@ -389,14 +336,6 @@ const arrow = (x: number, y: number) => `M ${x - 5} ${y - 4} l 5 4 -5 4`;
 	pipeline-placement-viz[data-result][data-mode="same"] [data-caption="same"],
 	pipeline-placement-viz[data-result][data-mode="other"] [data-caption="other"] {
 		visibility: visible;
-	}
-
-	@media (hover: hover) and (pointer: fine) {
-		label:hover,
-		.send-btn:hover {
-			text-decoration: underline;
-			text-underline-offset: 0.2em;
-		}
 	}
 
 	:global(html[data-anim-speed="0"]) :is(.actor, .route, .actor-box) {
@@ -416,39 +355,22 @@ const arrow = (x: number, y: number) => `M ${x - 5} ${y - 4} l 5 4 -5 4`;
 			max-width: 25rem;
 			margin-inline: auto;
 		}
-		.actor-name {
-			font-size: 16px;
-		}
-		.thread-title, .thread-2-badge, .thread-2-empty {
-			font-size: 14px;
-		}
-		.toolbar {
-			margin-top: 1.25rem;
-			gap: 0.75rem;
-		}
-		.choices {
-			gap: 0.25rem 1.25rem;
-		}
-		label {
-			min-height: 44px;
-		}
-		.meta {
-			margin-top: 1rem;
-			gap: 1.5rem;
+		.stage.diagram-body {
+			--svg-w: min(25rem, 100cqi - 1.5rem);
+			--vb: 320px;
 		}
 	}
 
 	@container (max-width: 26rem) {
-		.send-btn {
-			width: 100%;
-		}
-		.choices-label {
-			width: 100%;
+		.stage.diagram-body {
+			padding-inline: 0.625rem;
+			--svg-w: min(25rem, 100cqi - 1.25rem);
 		}
 	}
 </style>
 
 <script>
+	import { bindPlayback } from "./playback";
 	import { getEffectiveSpeed, onMotionChange, playDiagramTap } from "@/utils/reader-prefs";
 
 	// The second event arrives before Thread 2 goes back to sleep.
@@ -461,7 +383,7 @@ const arrow = (x: number, y: number) => `M ${x - 5} ${y - 4} l 5 4 -5 4`;
 		connectedCallback() {
 			const controller = new AbortController();
 			const { signal } = controller;
-			const button = this.querySelector<HTMLButtonElement>(".send-btn")!;
+			const resetButton = this.querySelector<HTMLButtonElement>(".reset")!;
 			const setBadge = (text: string) => {
 				this.querySelectorAll(".thread-2-badge").forEach((badge) => { badge.textContent = text; });
 			};
@@ -471,7 +393,6 @@ const arrow = (x: number, y: number) => `M ${x - 5} ${y - 4} l 5 4 -5 4`;
 			const visibleDiagram = () => diagrams.find((svg) => svg.getClientRects().length)!;
 			let diagram = visibleDiagram();
 			const flights: Animation[] = [];
-			let paused = false;
 
 			const cancel = () => {
 				for (const flight of flights) {
@@ -479,8 +400,6 @@ const arrow = (x: number, y: number) => `M ${x - 5} ${y - 4} l 5 4 -5 4`;
 					flight.cancel();
 				}
 				flights.length = 0;
-				paused = false;
-				button.textContent = "Send two events";
 				this.dataset.wake = "false";
 				setBadge(this.dataset.mode === "other" ? "Sleeping" : "");
 			};
@@ -488,6 +407,7 @@ const arrow = (x: number, y: number) => `M ${x - 5} ${y - 4} l 5 4 -5 4`;
 			const finish = () => {
 				cancel();
 				this.setAttribute("data-result", "");
+				setPlayback("Replay");
 				events.textContent = "2";
 				wakes.textContent = this.dataset.mode === "other" ? "1" : "0";
 			};
@@ -495,14 +415,17 @@ const arrow = (x: number, y: number) => `M ${x - 5} ${y - 4} l 5 4 -5 4`;
 			const reset = () => {
 				cancel();
 				this.removeAttribute("data-result");
+				setPlayback("Play");
+				resetButton.disabled = true;
 				events.textContent = wakes.textContent = "0";
 			};
 
 			const send = () => {
 				reset();
+				resetButton.disabled = false;
 				const speed = getEffectiveSpeed();
 				if (!speed) return finish();
-				button.textContent = "Pause";
+				setPlayback("Pause");
 				diagram = visibleDiagram();
 				const dots = diagram.querySelectorAll<SVGCircleElement>(".pkt");
 				const flashes = diagram.querySelectorAll(".actor-flash");
@@ -557,16 +480,11 @@ const arrow = (x: number, y: number) => `M ${x - 5} ${y - 4} l 5 4 -5 4`;
 					reset();
 				}, { signal });
 			});
-			button.addEventListener("click", () => {
+			const setPlayback = bindPlayback(this, send, signal);
+			resetButton.addEventListener("click", () => {
 				playDiagramTap();
-				if (!flights.length) return send();
-				paused = !paused;
-				button.textContent = paused ? "Resume" : "Pause";
-				for (const flight of flights) {
-					if (flight.playState === "finished") continue;
-					if (paused) flight.pause();
-					else flight.play();
-				}
+				reset();
+				this.querySelector<HTMLButtonElement>(".playback")!.focus({ preventScroll: true });
 			}, { signal });
 			onMotionChange((speed) => {
 				if (!speed && flights.length) return finish();

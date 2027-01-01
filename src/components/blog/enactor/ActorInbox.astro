@@ -2,8 +2,7 @@
 import "./actor-inbox.css";
 import DuneBook from "./DuneBook.astro";
 import Reload from "@coolicons/svg/line/round/undo.svg";
-import Play from "@coolicons/svg/line/round/play.svg";
-import Pause from "@coolicons/svg/line/round/pause.svg";
+import PlaybackButton from "./PlaybackButton.astro";
 import Plus from "@coolicons/svg/line/round/plus.svg";
 import Minus from "@coolicons/svg/line/round/minus.svg";
 
@@ -11,7 +10,7 @@ const unitPrice = 12;
 ---
 
 <actor-inbox class="not-prose" data-price={unitPrice} data-blog-sound data-blog-motion>
-	<figure class="stage">
+	<figure class="stage diagram-frame">
 		<div class="storefront" role="group" aria-label="Alice’s cart">
 			<div class="cart-heading">
 				<span class="heading-label">Alice’s cart</span>
@@ -33,7 +32,7 @@ const unitPrice = 12;
 							<Plus aria-hidden="true" />
 						</button>
 					</div>
-					<span class="subtotal" aria-label="Subtotal">$0</span>
+					<span class="subtotal" aria-label="Subtotal">$0.00</span>
 				</div>
 			</div>
 		</div>
@@ -91,18 +90,14 @@ const unitPrice = 12;
 			</div>
 		</div>
 
-		<figcaption class="controls-bar">
+		<figcaption class="diagram-footer">
 			<span class="status" aria-live="polite" aria-atomic="true">Remove waits for Add to finish.</span>
-			<div class="controls">
+			<div class="diagram-actions">
 				<button class="reset" type="button" disabled>
 					<Reload width="14" height="14" aria-hidden="true" />
 					<span>Reset</span>
 				</button>
-				<button class="playback" type="button" disabled>
-					<Play class="play" width="14" height="14" aria-hidden="true" />
-					<Pause class="pause" width="14" height="14" aria-hidden="true" />
-					<span>Play</span>
-				</button>
+				<PlaybackButton />
 			</div>
 		</figcaption>
 	</figure>
@@ -269,7 +264,7 @@ const unitPrice = 12;
 				const pending = [...inbox, ...incoming.values()];
 				const total = pending.reduce((n, m) => n + delta(m), copies + (active ? delta(active) : 0));
 				requested.value = String(total);
-				subtotal.textContent = `$${total * unitPrice}`;
+				subtotal.textContent = `$${(total * unitPrice).toFixed(2)}`;
 				add.disabled = pending.length === slots.length;
 				remove.disabled = add.disabled || total === 0;
 
@@ -280,7 +275,6 @@ const unitPrice = 12;
 				reset.disabled = idle && copies === 0;
 				playback.disabled = false;
 				playback.classList.toggle("running", running);
-				playback.dataset.mode = idle ? "replay" : running ? "pause" : "play";
 				playback.querySelector("span")!.textContent = idle ? "Replay" : still ? "Step" : running ? "Pause" : "Play";
 
 				slots.forEach((slot, index) => {

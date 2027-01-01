@@ -98,6 +98,8 @@ export default defineConfig({
 					codeFontSize: "var(--code-font-size)",
 					codeFontWeight: "var(--code-font-weight)",
 					borderColor: "var(--theme-code-border)",
+					borderRadius: "calc(var(--block-radius) - 1px)",
+					borderWidth: "1px",
 					codeFontFamily: "var(--font-jetbrains-mono)",
 					frames: {
 						shadowColor: "transparent",
@@ -109,7 +111,7 @@ export default defineConfig({
 						editorTabBarBorderTopColor: "transparent",
 						editorTabBarBorderBottomColor: "transparent",
 						terminalTitlebarBackground: "var(--theme-code-tabs)",
-						terminalTitlebarBorderBottom: "transparent",
+						terminalTitlebarBorderBottom: "var(--theme-code-border)",
 						terminalBackground: "var(--theme-code-bg)",
 					},
 				},

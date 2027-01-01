@@ -7,24 +7,19 @@ const image = await getImage({ src: cover, width: 224, format: "webp" });
 
 <span class="dune-book" aria-hidden="true">
 	<span class="book">
-		<span class="back"></span>
-		<span class="pages"></span>
-		<img class="front" src={image.src} width="559" height="1000" alt="" decoding="async" />
-		<span class="sheen"></span>
+		<img class="front" src={image.src} width="559" height="1000" alt="" />
 	</span>
 </span>
 
 <style>
 	.dune-book {
-		--width: var(--book-width, 4.5rem);
-		--depth: calc(var(--width) * 0.25);
 		display: block;
 		position: relative;
-		width: var(--width);
+		isolation: isolate;
+		width: var(--book-width, 4.5rem);
 		aspect-ratio: 559 / 1000;
-		perspective: calc(var(--width) * 8);
 	}
-	/* The shadow the book casts on the page. */
+
 	.dune-book::after {
 		content: "";
 		position: absolute;
@@ -35,25 +30,28 @@ const image = await getImage({ src: cover, width: 224, format: "webp" });
 		filter: blur(5px);
 		z-index: -1;
 	}
-	.book,
-	.book > * {
-		display: block;
-		position: absolute;
-		inset: 0;
-	}
+
+	/* The page edges and spine share the cover's silhouette. */
 	.book {
-		transform-style: preserve-3d;
-		transform: rotateY(-33deg);
+		display: block;
+		position: relative;
+		height: 100%;
+		padding-right: 12%;
+		clip-path: polygon(0 3%, 88% 0, 100% 3%, 100% 97%, 88% 100%, 0 97%);
+		background: repeating-linear-gradient(90deg, #fffaee 0 1px, #d8ccb8 1px 2px);
+		border-right: 1px solid #6f2814;
 	}
-	.front,
-	.sheen {
+
+	.front {
+		display: block;
 		width: 100%;
 		height: 100%;
-		border-radius: 1px 3px 3px 1px;
-		transform: translateZ(calc(var(--depth) / 2));
 	}
-	/* The crease beside the spine, and a thin edge so the black sky shows on a dark page. */
-	.sheen {
+
+	.book::after {
+		content: "";
+		position: absolute;
+		inset: 0 12% 0 0;
 		background: linear-gradient(
 			90deg,
 			rgb(0 0 0 / 0.42),
@@ -64,19 +62,5 @@ const image = await getImage({ src: cover, width: 224, format: "webp" });
 			rgb(0 0 0 / 0.1)
 		);
 		box-shadow: inset 0 0 0 0.5px rgb(255 255 255 / 0.25);
-	}
-	/* Needs the extra class to beat the shared `inset: 0` above. */
-	.book .pages {
-		inset: 1.4% auto 1.4% calc(100% - var(--depth) / 2 - 1.5px);
-		width: var(--depth);
-		transform: rotateY(90deg);
-		background:
-			linear-gradient(90deg, rgb(0 0 0 / 0.16), transparent 22%, transparent 78%, rgb(0 0 0 / 0.2)),
-			repeating-linear-gradient(90deg, #fffaee 0 1px, #d8ccb8 1px 2px);
-	}
-	.back {
-		border-radius: 1px 3px 3px 1px;
-		background: #6f2814;
-		transform: translateZ(calc(var(--depth) / -2));
 	}
 </style>

@@ -1,10 +1,13 @@
 actor-inbox {
 	--surface-top: light-dark(#ffffff, #14141d);
-	--surface-actor: light-dark(#f6f6f2, #0e0e15);
+	--surface-actor: light-dark(#ffffff, #14141d);
 	--surface-well: light-dark(#ecece6, #161621);
+	/* The inbox tray and the processing slot: white in light mode, like the rest of the diagram. */
+	--surface-rail: light-dark(#ffffff, #161621);
+	--surface-current: light-dark(#ffffff, #1b1b26);
 	--surface-control: light-dark(#f7f7f4, #1b1b26);
-	--border: light-dark(rgba(17, 17, 24, 0.11), #262636);
-	--border-strong: light-dark(rgba(17, 17, 24, 0.18), #343449);
+	--border: var(--block-border);
+	--border-strong: var(--block-border-strong);
 	--slot-empty: light-dark(rgba(17, 17, 24, 0.14), rgba(219, 219, 230, 0.14));
 	--muted: light-dark(#646472, #9b9bb0);
 	--muted-soft: light-dark(#8b8b99, #6f6f85);
@@ -13,7 +16,7 @@ actor-inbox {
 	display: block;
 	margin: 2rem 0;
 	container-type: inline-size;
-	font: 450 0.875rem/1.5 var(--font-sans);
+	font: 400 0.8125rem/1.5 var(--font-sans);
 	font-variant-numeric: tabular-nums;
 
 	[data-action="Add"] {
@@ -34,7 +37,7 @@ actor-inbox {
 	.stage {
 		width: 100%;
 		border: 1px solid var(--border);
-		border-radius: 0.75rem;
+		border-radius: var(--block-radius);
 		overflow: hidden;
 		background: var(--surface-top);
 		box-shadow: light-dark(0 1px 2px rgba(17, 17, 24, 0.04), none);
@@ -91,7 +94,7 @@ actor-inbox {
 
 	.price {
 		margin-top: 0.25rem;
-		font-size: 0.78125rem;
+		font-size: 0.8125rem;
 	}
 
 	.order {
@@ -112,7 +115,7 @@ actor-inbox {
 		background: transparent;
 		color: inherit;
 		cursor: pointer;
-		border-radius: 0.5rem;
+		border-radius: var(--block-radius-inner);
 		font: 500 0.8125rem/1 var(--font-sans);
 		min-height: 2rem;
 		transition:
@@ -142,21 +145,29 @@ actor-inbox {
 		justify-content: space-between;
 		background: var(--surface-control);
 		border: 1px solid var(--border-strong);
-		border-radius: 99rem;
+		border-radius: var(--block-radius-inner);
 		padding: 0.1875rem;
 		min-width: 7.5rem;
 		font-weight: 600;
 	}
 
 	.stepper button {
+		position: relative;
 		width: 2.125rem;
 		height: 2.125rem;
 		min-height: 2.125rem;
-		border-radius: 50%;
+		border-radius: calc(var(--block-radius-inner) - 0.1875rem);
+	}
+
+	/* Extend the tap area without making the buttons bigger. */
+	.stepper button::after {
+		content: "";
+		position: absolute;
+		inset: -7px -5px;
 	}
 
 	.stepper output {
-		font-size: 1rem;
+		font-size: 0.9375rem;
 		font-weight: 600;
 		min-width: 2.25ch;
 		text-align: center;
@@ -210,7 +221,7 @@ actor-inbox {
 		width: 1.125rem;
 		height: 1.125rem;
 		border-radius: 50%;
-		font: 650 0.9375rem/1 var(--font-sans);
+		font: 600 0.9375rem/1 var(--font-sans);
 		color: var(--surface-actor);
 		background: var(--operation);
 		opacity: 0;
@@ -272,7 +283,7 @@ actor-inbox {
 	}
 
 	.col-meta {
-		font: 500 0.65625rem/1 var(--font-sans);
+		font: 500 0.75rem/1 var(--font-sans);
 		color: var(--muted-soft);
 		letter-spacing: 0.04em;
 	}
@@ -285,9 +296,9 @@ actor-inbox {
 		padding: 0.375rem;
 		height: var(--row-height);
 		list-style: none;
-		background: var(--surface-well);
+		background: var(--surface-rail);
 		border: 1px solid var(--border);
-		border-radius: 0.625rem;
+		border-radius: var(--block-radius-inner);
 	}
 
 	.inbox-rail li {
@@ -359,9 +370,9 @@ actor-inbox {
 		justify-content: center;
 		align-items: center;
 		overflow: hidden;
-		border-radius: 0.625rem;
+		border-radius: var(--block-radius-inner);
 		border: 1px dashed var(--slot-empty);
-		background: var(--surface-well);
+		background: var(--surface-rail);
 		transition:
 			background-color 160ms ease,
 			border-color 160ms ease;
@@ -369,7 +380,7 @@ actor-inbox {
 
 	.current[data-action] {
 		border: 1px solid var(--border-strong);
-		background: var(--surface-control);
+		background: var(--surface-current);
 	}
 
 	.current-body {
@@ -398,62 +409,16 @@ actor-inbox {
 		display: grid;
 		place-items: center;
 		font-size: 0.9375rem;
-		font-weight: 550;
+		font-weight: 600;
 		color: var(--ink);
-		border-radius: 0.625rem;
+		border-radius: var(--block-radius-inner);
 		border: 1px solid var(--border);
 		background: var(--surface-top);
-	}
-
-	/* Unified footer bar */
-	.controls-bar {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		gap: 0.75rem;
-		padding: 0.625rem 1.375rem;
-		border-top: 1px solid var(--border);
-		background: var(--surface-top);
-		font-size: 0.8125rem;
-	}
-
-	.status {
-		color: var(--muted);
-		text-wrap: pretty;
-	}
-
-	.controls {
-		display: flex;
-		align-items: center;
-		gap: 0.5rem;
-		flex-shrink: 0;
-	}
-
-	.controls .reset {
-		color: var(--muted);
-		padding-inline: 0.625rem;
-	}
-
-	.controls .playback {
-		min-width: 5.25rem;
-		padding-inline: 0.75rem;
-		background: var(--surface-control);
-		border: 1px solid var(--border-strong);
-		color: var(--ink);
-	}
-
-	.playback:not(.running) .pause,
-	.playback.running .play {
-		display: none;
 	}
 
 	@media (hover: hover) and (pointer: fine) {
 		button:enabled:hover {
 			background: light-dark(rgba(17, 17, 24, 0.06), rgba(234, 234, 240, 0.08));
-		}
-
-		.controls .playback:enabled:hover {
-			border-color: var(--muted-soft);
 		}
 
 		.stepper button:enabled:hover {
@@ -478,15 +443,6 @@ actor-inbox {
 			padding: 0.375rem 1rem 1rem;
 		}
 
-		.controls-bar {
-			padding: 0.625rem 1rem;
-			flex-wrap: wrap;
-		}
-
-		.controls {
-			margin-left: auto;
-		}
-
 		.actor-hint {
 			display: none;
 		}
@@ -503,8 +459,7 @@ actor-inbox {
 			font-size: 0.9375rem;
 		}
 
-		.details,
-		.controls-bar {
+		.details {
 			font-size: 0.75rem;
 		}
 

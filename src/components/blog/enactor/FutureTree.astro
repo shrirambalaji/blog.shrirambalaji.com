@@ -1,5 +1,5 @@
 ---
-import Reload from "@coolicons/svg/line/round/undo.svg";
+import PlaybackButton from "./PlaybackButton.astro";
 
 interface TreeNode {
 	id: string;
@@ -54,10 +54,10 @@ function edgePath(fromId: string, toId: string): string {
 }
 ---
 
-<figure class="future-tree not-prose">
+<figure class="future-tree diagram-frame not-prose">
 	<future-tree-viz data-blog-sound data-blog-motion>
 		<div
-			class="stage"
+			class="stage diagram-body"
 			role="group"
 			aria-label="An executor polls the root task, which polls down through a child future to a leaf future at the bottom of the tree."
 		>
@@ -136,12 +136,9 @@ function edgePath(fromId: string, toId: string): string {
 			</svg>
 		</div>
 
-		<div class="controls">
-			<button type="button" class="replay-btn" hidden>
-				<Reload width="16" height="16" aria-hidden="true" />
-				<span>Replay</span>
-			</button>
+		<div class="diagram-footer">
 			<span class="hint" role="status">Select a leaf future to poll it.</span>
+			<div class="diagram-actions"><PlaybackButton /></div>
 		</div>
 	</future-tree-viz>
 </figure>
@@ -149,7 +146,7 @@ function edgePath(fromId: string, toId: string): string {
 <style>
 	.future-tree {
 		container-type: inline-size;
-		margin: 1.5rem 0 1.75rem;
+		margin: 2rem 0;
 	}
 
 	future-tree-viz {
@@ -160,7 +157,10 @@ function edgePath(fromId: string, toId: string): string {
 	.stage {
 		max-width: 34rem;
 		margin-inline: auto;
-		font: 450 0.875rem/1.2 var(--font-sans);
+		font: 400 0.8125rem/1.2 var(--font-sans);
+		/* How far the drawing is scaled. Dividing by it keeps the labels the same size at any width. */
+		--svg-w: calc(min(34rem, 100cqi) - 2 * var(--frame-inset));
+		--k: tan(atan2(var(--svg-w), 540px));
 	}
 
 	svg {
@@ -190,7 +190,7 @@ function edgePath(fromId: string, toId: string): string {
 	.stem-label,
 	.root-note {
 		font-family: var(--font-mono);
-		font-size: 0.71875rem;
+		font-size: calc(12px / var(--k));
 		fill: var(--color-muted);
 		opacity: 0.85;
 	}
@@ -253,7 +253,7 @@ function edgePath(fromId: string, toId: string): string {
 	.node-label {
 		text-anchor: middle;
 		fill: currentColor;
-		font-size: 0.8125rem;
+		font-size: calc(13px / var(--k));
 		font-weight: 500;
 		pointer-events: none;
 		user-select: none;
@@ -261,8 +261,7 @@ function edgePath(fromId: string, toId: string): string {
 	}
 
 	.node--executor .node-label {
-		font-size: 0.75rem;
-		font-weight: 500;
+		font-size: calc(12px / var(--k));
 	}
 
 	.node--root .node-label {
@@ -298,78 +297,30 @@ function edgePath(fromId: string, toId: string): string {
 		offset-rotate: 0deg;
 	}
 
-	.controls {
-		display: flex;
-		align-items: center;
-		justify-content: flex-end;
-		margin-top: 0.25rem;
-		min-height: 44px;
-		gap: 0.75rem;
-	}
-
-	.replay-btn:not([hidden]) {
-		display: inline-flex;
-		align-items: center;
-		gap: 0.25rem;
-		min-height: 44px;
-		margin-right: auto;
-		padding: 0;
-		border: 0;
-		background: transparent;
-		font: 450 0.8125rem/1 var(--font-sans);
-		color: color-mix(in srgb, currentColor 80%, transparent);
-		cursor: pointer;
-		transition: transform 150ms cubic-bezier(0.23, 1, 0.32, 1);
-	}
-
-	.replay-btn:active {
-		transform: scale(0.96);
-	}
-
-	.replay-btn:focus-visible {
-		outline: 2px solid currentColor;
-		outline-offset: 2px;
-	}
-
-	.hint {
-		font: 450 0.8125rem/1.5 var(--font-sans);
-		color: var(--color-muted);
-	}
-
 	:global(html[data-anim-speed="0"]) :is(.node-label, .box) {
 		transition: none;
 	}
 
-	:global(html[data-anim-speed="0"]) .replay-btn:not([hidden]) {
+	:global(html[data-anim-speed="0"]) .diagram-actions {
 		display: none;
 	}
 
 	@media (hover: hover) and (pointer: fine) {
-		.replay-btn:hover {
-			text-decoration: underline;
-			text-underline-offset: 0.2em;
-		}
-
 		.node--leaf:hover .box {
 			stroke: var(--diagram-amber);
 		}
 	}
 
 	@container (width < 32rem) {
-		.node-label {
-			font-size: clamp(14px, 30px - 3cqi, 21px);
-		}
-		.node--executor .node-label {
-			font-size: 19px;
-		}
-		.stem-label,
-		.root-note {
-			font-size: 18px;
+		.stage.diagram-body {
+			padding-inline: 0;
+			--svg-w: 100cqi;
 		}
 	}
 </style>
 
 <script>
+	import { bindPlayback } from "./playback";
 	import { getEffectiveSpeed, isMotionDisabled, onMotionChange, playSound } from "@/utils/reader-prefs";
 
 	const PATHS: Record<string, { nodes: string[]; edges: string[] }> = {
@@ -390,13 +341,13 @@ function edgePath(fromId: string, toId: string): string {
 	class FutureTreeViz extends HTMLElement {
 		private events?: AbortController;
 		private activeLeaf?: string;
+		private setPlayback!: ReturnType<typeof bindPlayback>;
 
 		connectedCallback() {
 			this.events = new AbortController();
 			const { signal } = this.events;
 
-			const replayBtn = this.querySelector<HTMLButtonElement>(".replay-btn")!;
-			replayBtn.addEventListener("click", () => this.runCascade(this.activeLeaf!), { signal });
+			this.setPlayback = bindPlayback(this, () => this.runCascade(this.activeLeaf ?? "leaf-1"), signal);
 
 			this.querySelectorAll<SVGGElement>(".node--leaf").forEach((leaf) => {
 				const id = leaf.dataset.node!;
@@ -451,6 +402,7 @@ function edgePath(fromId: string, toId: string): string {
 		};
 
 		private renderStillEndState(leafId: string) {
+			this.setPlayback("Replay");
 			this.querySelector(".hint")!.textContent = `Polled leaf ${leafId.slice(-1)}.`;
 			this.resetVisuals();
 			const plan = PATHS[leafId] ?? PATHS["leaf-1"];
@@ -471,7 +423,7 @@ function edgePath(fromId: string, toId: string): string {
 
 		private runCascade(leafId: string) {
 			this.activeLeaf = leafId;
-			this.querySelector<HTMLButtonElement>(".replay-btn")!.hidden = false;
+			this.setPlayback("Pause");
 			const hint = this.querySelector(".hint")!;
 			hint.textContent = `Polling leaf ${leafId.slice(-1)}.`;
 			if (isMotionDisabled()) {
@@ -539,6 +491,7 @@ function edgePath(fromId: string, toId: string): string {
 				pulseNode(plan.nodes[index], isLeaf);
 				stepSounds[index]?.();
 				if (isLeaf) {
+					this.setPlayback("Replay");
 					hint.textContent = `Polled leaf ${leafId.slice(-1)}.`;
 					return;
 				}
