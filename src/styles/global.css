@@ -1493,6 +1493,12 @@ h6:hover span.anchor-icon {
 	-webkit-font-smoothing: antialiased;
 }
 
+/* Inline types in a diagnostic use the message font, not the source code size. */
+.expressive-code .scb-state-label code {
+	font: inherit !important;
+	letter-spacing: inherit !important;
+}
+
 .article-prose :where(code):not(:where(pre *, [class~="not-prose"], [class~="not-prose"] *)) {
 	font-size: 0.85em;
 	font-weight: var(--inline-code-weight);

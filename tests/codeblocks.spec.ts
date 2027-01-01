@@ -21,9 +21,16 @@ for (const { width, colorScheme } of [
 		await expect(examples).toHaveCount(2);
 		await expect(examples.first()).toContainText("let alices_cart = Cart::new(cart_id)");
 		await expect(examples.first()).toContainText("system.spawn(alices_cart)");
-		await expect(examples.first().locator(".scb-state-label")).toContainText(
+		const diagnostic = examples.first().locator(".scb-state-label");
+		await expect(diagnostic).toContainText(
 			"E0277: Rc<HashMap<String, u32>> cannot be sent between threads safely",
 		);
+		const type = diagnostic.locator("code");
+		await expect(type).toHaveCSS("font-family", /JetBrains Mono/);
+		for (const property of ["font-family", "font-size", "line-height"]) {
+			const value = await diagnostic.evaluate((el, key) => getComputedStyle(el).getPropertyValue(key), property);
+			await expect(type).toHaveCSS(property, value);
+		}
 		await expect(examples.last()).toContainText("system.spawn_with(cart_id, Cart::new)");
 		await expect(examples.last().locator(".scb-state-label")).toHaveCount(0);
 		for (const example of await examples.all()) {
