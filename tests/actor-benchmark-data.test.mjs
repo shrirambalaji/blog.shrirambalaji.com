@@ -22,19 +22,21 @@ test("every chart sample matches the recorded time and iteration count", () => {
 	assert.equal(seen.size, 2 * 4 * 5 * 30);
 });
 
-test("the table shows allocations and median CPU time per batch of 64 updates", () => {
+test("the table shows costs per batch of 64 updates and peak RSS per process", () => {
 	const article = readFileSync("src/content/post/building-enactor/index.mdx", "utf8");
 	const csv = readFileSync("public/attachments/enactor-resources.csv", "utf8");
 	const [, ...rows] = csv.trim().split(/\r?\n/);
 	for (const name of ["Enactor", "Actix", "Kameo", "xtra"]) {
 		const runs = [];
 		const cpuTimes = [];
+		const peakMemory = [];
 		for (const line of rows) {
-			const [mode, size, run, , library, iterations, , cpuNs, calls, bytes] = line.split(",");
+			const [mode, size, run, , library, iterations, , cpuNs, calls, bytes, , peakRssKiB] = line.split(",");
 			if (size !== "64" || library !== name.toLowerCase()) continue;
 			if (mode === "cpu") {
 				assert.equal(Number(iterations), 60_000);
 				cpuTimes.push(Number(cpuNs) / Number(iterations) / 1000);
+				peakMemory.push(Number(peakRssKiB));
 				continue;
 			}
 			assert.equal(mode, "alloc");
@@ -45,11 +47,15 @@ test("the table shows allocations and median CPU time per batch of 64 updates", 
 			runs.push(Number(run));
 		}
 		assert.deepEqual(runs.sort(), [1, 2, 3, 4, 5, 6, 7, 8]);
-		assert.equal(cpuTimes.length, 8);
-		cpuTimes.sort((a, b) => a - b);
-		const median = (cpuTimes[3] + cpuTimes[4]) / 2;
+		function median(values) {
+			assert.equal(values.length, 8);
+			values.sort((a, b) => a - b);
+			return (values[3] + values[4]) / 2;
+		}
 		const row = article.split("\n").find((line) => line.startsWith(`| ${name} |`));
-		assert.ok(row?.endsWith(`| ${median.toFixed(2)} µs |`), row);
+		const cpu = median(cpuTimes).toFixed(2);
+		const rss = median(peakMemory).toLocaleString("en-US");
+		assert.ok(row?.endsWith(`| ${cpu} | ${rss} |`), row);
 	}
 });
 

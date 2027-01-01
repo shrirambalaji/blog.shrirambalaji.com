@@ -162,9 +162,13 @@
 	}
 }
 
-@media (max-width: 30rem) {
+.article-prose .counter-results {
+	overflow-x: auto;
+}
+
+@media (max-width: 38rem) {
 	.article-prose .counter-results :is(th, td) {
-		padding-inline: 0.375rem;
+		padding-inline: clamp(0.1875rem, 5vw - 0.8125rem, 0.375rem);
 	}
 
 	.article-prose .counter-results th {

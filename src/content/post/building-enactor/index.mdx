@@ -1,7 +1,7 @@
 ---
 title: "Building a thread-per-core actor framework in Rust"
 description: "An interactive exploration of thread-per-core async runtimes in Rust, and the design decisions behind building Enactor on top of Arty."
-publishDate: Dec 21, 2026
+publishDate: 2027-01-03
 tags:
   - rust
   - actors
@@ -41,13 +41,13 @@ import TaskTimeline from "../../../components/blog/enactor/TaskTimeline.astro";
 
 I worked on a large-scale stream processing engine at Microsoft dealing with a continuous stream of events, similar to what you'd get from a change data capture (CDC) feed. An event goes through various stages before it’s sent to an interested consumer.
 
-Say we wanted to batch these events before sending them over the network. We'd send a batch every 100 events or every 1 second, whichever happens first.
+Say we wanted to batch these events before sending them over the network. We'd send a batch every second or after 100 events, whichever came first.
 
 Now, what happens if the 100th event arrives just as the timer fires?
 
 We could use a lock to synchronize access to the buffer. But why does the timer need access to the buffer in the first place?
 
-What if we had a task that owned the buffer and accepted 2 kinds of messages, `Add(event)` and `Flush`? The timer could simply send a `Flush` message, and the previous stage could continue sending events without waiting for the batch to be sent.
+What if we had a task that owned the buffer and accepted two kinds of messages, `Add(event)` and `Flush`? The timer could simply send a `Flush` message, and the previous stage could continue sending events without waiting for the batch to be sent.
 
 That's what I liked about the [**actor model**](https://www.brianstorti.com/the-actor-model/). Each actor owns its state, processes messages one at a time and can run concurrently with other actors.
 
@@ -138,17 +138,17 @@ Task 1 needs more data and returns `Pending`, so the executor can run Task 2 on 
 
 </FerrisTip>
 
-So how does Arty schedule these tasks across OS threads and CPU cores? Going back to the bookstore, let's consider 2 checkout counters and a bookseller at each counter.
+So how does Arty schedule these tasks across OS threads and CPU cores? Going back to the bookstore, let's consider two checkout counters and a bookseller at each counter.
 
 Think of each counter as a CPU core and each bookseller as a **worker thread** (we'll call it a worker). The booksellers together form our **thread pool**. If we ask each bookseller to stick to the same counter for the entire shift, we've effectively **pinned** each worker to a core.
 
-By default, `#[arty::main]` starts 1 async worker. For simplicity, let's assume we have 2 CPU cores with 1 logical processor each. If we ask for 2 workers, [Arty's built-in pool](https://github.com/microsoft/oxidizer/blob/main/crates/arty/docs/DESIGN.md#threads) pins 1 worker thread to each core. That's **thread-per-core**. (The OS can still schedule other threads on these cores.)
+By default, `#[arty::main]` starts one async worker. For simplicity, let's assume we have two CPU cores with one logical processor each. If we ask for two workers, [Arty's built-in pool](https://github.com/microsoft/oxidizer/blob/main/crates/arty/docs/DESIGN.md#threads) pins one worker thread to each core. That's **thread-per-core**. (The OS can still schedule other threads on these cores.)
 
 <Bookstore scene="pool" />
 
 <FerrisTip title="Why stay on the same core?" open>
 
-Say Core 1 ran `Add`. Alice now has 1 copy of *Dune* in her cart. Where should we run `Remove`?
+Say Core 1 ran `Add`. Alice now has one copy of *Dune* in her cart. Where should we run `Remove`?
 
 In this example, each core has its own L1 and L2 caches. They share an L3 cache.
 
@@ -166,13 +166,13 @@ If we keep the cart on Core 1, we can reuse what's already in its cache. That's 
 
 </FerrisTip>
 
-Arty calls itself **thread-aware** rather than just thread-per-core. Arty's built-in thread pool pins 1 worker per selected processor.
+Arty calls itself **thread-aware** rather than just thread-per-core. Arty's built-in thread pool pins one worker per selected processor.
 
 Thread-awareness is the programming model. Application code can see which worker it's running on, and when Arty moves a value to another worker, it calls `ThreadAware::relocate` to let the value adapt to its new worker.
 
 ## Why yet another actor framework?
 
-Let's look at 2 more stages in our stream processing pipeline. Say we need to decode and transform each event before we add it to the batch.
+Let's look at two more stages in our stream processing pipeline. Say we need to decode and transform each event before we add it to the batch.
 
 We'll use an actor for each stage. Every event that `Decode` processes goes straight to `Transform`.
 
@@ -180,14 +180,14 @@ I'd like to run both actors on the same worker. That way, we can avoid waking up
 
 The downside is that if `Transform` takes a while, [another worker could sit idle](#what-if-one-worker-gets-most-of-the-work) even as events queue up on the first one.
 
-Hit **Play** to send 2 events. Now move `Transform` to the same thread as `Decode` and send the pair again.
+Hit **Play** to send two events. Now move `Transform` to the same thread as `Decode` and send the pair again.
 
 <PipelinePlacement />
 
 There are quite a few actor libraries in Rust already. Could I use any of them to run both actors on the same Arty worker?
 
 - **Kameo** calls `tokio::spawn` by default. We can't tell Tokio to run the task on a particular Arty worker.
-- **Actix** lets us keep an actor on 1 thread, but it spawns the task on the current Actix runtime's local task set. We can't choose which Arty worker runs it.
+- **Actix** lets us keep an actor on one thread, but it spawns the task on the current Actix runtime's local task set. We can't choose which Arty worker runs it.
 - **Ractor** lets us pick an async runtime at compile time like Tokio or `async-std`.
 - **Quickwit** lets each actor choose a Tokio runtime. Tokio still decides which worker runs the task.
 
@@ -389,7 +389,7 @@ When we spawn the cart, [`ActorSystem` starts an Arty task](https://github.com/m
 ```rust title="enactor/src/system.rs" wrap
 // [!link /recv/ https://github.com/microsoft/oxidizer/blob/d70bab21bd28abaa56536634ec7c6aa9f5ead1bc/crates/enactor/src/inbox/inbox.rs#L116-L124] Waits for the next message or returns None when the inbox closes.
 while let Some(message) = inbox.recv().await { // [!ref] If the inbox is empty, the task waits for a message.
-    // [!link /handle/ https://github.com/microsoft/oxidizer/blob/d70bab21bd28abaa56536634ec7c6aa9f5ead1bc/crates/enactor/src/actor/mod.rs#L68-L76] Handles 1 message with exclusive access to the cart.
+    // [!link /handle/ https://github.com/microsoft/oxidizer/blob/d70bab21bd28abaa56536634ec7c6aa9f5ead1bc/crates/enactor/src/actor/mod.rs#L68-L76] Handles one message with exclusive access to the cart.
     actor.handle(message, &mut ctx).await; // [!ref] The loop waits for `handle` to finish before it takes the next message.
 }
 ```
@@ -457,7 +457,7 @@ Notice that we pass `Message::Total` to `ask` without calling it. `ask` creates 
 
 So far, the cart only knows how many copies Alice has. Say we want to look up the price of each book at checkout.
 
-We could keep 1 price list per worker and share it across all the carts on that worker. Since they all run on the same thread, we can use an `Rc`.
+We could keep one price list per worker and share it across all the carts on that worker. Since they all run on the same thread, we can use an `Rc`.
 
 ```rust title="cart.rs" wrap
 use std::rc::Rc;
@@ -581,7 +581,7 @@ If most of the active carts are on Worker 1 along with Alice's, she could be wai
 
 Each async worker in Arty's built-in pool has its own queue. Unlike [Tokio's work-stealing scheduler](https://docs.rs/tokio/latest/tokio/runtime/index.html#multi-thread-scheduler), Arty won't move a ready task to an idle worker.
 
-Try spawning 3 tasks with [`spawn_anywhere`](https://github.com/microsoft/oxidizer/blob/d70bab21bd28abaa56536634ec7c6aa9f5ead1bc/crates/arty/src/task/scheduler.rs#L123-L130) (which assigns tasks round-robin) and watch what happens when Task 2 finishes.
+Try spawning three tasks with [`spawn_anywhere`](https://github.com/microsoft/oxidizer/blob/d70bab21bd28abaa56536634ec7c6aa9f5ead1bc/crates/arty/src/task/scheduler.rs#L123-L130) (which assigns tasks round-robin) and watch what happens when Task 2 finishes.
 
 <TaskQueue />
 
@@ -614,7 +614,7 @@ RAYON_NUM_THREADS=2 cargo +1.97.1 bench --locked \
 
 The [timer](https://github.com/microsoft/oxidizer/blob/d70bab21bd28abaa56536634ec7c6aa9f5ead1bc/crates/benchmarking/src/lib.rs) includes the check for each batch and excludes startup and shutdown. I took the median time per batch for each run, then the median of those 5 values. Here are the [raw samples](/attachments/enactor-boat-d70bab21.csv).
 
-I [measured CPU time and peak memory separately](/attachments/enactor-resources.py). Each library ran 8 times in its own process. After warmup, I measured CPU time over 60K batches and counted allocations over 20K batches in a separate build. Here are the raw [results.](/attachments/enactor-resources.csv)
+I [measured CPU time and peak memory separately](/attachments/enactor-resources.py). Each library ran 8 times in its own process. After warmup, I measured CPU time over 60K batches and counted allocations over 20K batches in a separate build. Here are the [raw results](/attachments/enactor-resources.csv).
 
 ### Results
 
@@ -624,24 +624,28 @@ Enactor handled about 10.7M updates per second, about 2.5x Kameo (4.1M) and xtra
 
 Actix handled about 13.5M, so Enactor still has some catching up to do :)
 
-### CPU and allocation profiles
-
-I used `perf` to profile 1M batches and `heaptrack` to trace allocations over 100K batches. Here's the [recording script](/attachments/enactor-profiles.py) and the [folded stacks](/attachments/enactor-profiles.tar.gz). I did rely on agents to get these running, so do take it with a bag of salt.
+I took the median of 8 runs for each library. Allocations, bytes requested and CPU time are per batch of 64 updates. Peak RSS is the most physical memory the process used at any point, including startup.
 
 <div class="counter-results">
 
-| Library | Allocations | Bytes requested | CPU time |
-| --- | ---: | ---: | ---: |
-| Enactor | 1 | 56 | 5.47 µs |
-| Actix | 130 | 3,672 | 3.51 µs |
-| Kameo | 131 | 10,992 | 14.71 µs |
-| xtra | 193 | 11,312 | 14.84 µs |
+| Library | Allocations | Bytes requested | CPU time (µs) | Peak RSS (KiB) |
+| --- | ---: | ---: | ---: | ---: |
+| Enactor | 1 | 56 | 5.47 | 3,798 |
+| Actix | 130 | 3,672 | 3.51 | 3,190 |
+| Kameo | 131 | 10,992 | 14.71 | 3,124 |
+| xtra | 193 | 11,312 | 14.84 | 3,832 |
 
 </div>
 
-Remember the [reply channel](#getting-a-carts-total) we created earlier? That's where the 1 allocation went. With Enactor, the first 63 calls to `try_tell` didn't allocate anything on the heap. Only the 64th update (`ask_with`) needed a reply.
+With Enactor, I sent the first 63 updates with `try_tell`. It works like `tell`, but if the inbox is full, it returns an error immediately. None of those calls allocated anything on the heap.
+
+For the 64th update, I used `ask_with` to increment the counter and get the new total in the same call. It sends `Add(1)` along with a [reply channel](#getting-a-carts-total). That channel accounts for all 56 bytes.
+
+### CPU and allocation profiles
 
 Actix made 130 allocations per batch and still used less CPU time and less peak memory than Enactor. So where did we spend our time?
+
+I used `perf` to profile 1M batches and `heaptrack` to trace allocations over 100K batches. Here are the [recording script](/attachments/enactor-profiles.py) and the [folded stacks](/attachments/enactor-profiles.tar.gz).
 
 In Enactor's CPU profile, almost half the time went into sending and receiving messages through channels. Search for `performables::sync::channel` in the flame graph below.
 
@@ -650,7 +654,7 @@ Switch to **Allocations** to see where each framework allocates memory.
 - **Enactor** allocates those 56 bytes in `Reply::channel`.
 - **Actix** boxes each message in `Envelope::new` and allocates a node in the mailbox queue in `Node::new`.
 - **Kameo** boxes [the message](https://github.com/tqwewe/kameo/blob/90138758779d2260798c41cfaa47598db84f05b8/src/request/tell.rs#L169-L180) in `TellRequest::try_send` and [the handler's future](https://github.com/tqwewe/kameo/blob/90138758779d2260798c41cfaa47598db84f05b8/src/message.rs#L531-L559) in `handle_dyn`.
-- **xtra** makes 3 allocations per message. The 2 branches above `sending_named` show where it creates the reply channel and boxes the envelope. It boxes the handler's future in `ReturningEnvelope::handle`.
+- **xtra** makes 3 allocations per message. The two branches above `sending_named` show where it creates the reply channel and boxes the envelope. It boxes the handler's future in `ReturningEnvelope::handle`.
 
 <ActorProfiles />
 
