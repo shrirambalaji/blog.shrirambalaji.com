@@ -1,5 +1,5 @@
 ---
-import Reload from "@coolicons/svg/line/round/undo.svg";
+import Play from "@coolicons/svg/line/round/play.svg";
 
 const polls = [
 	{ start: 6, task: 1, result: "Pending" },
@@ -86,7 +86,7 @@ const intervals = [
 				</svg>
 			</svg>
 		</div>
-		<button type="button" hidden><Reload width="16" height="16" aria-hidden="true" />Replay</button>
+		<button type="button" hidden><Play width="16" height="16" aria-hidden="true" /><span>Play timeline</span></button>
 	</task-playback>
 </figure>
 
@@ -110,9 +110,7 @@ const intervals = [
 		paint-order: stroke;
 	}
 	button:not([hidden]) {
-		position: absolute;
-		bottom: -0.5rem;
-		left: 0;
+		margin-top: 0.5rem;
 		display: inline-flex;
 		align-items: center;
 		gap: 0.25rem;
@@ -267,63 +265,44 @@ const intervals = [
 </style>
 
 <script>
-	import { getEffectiveSpeed, isMotionDisabled, onMotionChange, playDiagramArrival, playDiagramTap } from "@/utils/reader-prefs";
+	import { getEffectiveSpeed, onMotionChange, playDiagramArrival, playDiagramTap } from "@/utils/reader-prefs";
 
 	class TaskPlayback extends HTMLElement {
-		private observer = new IntersectionObserver(
-			([entry]) => {
-				if (entry.intersectionRatio >= 0.8 && !isMotionDisabled()) this.play();
-			},
-			{ threshold: 0.8 },
-		);
 		private events?: AbortController;
 
 		connectedCallback() {
 			this.events = new AbortController();
 			const { signal } = this.events;
 			const button = this.querySelector("button")!;
+			const label = button.querySelector("span")!;
 			button.hidden = false;
 			button.addEventListener("click", () => {
 				playDiagramTap();
-				this.play(true);
+				label.textContent = "Replay timeline";
+				this.play();
 			}, { signal });
-			this.closest("details")?.addEventListener("toggle", this.onToggle, { signal });
 			onMotionChange((speed) => {
-				if (speed === 0) {
+				if (!speed) {
 					this.stop();
-					return;
-				}
-				const active = this.getAnimations({ subtree: true });
-				const rate = getEffectiveSpeed(speed);
-				if (active.length) {
-					for (const anim of active) anim.playbackRate = rate;
-				} else if (this.closest("details")?.open !== false) {
-					this.play();
+					label.textContent = "Play timeline";
+				} else {
+					for (const animation of this.getAnimations({ subtree: true })) {
+						animation.playbackRate = getEffectiveSpeed(speed);
+					}
 				}
 			}, signal);
-			this.onToggle();
 		}
 
 		disconnectedCallback() {
 			this.events?.abort();
-			this.observer.disconnect();
 			this.stop();
 		}
-
-		private onToggle = () => {
-			this.observer.disconnect();
-			this.stop();
-			if (this.closest("details")?.open !== false && !isMotionDisabled()) {
-				this.observer.observe(this);
-			}
-		};
 
 		private stop = () => {
 			for (const animation of this.getAnimations({ subtree: true })) animation.cancel();
 		};
 
-		private play = (withSound = false) => {
-			this.observer.disconnect();
+		private play = () => {
 			this.stop();
 			const speed = getEffectiveSpeed();
 			if (speed === 0) return;
@@ -373,7 +352,7 @@ const intervals = [
 				}
 				highlight(workers[index], 260);
 				const poll = move(up);
-				if (withSound) poll.onfinish = () => playDiagramArrival(this);
+				poll.onfinish = () => playDiagramArrival(this);
 				highlight(turn.querySelector(".highlight")!, 460);
 				move(down);
 			});

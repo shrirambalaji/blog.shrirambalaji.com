@@ -43,7 +43,7 @@
 		const speed =
 			storedSpeed === "0" || storedSpeed === "0.5" || storedSpeed === "1" || storedSpeed === "2"
 				? storedSpeed
-				: "1";
+				: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "0" : "1";
 		document.documentElement.dataset.animSpeed = speed;
 		document.documentElement.style.setProperty("--anim-speed", String(Number(speed) * 0.5));
 	}

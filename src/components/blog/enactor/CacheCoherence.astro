@@ -57,7 +57,6 @@ import "./cache-diagrams.css";
 			const controller = new AbortController();
 			const { signal } = controller;
 			let flight: Animation | undefined;
-			let write: number | undefined;
 
 			const reset = () => {
 				if (flight) {
@@ -65,16 +64,12 @@ import "./cache-diagrams.css";
 					flight.cancel();
 				}
 				flight = undefined;
-				window.clearTimeout(write);
 				count.textContent = "count = 0";
 			};
 
-			const receive = () => {
-				count.textContent = "count = 1";
-				write = window.setTimeout(() => {
-					reset();
-					status.textContent = "Core 2 received the cache line and removed the book. Count is now 0.";
-				}, 250 / (getEffectiveSpeed() || 0.5));
+			const complete = () => {
+				reset();
+				status.textContent = "Core 2 received the cache line and removed the book. Count is now 0.";
 			};
 
 			button.disabled = false;
@@ -84,7 +79,7 @@ import "./cache-diagrams.css";
 				status.textContent = "";
 				const rate = getEffectiveSpeed();
 				if (reduced.matches || !rate) {
-					receive();
+					complete();
 					return;
 				}
 
@@ -101,7 +96,11 @@ import "./cache-diagrams.css";
 				flight.playbackRate = rate;
 				flight.onfinish = () => {
 					playDiagramArrival(figure);
-					receive();
+					count.textContent = "count = 1";
+					// Hold the received value on the same playback clock before Remove runs.
+					flight = count.animate([], { duration: 250 });
+					flight.playbackRate = getEffectiveSpeed();
+					flight.onfinish = complete;
 				};
 			}, { signal });
 

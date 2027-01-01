@@ -117,7 +117,6 @@ const unitPrice = 12;
 		element.textContent = message === "Add" ? "+" : "−";
 		element.dataset.action = message;
 	};
-	const reduced = matchMedia("(prefers-reduced-motion: reduce)");
 	const cartSound = { theme: "default", emphasis: "subtle", volume: 0.28 } as const;
 
 	const WIRE_MS = 820;
@@ -235,12 +234,12 @@ const unitPrice = 12;
 
 			const deliver = (message: Message) => {
 				if (isMotionDisabled()) {
-					copies = Math.max(0, copies + delta(message));
-					playSound("type", cartSound);
+					if (active) inbox.push(message);
+					else active = message;
 					return;
 				}
-				// A paused cart or reduced-motion preference accepts clicks without wire flight. Never pass an earlier message.
-				if (!incoming.size && (reduced.matches || mode === "paused")) {
+				// A paused cart accepts clicks without a wire flight. Never pass an earlier message.
+				if (!incoming.size && mode === "paused") {
 					inbox.push(message);
 					return;
 				}
@@ -275,15 +274,14 @@ const unitPrice = 12;
 				remove.disabled = add.disabled || total === 0;
 
 				const idle = isIdle();
-				const running = !idle && mode === "running";
 				const still = isMotionDisabled();
+				const running = !still && !idle && mode === "running";
 
 				reset.disabled = idle && copies === 0;
-				playback.hidden = still;
-				playback.disabled = still;
+				playback.disabled = false;
 				playback.classList.toggle("running", running);
 				playback.dataset.mode = idle ? "replay" : running ? "pause" : "play";
-				playback.querySelector("span")!.textContent = idle ? "Replay" : running ? "Pause" : "Play";
+				playback.querySelector("span")!.textContent = idle ? "Replay" : still ? "Step" : running ? "Pause" : "Play";
 
 				slots.forEach((slot, index) => {
 					const message = inbox[index];
@@ -325,9 +323,7 @@ const unitPrice = 12;
 				} else if (inbox.length) {
 					status.textContent = `${inbox[0]} is next.`;
 				} else if (still) {
-					status.textContent = copies
-						? `The actor processed all messages (${copies === 1 ? "1 copy" : `${copies} copies`}). Click + or − to update.`
-						: "Add ran first, then Remove. The cart settled back to 0 copies.";
+					status.textContent = "Press + or − to send a message. Step processes one message.";
 				} else {
 					status.textContent = copies
 						? "The actor has caught up. Click + or − to send more."
@@ -341,7 +337,7 @@ const unitPrice = 12;
 				const x = vertical ? 0 : line.width / 2;
 				const y = vertical ? line.height / 2 : 0;
 				const effect = new KeyframeEffect(
-					reduced.matches || isMotionDisabled() ? null : symbol,
+					symbol,
 					[
 						{ transform: `translate(${-x}px, ${-y}px)`, opacity: 0 },
 						{ opacity: 1, offset: 0.18 },
@@ -398,15 +394,8 @@ const unitPrice = 12;
 
 			const send = (message: Message, event: MouseEvent) => {
 				playDiagramTap();
-				if (isMotionDisabled()) {
-					deliver(message);
-					update();
-					if (!event.detail && (message === "Add" ? add : remove).disabled) {
-						add.focus({ preventScroll: true });
-					}
-					return;
-				}
-				if (mode === "preview") mode = "running";
+				if (isMotionDisabled()) mode = "paused";
+				else if (mode === "preview") mode = "running";
 				deliver(message);
 				if (mode === "running") advance();
 				update();
@@ -421,9 +410,9 @@ const unitPrice = 12;
 				active = "Add";
 				inbox.length = 0;
 				inbox.push("Remove");
-				mode = "running";
+				mode = isMotionDisabled() ? "paused" : "running";
 				update();
-				startHandling();
+				if (mode === "running") startHandling();
 			};
 
 			add.onclick = (event) => send("Add", event);
@@ -434,6 +423,12 @@ const unitPrice = 12;
 				const idle = isIdle();
 				if (idle) {
 					startReplay();
+					return;
+				}
+				if (isMotionDisabled()) {
+					if (active) copies += delta(active);
+					active = inbox.shift();
+					update();
 					return;
 				}
 				if (mode === "running") {
@@ -465,35 +460,17 @@ const unitPrice = 12;
 				if (!event.detail) add.focus({ preventScroll: true });
 			};
 
-			const settleToEndState = () => {
-				const pending = [...inbox, ...incoming.values()];
-				const settledCopies = Math.max(
-					0,
-					pending.reduce((n, m) => n + delta(m), copies + (active ? delta(active) : 0)),
-				);
-				cancelCurrentAnim();
-				cancelWireAnims();
-				active = undefined;
-				inbox.length = 0;
-				copies = settledCopies;
-				mode = "running";
-				update();
-			};
-
 			const applySpeed = () => {
 				const speed = getEffectiveSpeed();
 				if (speed === 0) {
-					settleToEndState();
-					return;
-				}
-				if (isIdle() && copies === 0 && playback.hidden) {
-					// Returning from 0x still end state: restore preview snapshot ready to play.
-					active = "Add";
-					inbox.length = 0;
-					inbox.push("Remove");
-					mode = "preview";
-					update();
-					return;
+					// Keep the order of messages already on their way to the inbox.
+					inbox.push(...incoming.values());
+					cancelCurrentAnim();
+					cancelWireAnims();
+					active ??= inbox.shift();
+					mode = "paused";
+				} else if (isIdle()) {
+					mode = "running";
 				}
 				if (currentAnim) currentAnim.playbackRate = speed;
 				for (const flight of incoming.keys()) {
@@ -504,11 +481,7 @@ const unitPrice = 12;
 
 			const unsubscribeMotion = onMotionChange(() => applySpeed());
 
-			if (isMotionDisabled()) {
-				settleToEndState();
-			} else {
-				update();
-			}
+			applySpeed();
 
 			this.cleanup = () => {
 				unsubscribeMotion();

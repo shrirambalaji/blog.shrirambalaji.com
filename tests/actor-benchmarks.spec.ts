@@ -28,3 +28,29 @@ test("the benchmark distinguishes batch time from updates per second", async ({ 
 	await expect(slider).toBeHidden();
 	expect(await chart.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
 });
+
+test("the benchmark controls stay below both views and preserve a manual pause", async ({ page }) => {
+	await page.setViewportSize({ width: 390, height: 844 });
+	await page.goto("/writing/posts/building-enactor");
+	const chart = page.locator("actor-benchmarks");
+	await chart.scrollIntoViewIfNeeded();
+	await page.evaluate(() => document.fonts.ready);
+	const controlsTop = () => chart.evaluate((el) =>
+		el.querySelector(".controls")!.getBoundingClientRect().top - el.getBoundingClientRect().top,
+	);
+	const top = await controlsTop();
+	await chart.getByLabel("Balls").check();
+	expect(await controlsTop()).toBeCloseTo(top, 0);
+	const ball = chart.locator(".lane i").first();
+	await expect(ball).toHaveCSS("animation-play-state", "running");
+	const away = () => page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
+	await away();
+	await expect(ball).toHaveCSS("animation-play-state", "paused");
+	await chart.scrollIntoViewIfNeeded();
+	await expect(ball).toHaveCSS("animation-play-state", "running");
+	await chart.getByRole("button", { name: "Pause" }).click();
+	await away();
+	await chart.scrollIntoViewIfNeeded();
+	await expect(chart).not.toHaveAttribute("data-offscreen", "");
+	await expect(ball).toHaveCSS("animation-play-state", "paused");
+});
