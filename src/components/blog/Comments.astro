@@ -74,6 +74,8 @@ function themeUrl(theme: "dark" | "light") {
 </style>
 
 <script>
+	import type { GiscusWidget } from "giscus";
+
 	function syncComments() {
 		const widget = document.querySelector<HTMLElement>("giscus-widget");
 		if (!widget) return;
@@ -85,4 +87,16 @@ function themeUrl(theme: "dark" | "light") {
 
 	document.addEventListener("astro:page-load", syncComments);
 	document.addEventListener("theme-change", syncComments);
+
+	// A lazy frame can miss a theme change before Giscus starts listening.
+	// Its first resize tells us the widget is ready to receive the current theme.
+	const ready = new WeakSet<GiscusWidget>();
+	window.addEventListener("message", (event) => {
+		if (event.origin !== "https://giscus.app" || !event.data?.giscus?.resizeHeight) return;
+		const widget = document.querySelector<GiscusWidget>("giscus-widget");
+		const frame = widget?.iframeRef?.contentWindow;
+		if (!widget || !frame || frame !== event.source || ready.has(widget)) return;
+		ready.add(widget);
+		frame.postMessage({ giscus: { setConfig: { theme: widget.theme } } }, event.origin);
+	});
 </script>
