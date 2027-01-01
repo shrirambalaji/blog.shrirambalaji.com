@@ -1,10 +1,23 @@
 {/* Inlined to avoid FOUC. */}
 <script is:inline>
+	function readPreference(key) {
+		try {
+			return localStorage.getItem(key);
+		} catch {
+			return null;
+		}
+	}
+
 	function getUserPref() {
-		const storedTheme = typeof localStorage !== "undefined" && localStorage.getItem("theme");
-		return (
-			storedTheme || (window.matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark")
-		);
+		try {
+			const shared = document.cookie.match(/(?:^|; *)theme=(light|dark)(?:;|$)/);
+			if (shared) return shared[1];
+		} catch {
+			// The browser can block cookies.
+		}
+		const saved = readPreference("theme");
+		if (saved === "light" || saved === "dark") return saved;
+		return matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark";
 	}
 
 	function setTheme(theme) {
@@ -20,9 +33,6 @@
 		if (colorThemeMetaTag) {
 			colorThemeMetaTag.setAttribute("content", theme === "dark" ? "#111118" : "#fcfcfa");
 		}
-		if (typeof localStorage !== "undefined") {
-			localStorage.setItem("theme", theme);
-		}
 	}
 
 	// initial setup
@@ -33,13 +43,13 @@
 
 	// The reading font, animation speed, and sound mute state. Set here so saved choices apply before first paint.
 	function restoreReaderPrefs() {
-		const serif = typeof localStorage !== "undefined" && localStorage.getItem("font") === "serif";
+		const serif = readPreference("font") === "serif";
 		document.documentElement.toggleAttribute("data-serif", serif);
 
-		const muted = typeof localStorage !== "undefined" && localStorage.getItem("sound-muted") === "true";
+		const muted = readPreference("sound-muted") === "true";
 		document.documentElement.toggleAttribute("data-sound-muted", muted);
 
-		const storedSpeed = typeof localStorage !== "undefined" ? localStorage.getItem("anim-speed") : null;
+		const storedSpeed = readPreference("anim-speed");
 		const speed =
 			storedSpeed === "0" || storedSpeed === "0.5" || storedSpeed === "1" || storedSpeed === "2"
 				? storedSpeed
@@ -50,8 +60,20 @@
 	restoreReaderPrefs();
 	document.addEventListener("astro:after-swap", restoreReaderPrefs);
 
-	// listen for theme-change custom event, fired in src/components/ThemeToggle.astro
-	document.addEventListener("theme-change", (e) => {
-		setTheme(e.detail.theme);
+	// Share an explicit choice only. A first visit should still follow the device.
+	document.addEventListener("theme-change", ({ detail }) => {
+		const theme = detail?.theme;
+		if (theme !== "light" && theme !== "dark") return;
+		setTheme(theme);
+		try {
+			document.cookie = `theme=${theme}; Domain=shrirambalaji.com; Path=/; Max-Age=31536000; SameSite=Lax; Secure`;
+		} catch {
+			// Keep the local preference if the browser blocks cookies.
+		}
+		try {
+			localStorage.setItem("theme", theme);
+		} catch {
+			// The selection still applies to this page when storage is blocked.
+		}
 	});
 </script>

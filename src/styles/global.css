@@ -666,32 +666,34 @@ html[data-anim-speed="0"] [data-blog-motion] * {
 	object-fit: contain;
 }
 
-.article-cover__image--dual {
-	transition: opacity 180ms ease;
+.article-cover__layer {
+	position: relative;
+	width: 100%;
+	border-radius: inherit;
 }
 
-.article-cover__image--light {
+/* Keep the base opaque so the page cannot show through during the fade. */
+.article-cover__layer--light {
 	position: absolute;
 	inset: 0;
-	height: 100%;
-	opacity: 1;
+	pointer-events: none;
 }
 
-.article-cover__image--dark {
+.dark .article-cover__layer--light {
 	opacity: 0;
-}
-
-.dark .article-cover__image--light {
-	opacity: 0;
-}
-
-.dark .article-cover__image--dark {
-	opacity: 1;
 }
 
 @media (prefers-reduced-motion: reduce) {
-	.article-cover__image--dual {
-		transition: none;
+	.article-cover,
+	.article-cover * {
+		transition-property: none;
+	}
+}
+
+@media (prefers-reduced-motion: no-preference) {
+	html:not([data-anim-speed="0"]):not(:has(.theme-toggle-btn:focus-visible))
+		.article-cover__layer--light {
+		transition: opacity 180ms ease;
 	}
 }
 

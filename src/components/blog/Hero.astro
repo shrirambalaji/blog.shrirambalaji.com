@@ -12,6 +12,8 @@ interface Props {
 
 const { content } = Astro.props;
 const { data } = content;
+const { coverImage } = data;
+const signedCover = content.id === "building-enactor";
 const availableTags = data.draft ? new Set(getUniqueTags(await getAllPosts())) : undefined;
 
 const { remarkPluginFrontmatter } = await render(content);
@@ -41,97 +43,94 @@ const dateTimeOptions: Intl.DateTimeFormatOptions = {
 	}
 </div>
 {
-	data.coverImage && (
+	coverImage && (
 		<figure
 			class:list={[
 				"article-cover",
 				{
-					"article-cover--contained": data.coverImage.contain,
-					"article-cover--bordered": data.coverImage.border,
+					"article-cover--contained": coverImage.contain,
+					"article-cover--bordered": coverImage.border,
 				},
 			]}
 		>
-			{data.coverImage.themeFilter ? (
+			{coverImage.themeFilter ? (
 				<ThemeAwareImage
-					src={data.coverImage.src}
-					alt={data.coverImage.alt}
+					src={coverImage.src}
+					alt={coverImage.alt}
 					class="article-cover__image object-cover"
 					loading="eager"
 					fetchpriority="high"
 				/>
-			) : data.coverImage.lightSrc ? (
-				<>
-					<Image
-						src={data.coverImage.src}
-						alt={data.coverImage.alt}
+			) : coverImage.lightSrc ? (
+				[coverImage.src, coverImage.lightSrc].map((src, index) => (
+					<div
 						class:list={[
-							"article-cover__image article-cover__image--dual article-cover__image--dark",
-							{
-								"object-contain": data.coverImage.contain,
-								"object-cover": !data.coverImage.contain,
-							},
+							"article-cover__layer",
+							{ "article-cover__layer--light": index === 1, "signed-cover": signedCover },
 						]}
-						loading="eager"
-						fetchpriority="high"
-						width={Math.min(data.coverImage.src.width, 800)}
-						densities={[1, 2]}
-						quality={95}
-					/>
-					<Image
-						src={data.coverImage.lightSrc}
-						alt=""
-						aria-hidden="true"
-						class:list={[
-							"article-cover__image article-cover__image--dual article-cover__image--light",
-							{
-								"object-contain": data.coverImage.contain,
-								"object-cover": !data.coverImage.contain,
-							},
-						]}
-						loading="eager"
-						fetchpriority="high"
-						width={Math.min(data.coverImage.lightSrc.width, 800)}
-						densities={[1, 2]}
-						quality={95}
-					/>
-				</>
+						aria-hidden={index === 1 ? "true" : undefined}
+					>
+						<Image
+							src={src}
+							alt={index === 0 ? coverImage.alt : ""}
+							class:list={["article-cover__image", coverImage.contain ? "object-contain" : "object-cover"]}
+							loading="eager"
+							fetchpriority="high"
+							width={Math.min(src.width, 800)}
+							densities={[1, 2]}
+							{...(signedCover ? { format: "png" as const } : { quality: 95 })}
+						/>
+						{signedCover && (
+							<svg class="cover-signature" viewBox="0 0 1200 630" aria-hidden="true">
+								<Signature x="78" y="55" width="52" height="48" />
+							</svg>
+						)}
+					</div>
+				))
 			) : (
 				<Image
-					src={data.coverImage.src}
-					alt={data.coverImage.alt}
+					src={coverImage.src}
+					alt={coverImage.alt}
 					class:list={[
 						"article-cover__image",
 						{
-							"object-contain": data.coverImage.contain,
-							"object-cover": !data.coverImage.contain,
-							"article-cover__image--invert": data.coverImage.shouldInvert,
+							"object-contain": coverImage.contain,
+							"object-cover": !coverImage.contain,
+							"article-cover__image--invert": coverImage.shouldInvert,
 						},
 					]}
 					loading="eager"
 					fetchpriority="high"
-					width={Math.min(data.coverImage.src.width, 800)}
+					width={Math.min(coverImage.src.width, 800)}
 					densities={[1, 2]}
 					quality={95}
 				/>
-			)}
-			{content.id === "building-enactor" && (
-				<svg class="cover-signature" viewBox="0 0 1200 630" aria-hidden="true">
-					<rect x="72" y="50" width="200" height="60" />
-					<Signature x="78" y="55" width="52" height="48" />
-				</svg>
 			)}
 		</figure>
 	)
 }
 
 <style>
+	.signed-cover {
+		background: #111118;
+		color: #bcb0e9;
+	}
+
+	.signed-cover.article-cover__layer--light {
+		background: #fcfcfa;
+		color: #625095;
+	}
+
+	/* Omit the printed name. Lossless PNG keeps the exposed corner the same color as the artwork. */
+	.signed-cover :global(img) {
+		clip-path: polygon(0 18%, 24% 18%, 24% 0, 100% 0, 100% 100%, 0 100%);
+	}
+
 	.cover-signature {
 		position: absolute;
 		inset: 0;
 		width: 100%;
 		pointer-events: none;
-		color: light-dark(#625095, #bcb0e9);
-		fill: light-dark(#fcfcfa, #111118);
 	}
 </style>
 {
