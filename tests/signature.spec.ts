@@ -47,3 +47,40 @@ test("turning animation off skips the signature on load and hover", async ({ pag
 	await mark.hover();
 	expect(await mark.evaluate((el) => el.getAnimations({ subtree: true }).length)).toBe(0);
 });
+
+for (const width of [320, 390]) {
+	test(`mobile reading controls stay above the article at ${width}px`, async ({ page }) => {
+		await page.setViewportSize({ width, height: 730 });
+		await page.goto("/writing/posts/building-enactor");
+		await page.evaluate(() => document.fonts.ready);
+		const controls = page.getByRole("region", { name: "Reading controls" });
+		const header = page.getByRole("banner");
+		const speed = controls.getByRole("button", { name: /Animation speed/ });
+		await expect(speed).toBeVisible();
+		const initial = await speed.boundingBox();
+		expect(initial!.height).toBeGreaterThanOrEqual(44);
+		expect(initial!.width).toBeGreaterThanOrEqual(44);
+		const pill = await controls.locator(".reader-pill").boundingBox();
+		expect(pill!.x + pill!.width / 2).toBeCloseTo(width / 2, 0);
+		const diagram = page.locator(".core-layout");
+		await diagram.scrollIntoViewIfNeeded();
+		await expect(controls.locator(".to-top-button")).toBeHidden();
+		expect((await speed.boundingBox())!.x).toBeCloseTo(initial!.x, 0);
+		const bar = await header.boundingBox();
+		const tools = await controls.boundingBox();
+		expect(tools!.y + tools!.height).toBeLessThanOrEqual(bar!.y + bar!.height);
+		expect(bar!.height).toBeLessThanOrEqual(60);
+		const prose = page.locator(".article-prose > p").first();
+		const tip = page.locator(".ferris-tip:has(.core-layout) > p").first();
+		expect((await tip.boundingBox())!.width).toBe((await prose.boundingBox())!.width);
+		expect((await diagram.locator(".chip").boundingBox())!.width).toBeGreaterThan(width * 0.85);
+		await speed.click();
+		const speeds = controls.getByRole("radiogroup");
+		await expect(speeds).toBeInViewport({ ratio: 1 });
+		await speeds.getByRole("radio", { name: "0.5x" }).click();
+		await expect(controls.locator(".speed-toggle")).toHaveText("0.5x");
+		await expect(speeds).toBeHidden();
+		await controls.locator(".font-toggle").click();
+		expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+	});
+}

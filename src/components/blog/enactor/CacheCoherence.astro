@@ -237,13 +237,16 @@ import "./cache-diagrams.css";
 	@container (max-width: 25rem) {
 		.sequence {
 			gap: 0.375rem;
+			margin-inline: 0;
 		}
 
 		.route {
 			--line-y: 65%;
 			min-height: 4.5rem;
 		}
+	}
 
+	@container (max-width: 20rem) {
 		.core-label,
 		.route,
 		.count {

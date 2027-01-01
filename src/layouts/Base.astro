@@ -9,7 +9,6 @@ import Header from "@/components/layout/Header";
 import Footer from "@/components/layout/Footer";
 import SkipLink from "@/components/SkipLink";
 import MobileMenu from "@/components/MobileMenu";
-import FloatingControls from "@/components/FloatingControls";
 import { siteConfig } from "@/site-config";
 
 interface Props {
@@ -40,7 +39,6 @@ const currentPath = Astro.url.pathname;
 			<slot />
 		</main>
 		<Footer />
-		<FloatingControls />
 		<script>
 			document.addEventListener('astro:before-preparation', () => {
 				document.documentElement.style.scrollBehavior = 'auto';

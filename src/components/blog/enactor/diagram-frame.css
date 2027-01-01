@@ -94,7 +94,7 @@
 	}
 	.diagram-frame .diagram-footer {
 		flex-wrap: wrap;
-		font-size: 0.75rem;
+		font-size: 0.875rem;
 	}
 	.diagram-frame .diagram-footer:has(.diagram-actions > .playback:only-child) {
 		flex-wrap: nowrap;
