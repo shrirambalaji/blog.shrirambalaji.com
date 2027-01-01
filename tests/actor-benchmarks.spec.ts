@@ -29,7 +29,7 @@ test("the benchmark distinguishes batch time from updates per second", async ({ 
 	expect(await chart.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
 });
 
-test("the benchmark controls stay below both views and preserve a manual pause", async ({ page }) => {
+test("the benchmark controls keep their position and preserve a manual pause", async ({ page }) => {
 	await page.setViewportSize({ width: 390, height: 844 });
 	await page.goto("/writing/posts/building-enactor");
 	const chart = page.locator("actor-benchmarks");

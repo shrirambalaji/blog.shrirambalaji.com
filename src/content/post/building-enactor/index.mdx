@@ -165,7 +165,7 @@ I'd like to run both actors on the same worker. That way, we can avoid waking up
 
 The downside is that if `Transform` takes a while, [another worker could sit idle](#what-if-one-worker-gets-most-of-the-work) even as events queue up on the first one.
 
-Hit **Play** to send two events.  Now move `Transform` to the same thread as `Decode` and send the pair again.
+Hit **Play** to send two events. Now move `Transform` to the same thread as `Decode` and send the pair again.
 
 <PipelinePlacement />
 

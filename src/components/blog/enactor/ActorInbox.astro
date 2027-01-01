@@ -275,7 +275,6 @@ const unitPrice = 12;
 				reset.disabled = idle && copies === 0;
 				playback.disabled = false;
 				playback.classList.toggle("running", running);
-				playback.dataset.mode = idle ? "replay" : running ? "pause" : "play";
 				playback.querySelector("span")!.textContent = idle ? "Replay" : still ? "Step" : running ? "Pause" : "Play";
 
 				slots.forEach((slot, index) => {
