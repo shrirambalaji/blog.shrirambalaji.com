@@ -1,7 +1,7 @@
-import "./dev-editor.css";
 import { Editor } from "@tiptap/core";
 import StarterKit from "@tiptap/starter-kit";
 import { Markdown } from "@tiptap/markdown";
+import { navigate } from "astro:transitions/client";
 
 import type { MdxSegment, ParsedMdxDoc } from "../../dev-editor/mdx-segments";
 
@@ -28,6 +28,46 @@ function applyLinePrefix(md: string, prefix?: string): string {
 		.split("\n")
 		.map((line) => (line.trim() === "" ? bare : `${prefix}${line}`))
 		.join("\n");
+}
+
+// Reading and editing use different markup. Keep the visible paragraph in
+// place even when the blocks above it wrap onto a different number of lines.
+function rememberReadingPosition() {
+	const y = window.scrollY;
+	const viewTop = window.visualViewport?.offsetTop ?? 0;
+	const viewHeight = window.visualViewport?.height ?? innerHeight;
+	const middle = viewTop + viewHeight / 2;
+	const blocks = () => Array.from(document.querySelectorAll<HTMLElement>(
+		".article-prose > :not(.dev-prose-run, script, style), .article-prose > .dev-prose-run > .ProseMirror > *",
+	)).filter((el) => el.getClientRects().length);
+	const before = blocks();
+	const index = before.findIndex((el) => el.getBoundingClientRect().bottom >= middle);
+	const top = before[index]?.getBoundingClientRect().top;
+	return () => {
+		const block = index >= 0 ? blocks()[index] : undefined;
+		const target = block && top !== undefined && top < viewTop + viewHeight
+			? window.scrollY + block.getBoundingClientRect().top - top
+			: y;
+		window.scrollTo({ top: target, behavior: "instant" });
+	};
+}
+
+// Diagrams and fonts can resize the article after Astro swaps the page.
+// Stop adjusting as soon as the reader takes control.
+function restoreAfterSwap(restore: () => void) {
+	restore();
+	const article = document.querySelector(".article-prose");
+	if (!article) return;
+	const observer = new ResizeObserver(restore);
+	observer.observe(article);
+	const controller = new AbortController();
+	const stop = () => {
+		observer.disconnect();
+		controller.abort();
+	};
+	for (const name of ["wheel", "touchstart", "pointerdown", "keydown", "astro:before-preparation"]) {
+		document.addEventListener(name, stop, { signal: controller.signal, passive: true, capture: true });
+	}
 }
 
 export function initDevBlogEditor(root: HTMLElement) {
@@ -115,8 +155,9 @@ export function initDevBlogEditor(root: HTMLElement) {
 			const { empty, head } = editor.state.selection;
 			if (!empty) return;
 			const caret = editor.view.coordsAtPos(head);
-			const top = dock.getBoundingClientRect().bottom + 16;
-			const bottom = (viewport?.offsetTop ?? 0) + (viewport?.height ?? innerHeight) - 24;
+			const top = (viewport?.offsetTop ?? 0) + 16;
+			const toolbar = bubble.dataset.open === "true" ? bubble : dock;
+			const bottom = toolbar.getBoundingClientRect().top - 16;
 			const delta = Math.min(0, caret.top - top) || Math.max(0, caret.bottom - bottom);
 			if (delta) window.scrollBy({ top: delta, behavior: "instant" });
 		});
@@ -193,7 +234,6 @@ export function initDevBlogEditor(root: HTMLElement) {
 	if (import.meta.hot) {
 		const deferReload = (payload: { path?: string }) => {
 			if (!isEditing || (!saving && !refreshOnExit && !hasUnsavedChanges())) return;
-			if (payload.path && payload.path !== "*") return;
 			payload.path = "/__dev-editor/deferred.html";
 			refreshOnExit = true;
 		};
@@ -351,8 +391,11 @@ export function initDevBlogEditor(root: HTMLElement) {
 				const updated = byId.get(inst.segment.id);
 				if (updated) {
 					inst.segment = updated;
-					inst.initialNormalized = pending.get(inst) ?? inst.initialNormalized;
-					inst.dirty = normalizeMd(inst.editor.getMarkdown()) !== inst.initialNormalized;
+					const saved = pending.get(inst);
+					if (saved !== undefined) {
+						inst.initialNormalized = saved;
+						inst.dirty = normalizeMd(inst.editor.getMarkdown()) !== saved;
+					}
 				}
 			}
 			if (frontmatter && titleEl) {
@@ -396,6 +439,7 @@ export function initDevBlogEditor(root: HTMLElement) {
 			setDockState("error", "Could not load source");
 			return;
 		}
+		const restorePosition = rememberReadingPosition();
 		isEditing = true;
 		refreshOnExit = false;
 		dock.dataset.active = "true";
@@ -658,6 +702,7 @@ export function initDevBlogEditor(root: HTMLElement) {
 		});
 
 		setDockState("clean", "Editing");
+		restorePosition();
 	};
 
 	const onTitleInput = () => {
@@ -668,10 +713,31 @@ export function initDevBlogEditor(root: HTMLElement) {
 	};
 
 	const exitEditMode = async () => {
-		if (!isEditing || saving) return;
+		if (!isEditing || saving || doneBtn.disabled) return;
 		if (hasUnsavedChanges()) {
 			const ok = await saveAll();
 			if (!ok || hasUnsavedChanges()) return;
+		}
+
+		const restorePosition = rememberReadingPosition();
+		if (refreshOnExit) {
+			const url = new URL(window.location.href);
+			url.searchParams.delete("edit");
+			url.hash = "";
+			// Keep the saved text on screen until Astro swaps in the fresh article.
+			const restore = () => restoreAfterSwap(restorePosition);
+			const article = document.querySelector("article");
+			if (article) article.inert = true;
+			doneBtn.disabled = true;
+			document.addEventListener("astro:after-swap", restore, { once: true });
+			try {
+				await navigate(url.href, { history: "replace" });
+			} finally {
+				document.removeEventListener("astro:after-swap", restore);
+				doneBtn.disabled = false;
+				if (article) article.inert = false;
+			}
+			return;
 		}
 
 		hideBubble();
@@ -703,11 +769,7 @@ export function initDevBlogEditor(root: HTMLElement) {
 		doneBtn.hidden = true;
 		setDockState("idle", "");
 
-		if (refreshOnExit) {
-			const url = new URL(window.location.href);
-			url.searchParams.delete("edit");
-			window.location.href = url.toString();
-		}
+		restorePosition();
 	};
 
 	// Wire bubble toolbar actions
@@ -797,6 +859,7 @@ export function initDevBlogEditor(root: HTMLElement) {
 	}, { signal });
 
 	toggleBtn.addEventListener("click", () => void enterEditMode());
+	// Keep the selection and keyboard in place while tapping Save.
 	saveBtn.addEventListener("mousedown", (event) => event.preventDefault());
 	saveBtn.addEventListener("click", () => void saveAll());
 	doneBtn.addEventListener("click", () => void exitEditMode());

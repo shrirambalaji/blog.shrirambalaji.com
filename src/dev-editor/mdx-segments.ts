@@ -1,6 +1,6 @@
 import crypto from "node:crypto";
 
-export type SegmentKind = "prose" | "code" | "directive" | "callout" | "jsx" | "import";
+export type SegmentKind = "prose" | "table" | "code" | "directive" | "callout" | "jsx" | "import";
 
 export interface MdxSegment {
 	id: string;
@@ -116,6 +116,13 @@ const IMPORT_EXPORT = /^\s*(import|export)\s+/;
 const MDX_COMMENT_OPEN = /^\s*\{\/\*/;
 const JSX_TAG_OPEN = /^\s*<([A-Za-z][A-Za-z0-9._:-]*)(\s|>|\/|$)/;
 const FERRIS_BOUNDARY = /^\s*<\/?FerrisTip(?:\s[^>]*)?>\s*$/;
+
+function startsTable(lines: LineSpan[], index: number) {
+	if (!lines[index].text.includes("|")) return false;
+	const divider = lines[index + 1]?.text.trim();
+	if (!divider?.includes("|")) return false;
+	return divider.replace(/^\||\|$/g, "").split("|").every((cell) => /^:?-+:?$/.test(cell.trim()));
+}
 
 /**
  * Splits an MD/MDX file into contiguous editable prose runs separated by opaque
@@ -383,6 +390,15 @@ export function parseMdxSegments(source: string): ParsedMdxDoc {
 			continue;
 		}
 
+		// The rich text editor drops Markdown tables when it saves surrounding prose.
+		if (startsTable(lines, i)) {
+			const firstIdx = i;
+			i += 2;
+			while (i < lines.length && lines[i].text.includes("|")) i++;
+			blocks.push({ kind: "table", firstIdx, lastIdx: i - 1 });
+			continue;
+		}
+
 		// 7. Editable prose line (heading, paragraph, list, normal blockquote)
 		// Group all consecutive prose lines (including blank lines between paragraphs)
 		// until we hit an opaque block or EOF.
@@ -403,7 +419,8 @@ export function parseMdxSegments(source: string): ParsedMdxDoc {
 				CALLOUT_OPEN.test(t) ||
 				FERRIS_BOUNDARY.test(t) ||
 				MDX_COMMENT_OPEN.test(t) ||
-				JSX_TAG_OPEN.test(t)
+				JSX_TAG_OPEN.test(t) ||
+				startsTable(lines, i)
 			) {
 				break;
 			}
@@ -415,6 +432,7 @@ export function parseMdxSegments(source: string): ParsedMdxDoc {
 
 	const counters: Record<SegmentKind, number> = {
 		prose: 0,
+		table: 0,
 		code: 0,
 		directive: 0,
 		callout: 0,

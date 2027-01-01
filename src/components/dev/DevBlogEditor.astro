@@ -1,4 +1,6 @@
 ---
+import editorStyles from "./dev-editor.css?inline";
+
 interface Props {
 	filePath: string;
 }
@@ -7,6 +9,7 @@ const { filePath } = Astro.props;
 ---
 
 <div class="dev-writer-root not-prose" data-file-path={filePath}>
+	<style is:inline set:html={editorStyles}></style>
 	<div class="dev-writer-dock" data-active="false" data-state="idle">
 		<button type="button" class="dev-writer-btn dev-writer-toggle" data-action="toggle" title="Edit post (⌘⇧E)">
 			<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">

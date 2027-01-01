@@ -504,8 +504,18 @@
 		visibility: hidden;
 	}
 
+	.dev-writer-dock,
+	.dev-bubble {
+		--writer-dock-height: 44px;
+		--writer-dock-top: calc(
+			var(--writer-top, 0px) + var(--writer-height, 100dvh) - env(safe-area-inset-bottom) - 8px - var(--writer-dock-height)
+		);
+	}
+
 	.dev-writer-dock[data-active="true"] {
-		inset: calc(var(--writer-top, 0px) + 8px) 12px auto;
+		inset: var(--writer-dock-top) max(12px, env(safe-area-inset-right)) auto max(12px, env(safe-area-inset-left));
+		height: var(--writer-dock-height);
+		padding-block: 0;
 	}
 
 	.dev-writer-status {
@@ -542,10 +552,10 @@
 		min-height: 44px;
 	}
 
-	/* Keep the formatting row above the on-screen keyboard. */
+	/* Keep the formatting row above Save and Done. */
 	.dev-bubble {
 		left: 50% !important;
-		top: calc(var(--writer-top, 0px) + var(--writer-height, 100dvh) - 8px - env(safe-area-inset-bottom)) !important;
+		top: calc(var(--writer-dock-top) - 8px) !important;
 		width: min(360px, 100% - 16px);
 	}
 
