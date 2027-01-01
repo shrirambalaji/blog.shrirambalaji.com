@@ -174,7 +174,7 @@ Let's look at how other actor frameworks spawn tasks:
 
 - **Kameo** calls `tokio::spawn` by default. We can't tell Tokio to run the task on a particular Arty worker.
 - **Actix** lets us keep an actor on one thread, but it spawns the task on the current Actix runtime's local task set. We can't choose which Arty worker runs it.
-- **Ractor** lets us pick an async runtime at compile time like Tokio or `async-std`. Arty isn't one of them, and the default Tokio spawn requires the actor to be `Send`.
+- **Ractor** lets us pick an async runtime at compile time like Tokio or `async-std`.
 - **Quickwit** lets each actor choose a Tokio runtime. Tokio still decides which worker runs the task.
 
 :::code-tabs
@@ -277,7 +277,7 @@ I ended up borrowing some of these ideas when building [Enactor](https://crates.
 
 ## Building Enactor
 
-Let's implement Alice's shopping cart. All we need is a `HashMap` to keep track of the number of copies of each book. We'll use the title to identify a book (let's ignore the different editions of *Dune* for now).
+Let's implement Alice's shopping cart with a `HashMap` to keep track of the number of copies of each book.
 
 ```rust title="cart.rs"
 use std::collections::HashMap;

@@ -133,7 +133,6 @@ const unitPrice = 12;
 			const wireSvg = this.querySelector<SVGSVGElement>(".wire-svg")!;
 			const wireTrack = this.querySelector<SVGPathElement>(".wire-track")!;
 			const wireArrow = this.querySelector<SVGPathElement>(".wire-arrow")!;
-			const inboxRail = this.querySelector<HTMLElement>(".inbox-rail")!;
 			const slots = Array.from(this.querySelectorAll<HTMLLIElement>(".inbox-rail li"));
 			const [receiveSymbol, writeSymbol] = this.querySelectorAll<HTMLElement>(".connector-symbol");
 			const current = this.querySelector<HTMLElement>(".current")!;
@@ -162,12 +161,13 @@ const unitPrice = 12;
 			const layoutWire = () => {
 				const bridgeRect = bridge.getBoundingClientRect();
 				const stepperRect = stepper.getBoundingClientRect();
-				const railRect = inboxRail.getBoundingClientRect();
-				if (!bridgeRect.width || !stepperRect.width || !railRect.width) return;
+				// The last slot is the entry end on both desktop and mobile.
+				const entryRect = slots[slots.length - 1].getBoundingClientRect();
+				if (!bridgeRect.width || !stepperRect.width || !entryRect.width) return;
 
 				const h = bridgeRect.height || 38;
 				const startX = Math.round(stepperRect.left + stepperRect.width / 2 - bridgeRect.left);
-				const endX = Math.round(railRect.left + Math.min(railRect.width * 0.22, 52) - bridgeRect.left);
+				const endX = Math.round(entryRect.left + entryRect.width / 2 - bridgeRect.left);
 				const midY = Math.round(h * 0.52);
 				const r = Math.min(10, Math.abs(startX - endX) / 2, midY - 2, h - midY - 6);
 				const dir = endX < startX ? -1 : 1;

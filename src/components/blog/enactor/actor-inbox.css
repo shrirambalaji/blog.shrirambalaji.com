@@ -288,7 +288,7 @@ actor-inbox {
 		letter-spacing: 0.04em;
 	}
 
-	/* FIFO inbox rail: slot 0 sits on the right closest to Processing */
+	/* Keep the oldest message next to the arrow to Processing. */
 	.inbox-rail {
 		display: flex;
 		flex-direction: row-reverse;
@@ -483,8 +483,14 @@ actor-inbox {
 			grid-column: 1 / -1;
 		}
 
+		.inbox-rail {
+			flex-direction: row;
+		}
+
 		.connector--receive {
-			grid-column: 1;
+			grid-column: 1 / -1;
+			width: 25%;
+			justify-self: start;
 			height: 1.5rem;
 			justify-content: center;
 			padding: 0.125rem 0;

@@ -250,6 +250,7 @@ test("the cart processes messages in arrival order", async ({ page }) => {
 	await remove.click();
 	await remove.click();
 	await expect(slots).toHaveText(["Add", "Add", "Remove", "Remove"]);
+	expect((await slots.first().boundingBox())!.x).toBeGreaterThan((await slots.last().boundingBox())!.x);
 	await expect(add).toBeDisabled();
 	await expect(remove).toBeDisabled();
 	await reset.click();
@@ -314,6 +315,14 @@ test("the cart follows the dashed path on a phone", async ({ page }) => {
 	const cart = page.locator("actor-inbox");
 	await cart.getByRole("button", { name: "Reset" }).click();
 	await cart.getByRole("button", { name: "Add 1" }).click();
+	const slots = cart.getByRole("listitem");
+	const first = (await slots.first().boundingBox())!;
+	const last = (await slots.last().boundingBox())!;
+	const exit = (await cart.locator(".connector--receive .connector-line").boundingBox())!;
+	const entry = (await cart.locator(".wire-arrow").boundingBox())!;
+	expect(first.x).toBeLessThan(last.x);
+	expect(Math.abs(exit.x + exit.width / 2 - first.x - first.width / 2)).toBeLessThan(4);
+	expect(Math.abs(entry.x + entry.width / 2 - last.x - last.width / 2)).toBeLessThan(1);
 	const errors = await cart.locator(".wire-packet").evaluate((packet) => {
 		const path = packet.parentElement!.querySelector<SVGPathElement>(".wire-track")!;
 		const [flight] = packet.getAnimations();
