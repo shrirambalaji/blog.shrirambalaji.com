@@ -90,7 +90,9 @@ const callouts = {
 const readingTime = {
 	name: "reading-time",
 	before(root, ctx) {
-		ctx.data.astro.frontmatter.minutesRead = getReadingTime(toString(root)).text;
+		// MDX imports and exports never appear in the article.
+		const content = root.children.filter((node) => node.type !== "mdxjsEsm");
+		ctx.data.astro.frontmatter.minutesRead = getReadingTime(toString(content)).text;
 	},
 };
 

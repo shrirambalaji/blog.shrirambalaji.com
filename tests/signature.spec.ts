@@ -54,6 +54,11 @@ for (const width of [320, 390]) {
 		await page.emulateMedia({ reducedMotion: width === 320 ? "reduce" : "no-preference" });
 		await page.goto("/writing/posts/building-enactor");
 		await page.evaluate(() => document.fonts.ready);
+		const tags = page.locator(".article-tags");
+		await expect(tags.locator("a").last()).toHaveAttribute("href", "/writing/tags/systems-programming");
+		const tagRows = () =>
+			tags.evaluate((el) => new Set(Array.from(el.children, (tag) => tag.getBoundingClientRect().top)).size);
+		expect(await tagRows()).toBe(1);
 		await expect(page.locator(".article-title")).toHaveCSS("font-size", "22px");
 		await expect(page.locator(".article-prose h2").first()).toHaveCSS("font-size", "20px");
 		await expect(page.locator(".article-prose h3").first()).toHaveCSS("font-size", "18px");
@@ -105,6 +110,7 @@ for (const width of [320, 390]) {
 		await expect(controls.locator(".speed-toggle")).toHaveText("0.5x");
 		await expect(speeds).toBeHidden();
 		await controls.locator(".font-toggle").click();
+		await expect.poll(tagRows).toBe(1);
 		expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
 	});
 }

@@ -799,6 +799,17 @@ html[data-anim-speed="0"] [data-blog-motion] * {
 	content: ",";
 }
 
+@media (max-width: 22rem) {
+	.article-tags > * {
+		font-size: inherit;
+		font-size-adjust: none;
+	}
+
+	.article-tags > :not(:last-child)::after {
+		margin-right: 0.25rem;
+	}
+}
+
 .article-updated::before {
 	margin-right: 0.75rem;
 	color: var(--color-rule);
