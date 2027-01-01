@@ -30,7 +30,7 @@ const settings = [
 		<div class="controls diagram-header">
 			{
 				settings.map(({ name, label, options, initial }) => (
-					<div class="radio-set" role="radiogroup" aria-label={label}>
+					<div class="radio-set" data-setting={name} role="radiogroup" aria-label={label}>
 						{options.map(([value, text]) => (
 							<label>
 								<input type="radio" name={name} value={value} checked={value === initial} />
@@ -156,13 +156,16 @@ const settings = [
 			let inspect: (index?: number) => void;
 
 			const draw = () => {
-				const throughput = choice("metric") === "throughput";
+				const metric = choice("metric");
+				const display = choice("display");
+				this.dataset.display = display;
+				this.dataset.metric = metric;
+				const throughput = metric === "throughput";
 				const data = samples.batch;
 				const convert = (ns: number) => (throughput ? 64_000 / ns : ns / 1000);
 				const unit = throughput ? "M/s" : "µs";
 				const format = (ns: number) => `${convert(ns).toFixed(2)} ${unit}`;
-				const scale = axis(Object.values(data).flat(2).map(convert), choice("display") === "log");
-				this.dataset.display = choice("display");
+				const scale = axis(Object.values(data).flat(2).map(convert), display === "log");
 				this.querySelector(".unit")!.textContent = throughput
 					? "Updates per second"
 					: "Time for 64 updates (µs)";
@@ -298,7 +301,8 @@ const settings = [
 	}
 
 	.enactor {
-		--series: light-dark(#c54606, #ff832e);
+		--series: light-dark(var(--diagram-amber-stroke), #ff832e);
+		--series-text: light-dark(var(--diagram-amber), var(--series));
 	}
 	.actix {
 		--series: var(--diagram-blue);
@@ -334,7 +338,7 @@ const settings = [
 	.series strong {
 		font-weight: 500;
 		grid-column: 2;
-		color: var(--series);
+		color: var(--series-text, var(--series));
 	}
 	.lane,
 	.ball-note,
@@ -513,6 +517,17 @@ const settings = [
 		figure {
 			--frame-inset: 1rem;
 		}
+		.controls {
+			display: grid;
+			grid-template-columns: repeat(3, auto);
+			gap: 0 0.375rem;
+		}
+		.controls .radio-set {
+			display: grid;
+			grid-column: 1 / -1;
+			grid-template-columns: subgrid;
+			column-gap: inherit;
+		}
 	}
 	@container (max-width: 33rem) {
 		figure {
@@ -538,6 +553,21 @@ const settings = [
 		}
 		[data-display="balls"] .series-label {
 			padding-inline: 0.65rem;
+		}
+	}
+	@container (width < 19rem) {
+		.controls.diagram-header {
+			padding-inline: 0.5rem;
+		}
+		.controls label {
+			font-size: 0.75rem;
+			flex-direction: column;
+			justify-content: center;
+			gap: 0.25rem;
+		}
+		.series {
+			grid-template-columns: 0.75rem auto;
+			column-gap: 0.35rem;
 		}
 	}
 </style>

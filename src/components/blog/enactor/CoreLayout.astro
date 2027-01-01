@@ -78,7 +78,16 @@ import Cpu from "@coolicons/svg/line/round/cpu.svg";
 	}
 
 	.core + .core {
-		--accent: light-dark(#a2430d, var(--diagram-amber));
+		--accent: var(--diagram-amber-stroke);
+	}
+
+	.core + .core strong {
+		color: var(--diagram-amber);
+		background: light-dark(var(--diagram-amber-fill), color-mix(in srgb, var(--accent) 11%, transparent));
+	}
+
+	.core + .core strong :global(svg) {
+		color: var(--accent);
 	}
 
 	strong {
@@ -207,7 +216,23 @@ import Cpu from "@coolicons/svg/line/round/cpu.svg";
 		}
 
 		strong {
+			height: auto;
+			min-height: 2.25rem;
 			font-size: 0.9375rem;
+		}
+
+		/* Give the two lines in L1 room even when the grid cells shrink. */
+		.l1 {
+			min-height: calc(8 * var(--p));
+			padding-block: 1rem;
+		}
+
+		.l1 .plate {
+			gap: 0.1875rem;
+		}
+
+		.l2, .l3, .ram {
+			padding-block: 0.75rem;
 		}
 
 		span {

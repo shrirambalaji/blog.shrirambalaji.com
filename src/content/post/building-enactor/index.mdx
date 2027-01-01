@@ -24,6 +24,7 @@ import Alice from "./alice.svg";
 import SourceQuote from "../../../components/blog/SourceQuote.astro";
 import ActorInbox from "../../../components/blog/enactor/ActorInbox.astro";
 import ActorBenchmarks from "../../../components/blog/enactor/ActorBenchmarks.astro";
+import ActorProfiles from "../../../components/blog/enactor/ActorProfiles.astro";
 import Bookstore from "../../../components/blog/enactor/Bookstore.astro";
 import CacheCoherence from "../../../components/blog/enactor/CacheCoherence.astro";
 import CoreLayout from "../../../components/blog/enactor/CoreLayout.astro";
@@ -109,9 +110,11 @@ We wanted to run our actors on [Arty](https://github.com/microsoft/oxidizer/tree
 
 In Rust, `async` code doesn't run on its own. A runtime schedules and drives it on OS threads. Instead of giving every actor (say, every shopping cart) its own OS thread, we spawn an **async task** per actor. While one actor waits for a message, the runtime can run another actor's task on the same thread.
 
-<FerrisTip title="How an async runtime runs tasks">
+<FerrisTip title="How an async runtime runs tasks" open>
 
-Calling an `async fn` in Rust gives you a **Future**. A **Future** represents a value that may not be available yet (similar to Promises in JS), so none of the code in the function runs until the first poll. In Rust, futures form a tree: a future can contain many other futures as well. The root of each tree is a **task.** The futures at the tip of the tree have no inner future, and depend on some data either in the same process (like channels) or external to it (I/O). These are called **leaf futures.**
+Calling an `async fn` in Rust gives you a **Future**. A **Future** represents a value that may not be available yet (similar to Promises in JS), so none of the code in the function runs until the first poll.
+
+I came across this way of thinking about futures as a tree in Chapter 8 of Jon Gjengset's [*Rust for Rustaceans*](https://rust-for-rustaceans.com/). A future can contain many other futures. The root of each tree is a **task**. The futures at the tips of the tree have no inner futures and depend on data either in the same process (like channels) or external to it (I/O). These are called **leaf futures**.
 
 The **executor** calls `poll()` on the task. The task can then poll the future it's waiting on. Pick a leaf below to see how a poll gets to it.
 
@@ -274,7 +277,7 @@ I ended up borrowing some of these ideas when building [Enactor](https://crates.
 | --- | --- | --- |
 | **Local `!Send` actors** | Actix (`spawn_local`) | Picks an Arty worker first, creates the actor there, and keeps it on that worker for its lifetime. |
 | **Backpressure** | Kameo (bounded inbox of 64) | Queues up to 64 messages by default. Once the inbox fills up, the sender waits for a free slot before queueing the next event. |
-| **Shutdown** | Quickwit ([priority channels](https://github.com/quickwit-oss/quickwit/blob/fa65761370c61d5a5ebb51a6f6d0641ef03e644c/quickwit/quickwit-actors/src/channel_with_priority.rs#L125-L132)) | Sends both `stop` and `drain` over a separate control channel. |
+| **Shutdown** | Quickwit ([priority channels](https://github.com/quickwit-oss/quickwit/blob/fa65761370c61d5a5ebb51a6f6d0641ef03e644c/quickwit/quickwit-actors/src/channel_with_priority.rs#L125-L132)) | Uses a separate control channel. [`drain`](https://github.com/microsoft/oxidizer/blob/main/crates/enactor/src/actor/actor_ref.rs#L524-L528) lets the actor process queued messages. [`stop`](https://docs.rs/enactor/latest/enactor/struct.ActorRef.html#method.stop) discards them after the current message. |
 
 ## Building Enactor
 
@@ -302,7 +305,7 @@ What about [`'static`](https://doc.rust-lang.org/rust-by-example/scope/lifetime/
 
 </FerrisTip>
 
-Along with each message, `handle` gets a `Context`. We could use it to spawn child actors or stop the cart. We don't need it here, so it's an unused var `_ctx`.
+`handle` also takes a `Context` which we could use to spawn other actors or set timers. We won't be using it in our example.
 
 ```rust title="cart.rs"
 use enactor::{Actor, Context};
@@ -338,11 +341,6 @@ When Alice [adds a copy of *Dune*](#mention:cart-add), we create an entry in the
 
 ### Sending a message to the cart
 
-<FerrisAsks mood="skeptical">
-
-If the task owns the cart, how does Alice send it a message?
-
-</FerrisAsks>
 
 We use the current [Arty task's context](https://github.com/microsoft/oxidizer/blob/main/crates/arty/src/task/context.rs#L21-L32) (`cx`) to create an [`ActorSystem`](https://docs.rs/enactor/latest/enactor/struct.ActorSystem.html). When we `spawn` the cart, we get back an `ActorRef`. Alice can use it to send messages to the cart.
 
@@ -476,7 +474,7 @@ By the time we call `spawn`, Alice's cart already holds an `Rc` to our worker's 
 What if we let the task create Alice's cart? All we need to give Enactor is the cart ID and the function to call when the task starts.
 
 ```rust wrap
-// [!link /spawn_with/ https://github.com/microsoft/oxidizer/blob/main/crates/enactor/src/system.rs#L325-L331] Calls the constructor inside the actor task and returns an ActorRef.
+// [!link /spawn_with/ https://github.com/microsoft/oxidizer/blob/main/crates/enactor/src/system.rs#L325-L331] Creates the actor inside its task and returns an ActorRef.
 let cart = system.spawn_with(cart_id, Cart::new);
 ```
 
@@ -505,12 +503,16 @@ let cart = system
 
 With [`.thread(worker)`](#mention:cart-worker), Enactor sends the cart ID over to Worker 2 and calls `Cart::new(cart_id)` there. Alice's cart now shares the price list with the other carts on Worker 2.
 
-<FerrisTip title="Why do we pass the data and constructor separately?">
+<FerrisTip title="Couldn't I just pass a closure?" open>
 
-Once we pick a worker, the builder no longer has a `spawn` method. Here's what `spawn_with` takes.
+If `spawn_with` took a closure, I could just pass `move || Cart::new(cart_id)`. The cart ID is `42` on either worker.
+
+But say I wanted to pass Arty's task context (`cx`) to an actor that opens a socket. Arty needs to [update the scheduler, clock and I/O handles](https://github.com/microsoft/oxidizer/blob/main/crates/arty/src/task/context.rs#L75-L94) in `cx` for Worker 2. It can't reach inside my closure to do that.
+
+That's why `spawn_with` takes two arguments.
 
 ```rust wrap
-// [!link /spawn_with/ https://github.com/microsoft/oxidizer/blob/main/crates/enactor/src/spawn.rs#L264-L273] Runs the constructor on the worker that will run the actor.
+// [!link /spawn_with/ https://github.com/microsoft/oxidizer/blob/main/crates/enactor/src/spawn.rs#L264-L273] Calls make(data) on the worker that will run the actor.
 pub fn spawn_with<A, D>(
     self,
     data: D, // [!mention cart-data]
@@ -520,27 +522,25 @@ pub fn spawn_with<A, D>(
 where
     A: Actor, // [!ref] `A` is the actor. We create it on its worker, so it can be `!Send`.
     // [!link /ThreadAware/ https://github.com/microsoft/oxidizer/blob/main/crates/thread_aware_core/src/thread_aware.rs#L132-L153] Extends Send and adds the relocate method.
-    D: ThreadAware + 'static, // [!ref] `D` is the data we pass to the constructor. It can cross threads, so it must be `Send`.
+    D: ThreadAware + 'static, // [!ref] `D` is the type of data we pass to `make`. It can cross threads, so it must be `Send`.
 { /* ... */ }
 ```
 
-In our case, [`data`](#mention:cart-data) is just the cart ID. It's `42` on either worker. But say we pass Arty's task context (`cx`) to an actor that needs to open a socket.
+[`make`](#mention:cart-make) is a function pointer, so it can't capture anything. We pass `cx` as [`data`](#mention:cart-data) instead.
 
-`ThreadAware` extends `Send` and adds a method called `relocate`. Arty uses it to [update the scheduler, clock and I/O handles](https://github.com/microsoft/oxidizer/blob/main/crates/arty/src/task/context.rs#L75-L94) in `cx` for the new worker.
-
-If we captured `cx` in a closure, Arty couldn't reach inside it to call `relocate`. That's why [`make`](#mention:cart-make) is a function pointer. It can't capture anything, so we pass `cx` separately and Arty can update it before Enactor calls `make`.
+Notice the `ThreadAware` bound on `D`. It extends `Send` and adds a method called `relocate`. Arty can now call `relocate` on `cx` before Enactor calls `make(cx)` on Worker 2.
 
 </FerrisTip>
 
 ### When does the choice of worker matter?
 
-Say we have to fetch the cart's data from main memory. On larger machines, like servers with more than one processor, each group of cores has its own memory close by. A core can usually read that memory faster than memory that sits next to another group. This is called [non-uniform memory access (NUMA)](https://docs.kernel.org/mm/numa.html), and each group of cores with its memory is a **NUMA node**.
+On larger machines (usually servers), each group of cores has its own memory close by. A core can usually read that memory faster than memory that sits next to another group. This is called [non-uniform memory access (NUMA)](https://docs.kernel.org/mm/numa.html), and each group of cores with its memory is a **NUMA node**.
 
 I've kept Task 1's data on Node 1. Try running the task on Worker 2 and see where it has to go to get that data.
 
 <NumaLocality />
 
-Arty [records each pinned worker's NUMA node](https://github.com/microsoft/oxidizer/blob/main/crates/arty/src/runtime/thread/attach.rs#L256-L269). If we know where the data is, we can choose a worker on the same node. That's one way to make an application **NUMA-aware**.
+What's nice about Arty is that I can also find out [which NUMA node a worker belongs to](https://github.com/microsoft/oxidizer/blob/main/crates/arty/src/runtime/thread/attach.rs#L256-L269). So if I know where my data resides, I can pick a worker on the same node.
 
 If you'd like to read more about NUMA, [Abhinav Upadhyay explains how memory placement affects access time](https://blog.codingconfessions.com/i/190799146/numa-non-uniform-memory-access-the-physical-topology-of-memory).
 
@@ -552,42 +552,27 @@ Try spawning three tasks with [`spawn_anywhere`](https://github.com/microsoft/ox
 
 <TaskQueue />
 
-We could have a hundred carts on each worker. How many of those customers are actually shopping? If most of the active carts are on Worker 1 along with Alice's, she could be waiting for her cart to update while Worker 2 sits idle.
+We could have a 100 carts on each worker. How many of those customers are actually shopping? If most of the active carts are on Worker 1 along with Alice's, she could be waiting for her cart to update while Worker 2 sits idle.
 
-Justin Jaffray discusses this problem of **workload skew** [in detail](https://buttondown.com/jaffray/archive/the-death-of-thread-per-core/).
-
-### Shutting the cart down
-
-Alice is done shopping, but the cart still has a few messages in its inbox. We can ask it to finish processing them and shut down.
-
-```rust title="main.rs" wrap
-// [!link /drain/ https://github.com/microsoft/oxidizer/blob/main/crates/enactor/src/actor/actor_ref.rs#L524-L528] Queues the drain request and closes the inbox to new messages.
-cart.drain().await?;
-```
-
-So what does `.await` wait for here? Once Enactor queues the drain request, `drain` returns. The cart might still be processing messages.
-
-If we call [`stop`](https://docs.rs/enactor/latest/enactor/struct.ActorRef.html#method.stop) instead, the cart finishes the message it's handling, discards the queued messages and shuts down.
-
-Like `drain`, `stop` returns once the request is queued. Both requests go over a separate control channel, so we can send them even when the inbox is full.
+Justin Jaffray discusses this problem of **workload skew** [in detail](https://buttondown.com/jaffray/archive/the-death-of-thread-per-core/), and it's one of the main caveats that we would have to work with when dealing with thread-per-core.
 
 ## Benchmarks
 
 :::warning{title="Disclaimer"}
-**This is a microbenchmark.** It only times updates to a counter actor, so don't read it as a ranking of these libraries. If something in the setup looks wrong, please open an issue.
+This microbenchmark only measures updates to a counter actor. If you see an issue with the setup, please let me know.
 :::
 
 ### How I ran the benchmarks
 
-I ran the [same counter](https://github.com/microsoft/oxidizer/blob/main/crates/enactor_benches/benches/enactor_frameworks.rs) example with Enactor, Actix, Kameo and xtra. Each inbox has capacity for 64 messages.
+I ran [the same counter](https://github.com/microsoft/oxidizer/blob/d70bab21bd28abaa56536634ec7c6aa9f5ead1bc/crates/enactor_benches/benches/enactor_frameworks.rs) with Enactor, Actix, Kameo and xtra. Each inbox held 64 messages. I asked for the total on every 64th update and checked it before sending the next batch.
 
-- A Boat VM with four AMD EPYC vCPUs
-- Ubuntu 24.04 and Rust 1.97.1
-- Enactor 0.4.1 and xtra 0.6.0 on Arty 0.9.1
-- Kameo 0.22.2 on Tokio 1.54.1
-- Actix 0.13.6 with local Tokio tasks
+I used a Boat VM with four AMD EPYC vCPUs, Ubuntu 24.04 and Rust 1.97.1.
 
-I ran [Oxidizer's framework benchmark](https://github.com/microsoft/oxidizer/blob/main/crates/enactor_benches/src/lib.rs) 5 times, changing `run1` to `run2` and so on.
+- Enactor 0.4.1 and xtra 0.6.0 ran on Arty 0.9.1.
+- Kameo 0.22.2 ran on Tokio 1.54.1.
+- Actix 0.13.6 used local Tokio tasks.
+
+I ran this command five times at commit [`d70bab21`](https://github.com/microsoft/oxidizer/commit/d70bab21bd28abaa56536634ec7c6aa9f5ead1bc), changing `run1` to `run2` and so on.
 
 ```sh
 RAYON_NUM_THREADS=2 cargo +1.97.1 bench --locked \
@@ -596,26 +581,47 @@ RAYON_NUM_THREADS=2 cargo +1.97.1 bench --locked \
   --warm-up-time 1 --measurement-time 2 --noplot --save-baseline run1
 ```
 
-I started the timer after the first reply and stopped it before shutdown. Each batch is 64 updates followed by a request for the total. Latency covers the whole batch.
+The [timer](https://github.com/microsoft/oxidizer/blob/d70bab21bd28abaa56536634ec7c6aa9f5ead1bc/crates/benchmarking/src/lib.rs) includes the check for each batch and excludes startup and shutdown. I took the median time per batch for each run, then the median of those five values. Here are the [raw samples](/attachments/enactor-boat-d70bab21.csv).
 
-I took the median of each run, then the median of those five values. Here are the [raw samples](/attachments/enactor-boat-d70bab21.csv).
+I [measured CPU time and peak memory separately](/attachments/enactor-resources.py). Each library ran eight times in its own process. After warmup, I measured CPU time over 60,000 batches and counted allocations over 20,000 batches in a separate build. Here are the [results](/attachments/enactor-resources.csv).
 
 ### Results
 
 <ActorBenchmarks />
 
-Enactor has some catching up to do with Actix here. The two use different runtimes, but I'd have to dig a bit deeper to see how much that matters.
+Enactor handled about 10.7 million updates per second. That's \~3x as Kameo and xtra (note that for the benchmark, we ran xtra on Arty too).
 
-Enactor handled about 2.6x as many updates per second as Kameo.
+Enactor still has some catching up to do with Actix :)
 
-<details>
-<summary>What might explain the gap between Kameo & Enactor?</summary>
+### CPU and allocation profiles
 
-My hunch is that the extra allocations in Kameo come from boxing [the message](https://github.com/tqwewe/kameo/blob/90138758779d2260798c41cfaa47598db84f05b8/src/request/tell.rs#L169-L180) and [the future that runs the handler](https://github.com/tqwewe/kameo/blob/90138758779d2260798c41cfaa47598db84f05b8/src/message.rs#L531-L559) for each `tell`.
+I used `perf` to profile 1M batches and `heaptrack` to trace allocations over 100K batches. Here's the [recording script](/attachments/enactor-profiles.py) and the [folded stacks](/attachments/enactor-profiles.tar.gz). I did rely on agents to get these running, so do take it with a bag of salt.
 
-I also noticed that Kameo [clones a weak reference to the actor](https://github.com/tqwewe/kameo/blob/90138758779d2260798c41cfaa47598db84f05b8/src/actor/kind.rs#L57-L63) every time it calls `Actor::next`, even though the [default implementation](https://github.com/tqwewe/kameo/blob/90138758779d2260798c41cfaa47598db84f05b8/src/actor.rs#L418-L424) doesn't use it. Maybe both of these contribute to the gap we see with 64 updates.
+<div class="counter-results">
 
-</details>
+| Library | Allocations | Bytes requested | CPU time |
+| --- | ---: | ---: | ---: |
+| Enactor | 1 | 56 | 5.47 µs |
+| Actix | 130 | 3,672 | 3.51 µs |
+| Kameo | 131 | 10,992 | 14.71 µs |
+| xtra | 193 | 11,312 | 14.84 µs |
+
+</div>
+
+Remember the [reply channel](#asking-the-cart-for-a-total) we created earlier? That's where the 56 bytes went. With Enactor, the first 63 calls to `try_tell` didn't allocate anything on the heap. Only the 64th update (`ask_with`) needed a reply.
+
+Actix made 130 allocations per batch and still used less CPU time and less peak memory than Enactor. So where did we spend our time?
+
+In Enactor's CPU profile, almost half the time went into sending and receiving messages through channels. Search for `performables::sync::channel` in the flame graph below.
+
+Switch to **Allocations** to see where each framework allocates memory.
+
+- **Enactor** allocates those 56 bytes in `Reply::channel`.
+- **Actix** boxes each message in `Envelope::new` and allocates a node in the mailbox queue in `Node::new`.
+- **Kameo** boxes [the message](https://github.com/tqwewe/kameo/blob/90138758779d2260798c41cfaa47598db84f05b8/src/request/tell.rs#L169-L180) in `TellRequest::try_send` and [the handler's future](https://github.com/tqwewe/kameo/blob/90138758779d2260798c41cfaa47598db84f05b8/src/message.rs#L531-L559) in `handle_dyn`.
+- **xtra** makes three allocations per message. The two branches above `sending_named` show where it creates the reply channel and boxes the envelope. It boxes the handler's future in `ReturningEnvelope::handle`.
+
+<ActorProfiles />
 
 ---
 

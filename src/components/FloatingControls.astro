@@ -19,7 +19,8 @@
 			<path class="hint-head" pathLength="1" d="M 35 33 L 43 41 L 49 32"></path>
 		</svg>
 	</div>
-	<div class="reader-pill">
+	<button type="button" class="reader-expand" aria-label="Show reading controls" aria-controls="reader-tools">Aa</button>
+	<div class="reader-pill" id="reader-tools">
 		<div class="speed-control">
 			<button
 				type="button"
@@ -289,6 +290,10 @@
 		animation: none;
 	}
 
+	.reader-expand {
+		display: none;
+	}
+
 	.reader-pill {
 		display: inline-flex;
 		align-items: center;
@@ -333,6 +338,7 @@
 	}
 
 	.reader-pill-btn:focus-visible,
+	.reader-expand:focus-visible,
 	.to-top-button:focus-visible {
 		outline: 2px solid light-dark(#625095, #bcb0e9);
 		outline-offset: 2px;
@@ -543,28 +549,115 @@
 		transform: scale(0.94);
 	}
 
-	/* On phones the header holds all reading controls, clear of the article. */
 	@media (max-width: 699px) {
 		.floating-controls {
-			position: static;
+			right: max(1rem, env(safe-area-inset-right));
+			bottom: calc(0.875rem + env(safe-area-inset-bottom));
 			gap: 0;
+			pointer-events: none;
 		}
 
 		.to-top-button {
 			display: none;
 		}
 
-		.reader-pill {
-			height: 34px;
-			padding: 0 1px;
-			gap: 0;
-			background: light-dark(#f0f0f1, #20202a);
-			box-shadow: inset 0 0 0 1px light-dark(#1111180b, #ffffff0c);
-			backdrop-filter: none;
-			-webkit-backdrop-filter: none;
+		/* Shrink the surface independently so the buttons never stretch. */
+		.floating-controls::before {
+			content: "";
+			position: absolute;
+			inset: 0 0 0 auto;
+			width: 100%;
+			border-radius: 999px;
 		}
 
-		/* Keep the tap area taller than the pill and its selected state. */
+		.floating-controls::before,
+		.speed-popover {
+			box-sizing: border-box;
+			border: 1px solid var(--fc-ring);
+			background: var(--color-paper);
+			box-shadow: 0 6px 20px -6px var(--fc-shadow);
+		}
+
+		@supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
+			@media not (prefers-reduced-transparency: reduce) {
+				.floating-controls::before,
+				.speed-popover {
+					background: light-dark(rgb(255 255 255 / 58%), rgb(22 22 31 / 55%));
+					-webkit-backdrop-filter: blur(18px) saturate(1.5);
+					backdrop-filter: blur(18px) saturate(1.5);
+				}
+			}
+		}
+
+		.reader-pill {
+			position: relative;
+			height: 44px;
+			padding: 0;
+			gap: 0;
+			background: transparent;
+			box-shadow: none;
+			backdrop-filter: none;
+			-webkit-backdrop-filter: none;
+			pointer-events: auto;
+			transform-origin: calc(100% - 22px) center;
+		}
+
+		.reader-expand {
+			display: grid;
+			place-items: center;
+			position: absolute;
+			inset: 0 0 0 auto;
+			width: 44px;
+			border-radius: 50%;
+			border: 0;
+			padding: 0;
+			background: transparent;
+			color: hsl(var(--theme-text));
+			font: 500 1rem/1 Georgia, ui-serif, serif;
+			touch-action: manipulation;
+			cursor: pointer;
+			opacity: 0;
+			visibility: hidden;
+		}
+
+		.floating-controls[data-compact]::before {
+			width: 44px;
+		}
+
+		.floating-controls[data-compact] .reader-pill {
+			opacity: 0;
+			visibility: hidden;
+			pointer-events: none;
+		}
+
+		.floating-controls[data-compact] .reader-expand {
+			opacity: 1;
+			visibility: inherit;
+			pointer-events: auto;
+		}
+
+		@media (prefers-reduced-motion: no-preference) {
+			:global(html:not([data-anim-speed="0"])) .floating-controls::before {
+				transition: width 230ms var(--fc-ease);
+			}
+
+			:global(html:not([data-anim-speed="0"])) .reader-pill,
+			:global(html:not([data-anim-speed="0"])) .reader-expand {
+				transition: opacity 120ms ease, transform 200ms var(--fc-ease), visibility 0s;
+			}
+
+			/* Hide after the fade, but allow keyboard focus as soon as a control appears. */
+			:global(html:not([data-anim-speed="0"])) .floating-controls[data-compact] .reader-pill,
+			:global(html:not([data-anim-speed="0"])) .floating-controls:not([data-compact]) .reader-expand {
+				transition-delay: 0s, 0s, 120ms;
+			}
+
+			:global(html:not([data-anim-speed="0"])) .floating-controls[data-compact] .reader-pill {
+				transform: scale(0.9);
+			}
+		}
+
+		/* Keep the tap area taller than the selected state. */
 		.reader-pill-btn {
 			position: relative;
 			isolation: isolate;
@@ -600,12 +693,15 @@
 			font-size: 1rem;
 		}
 
+		.speed-control {
+			position: static;
+		}
+
 		.speed-popover {
-			top: calc(100% + 0.5rem);
-			bottom: auto;
 			height: auto;
-			transform-origin: top left;
-			background: var(--color-paper);
+			left: auto;
+			right: 0;
+			transform-origin: bottom right;
 		}
 
 		.speed-option {
@@ -667,7 +763,8 @@
 		type AnimSpeed,
 	} from "@/utils/reader-prefs";
 
-	let scrollObserver: IntersectionObserver | undefined;
+	import { bindReadingControls } from "@/utils/reader-scroll";
+
 	let scrollCleanup: (() => void) | undefined;
 	let hintDismissTimer: number | undefined;
 	let hintAcknowledged = false;
@@ -756,33 +853,10 @@
 		});
 	};
 
-	const setTopVisible = (show: boolean) => {
-		const btn = document.getElementById("to-top-btn");
-		if (!btn) return;
-		btn.dataset.show = String(show);
-		btn.tabIndex = show ? 0 : -1;
-	};
-
 	const bindScrollWatcher = () => {
-		scrollObserver?.disconnect();
-		scrollObserver = undefined;
 		scrollCleanup?.();
-		scrollCleanup = undefined;
-
-		const hero = document.getElementById("blog-hero");
-		if (hero) {
-			scrollObserver = new IntersectionObserver((entries) => {
-				for (const entry of entries) {
-					setTopVisible(!entry.isIntersecting);
-				}
-			});
-			scrollObserver.observe(hero);
-		} else {
-			const onScroll = () => setTopVisible(window.scrollY > 320);
-			onScroll();
-			window.addEventListener("scroll", onScroll, { passive: true });
-			scrollCleanup = () => window.removeEventListener("scroll", onScroll);
-		}
+		const controls = document.querySelector<HTMLElement>(".floating-controls");
+		scrollCleanup = controls ? bindReadingControls(controls) : undefined;
 	};
 
 	if (!(window as unknown as { __floatingControlsBound?: boolean }).__floatingControlsBound) {

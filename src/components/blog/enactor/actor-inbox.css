@@ -515,4 +515,32 @@ actor-inbox {
 			grid-column: 3;
 		}
 	}
+
+	/* Put the stepper below the book when enlarged text leaves too little room. */
+	@container (width < 17.5rem) {
+		.product {
+			flex-wrap: wrap;
+		}
+
+		.order {
+			width: 100%;
+			grid-template-columns: auto 1fr;
+			align-items: center;
+		}
+
+		.pipeline {
+			grid-template-columns: 1.6fr 1.25rem minmax(0, 1fr);
+		}
+
+		.chip,
+		.current[data-action] .current-body {
+			font-size: 4.25cqi;
+		}
+
+		.state {
+			font-size: 0.8125rem;
+			line-height: 1.25;
+			text-align: center;
+		}
+	}
 }

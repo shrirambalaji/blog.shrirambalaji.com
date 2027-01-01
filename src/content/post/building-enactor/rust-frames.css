@@ -154,3 +154,17 @@
 		}
 	}
 }
+
+@media (max-width: 30rem) {
+	.article-prose .counter-results :is(th, td) {
+		padding-inline: 0.375rem;
+	}
+
+	.article-prose .counter-results th {
+		white-space: normal;
+	}
+
+	.article-prose .counter-results td {
+		white-space: nowrap;
+	}
+}

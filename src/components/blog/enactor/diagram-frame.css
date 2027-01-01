@@ -113,6 +113,12 @@
 	}
 }
 
+@container (width < 17.5rem) {
+	.diagram-footer button:not([hidden]) {
+		padding-inline: 0.5rem;
+	}
+}
+
 /* A header bar for settings that change the whole diagram. It mirrors the footer. */
 .diagram-frame .diagram-header {
 	display: flex;

@@ -49,10 +49,15 @@ test("turning animation off skips the signature on load and hover", async ({ pag
 });
 
 for (const width of [320, 390]) {
-	test(`mobile reading controls stay above the article at ${width}px`, async ({ page }) => {
+	test(`mobile reading controls collapse on scroll and reopen at ${width}px`, async ({ page }) => {
 		await page.setViewportSize({ width, height: 730 });
+		await page.emulateMedia({ reducedMotion: width === 320 ? "reduce" : "no-preference" });
 		await page.goto("/writing/posts/building-enactor");
 		await page.evaluate(() => document.fonts.ready);
+		await expect(page.locator(".article-title")).toHaveCSS("font-size", "22px");
+		await expect(page.locator(".article-prose h2").first()).toHaveCSS("font-size", "20px");
+		await expect(page.locator(".article-prose h3").first()).toHaveCSS("font-size", "18px");
+		await expect(page.locator(".article-prose > p").first()).toHaveCSS("font-size", "16px");
 		const controls = page.getByRole("region", { name: "Reading controls" });
 		const header = page.getByRole("banner");
 		const speed = controls.getByRole("button", { name: /Animation speed/ });
@@ -61,15 +66,31 @@ for (const width of [320, 390]) {
 		expect(initial!.height).toBeGreaterThanOrEqual(44);
 		expect(initial!.width).toBeGreaterThanOrEqual(44);
 		const pill = await controls.locator(".reader-pill").boundingBox();
-		expect(pill!.x + pill!.width / 2).toBeCloseTo(width / 2, 0);
+		expect(pill!.x + pill!.width).toBe(width - 16);
+		expect(initial!.y).toBeGreaterThan(650);
+		const expand = controls.getByRole("button", { name: "Show reading controls" });
 		const diagram = page.locator(".core-layout");
 		await diagram.scrollIntoViewIfNeeded();
+		await expect(expand).toBeVisible();
+		await expect(speed).toBeHidden();
 		await expect(controls.locator(".to-top-button")).toBeHidden();
-		expect((await speed.boundingBox())!.x).toBeCloseTo(initial!.x, 0);
-		const bar = await header.boundingBox();
-		const tools = await controls.boundingBox();
-		expect(tools!.y + tools!.height).toBeLessThanOrEqual(bar!.y + bar!.height);
-		expect(bar!.height).toBeLessThanOrEqual(60);
+		const circle = await expand.boundingBox();
+		expect(circle!.width).toBe(44);
+		expect(circle!.height).toBe(44);
+		expect(circle!.x + circle!.width).toBe(width - 16);
+		expect((await header.boundingBox())!.height).toBeLessThanOrEqual(60);
+		await page.evaluate(() => window.scrollBy({ top: -5, behavior: "instant" }));
+		await expect(expand).toBeVisible();
+		await page.evaluate(() => window.scrollBy({ top: -70, behavior: "instant" }));
+		await expect(expand).toBeVisible();
+		await page.evaluate(() => window.scrollBy({ top: -200, behavior: "instant" }));
+		await expect(speed).toBeVisible();
+		await page.evaluate(() => window.scrollBy({ top: 120, behavior: "instant" }));
+		await expect(speed).toBeHidden();
+		const position = await page.evaluate(() => window.scrollY);
+		await expand.click();
+		await expect(speed).toBeVisible();
+		expect(await page.evaluate(() => window.scrollY)).toBe(position);
 		const prose = page.locator(".article-prose > p").first();
 		const tip = page.locator(".ferris-tip:has(.core-layout) > p").first();
 		expect((await tip.boundingBox())!.width).toBe((await prose.boundingBox())!.width);
@@ -77,6 +98,9 @@ for (const width of [320, 390]) {
 		await speed.click();
 		const speeds = controls.getByRole("radiogroup");
 		await expect(speeds).toBeInViewport({ ratio: 1 });
+		const menu = await speeds.boundingBox();
+		expect(menu!.y + menu!.height).toBeLessThan(initial!.y);
+		expect(menu!.x + menu!.width).toBeCloseTo(width - 16, 0);
 		await speeds.getByRole("radio", { name: "0.5x" }).click();
 		await expect(controls.locator(".speed-toggle")).toHaveText("0.5x");
 		await expect(speeds).toBeHidden();
@@ -84,3 +108,25 @@ for (const width of [320, 390]) {
 		expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
 	});
 }
+
+test("the compact control supports keyboard input and resets on desktop", async ({ page }) => {
+	await page.setViewportSize({ width: 390, height: 730 });
+	await page.goto("/writing/posts");
+	const tools = page.getByRole("region", { name: "Reading controls" });
+	const expand = tools.getByRole("button", { name: "Show reading controls" });
+	await page.evaluate(() => window.scrollTo({ top: 500, behavior: "instant" }));
+	await expect(expand).toBeVisible();
+	await expand.press("Enter");
+	await expect(tools.locator(".font-toggle")).toBeFocused();
+	await page.evaluate(() => window.scrollBy({ top: 80, behavior: "instant" }));
+	await expect(expand).toBeHidden();
+	await page.evaluate(() => {
+		(document.activeElement as HTMLElement).blur();
+		window.scrollBy({ top: 140, behavior: "instant" });
+	});
+	await expect(expand).toBeVisible();
+	await page.setViewportSize({ width: 1280, height: 730 });
+	await expect(expand).toBeHidden();
+	await expect(tools.locator(".font-toggle")).toBeVisible();
+	await expect(tools.locator(".to-top-button")).toBeVisible();
+});

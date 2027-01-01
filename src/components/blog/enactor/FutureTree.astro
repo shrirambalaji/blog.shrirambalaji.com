@@ -19,13 +19,13 @@ interface TreeEdge {
 }
 
 const nodes: TreeNode[] = [
-	{ id: "exec", label: "Executor", x: 270, y: 22, w: 96, h: 28, kind: "executor" },
-	{ id: "task", label: "Task", x: 270, y: 98, w: 112, h: 38, kind: "root" },
-	{ id: "fut-a", label: "Future", x: 158, y: 186, w: 106, h: 36, kind: "branch" },
-	{ id: "fut-b", label: "Future", x: 382, y: 186, w: 106, h: 36, kind: "branch" },
-	{ id: "leaf-1", label: "Leaf future", x: 90, y: 274, w: 108, h: 36, kind: "leaf" },
-	{ id: "leaf-2", label: "Leaf future", x: 226, y: 274, w: 108, h: 36, kind: "leaf" },
-	{ id: "leaf-3", label: "Leaf future", x: 382, y: 274, w: 108, h: 36, kind: "leaf" },
+	{ id: "exec", label: "Executor", x: 270, y: 40, w: 152, h: 56, kind: "executor" },
+	{ id: "task", label: "Task", x: 270, y: 172, w: 128, h: 56, kind: "root" },
+	{ id: "fut-a", label: "Future", x: 162, y: 304, w: 140, h: 56, kind: "branch" },
+	{ id: "fut-b", label: "Future", x: 402, y: 304, w: 140, h: 56, kind: "branch" },
+	{ id: "leaf-1", label: "Leaf future", x: 86, y: 436, w: 124, h: 56, kind: "leaf" },
+	{ id: "leaf-2", label: "Leaf future", x: 238, y: 436, w: 124, h: 56, kind: "leaf" },
+	{ id: "leaf-3", label: "Leaf future", x: 402, y: 436, w: 124, h: 56, kind: "leaf" },
 ];
 
 const byId = Object.fromEntries(nodes.map((n) => [n.id, n]));
@@ -61,7 +61,7 @@ function edgePath(fromId: string, toId: string): string {
 			role="group"
 			aria-label="An executor polls the root task, which polls down through a child future to a leaf future at the bottom of the tree."
 		>
-			<svg viewBox="0 0 540 314" width="100%" role="group" aria-label="Poll a leaf future">
+			<svg viewBox="0 0 540 484" width="100%" role="group" aria-label="Poll a leaf future">
 				<!-- Base edges -->
 				<g class="edges-base">
 					{edges.map((e) => <path class="edge-base" d={edgePath(e.from, e.to)} />)}
@@ -81,8 +81,8 @@ function edgePath(fromId: string, toId: string): string {
 				</g>
 
 				<!-- Small poll() annotation on the root stem -->
-				<text class="stem-label" x="284" y="62">poll()</text>
-				<text class="root-note" x="338" y="102">root</text>
+				<text class="stem-label" x="286" y="106" dominant-baseline="central">poll()</text>
+				<text class="root-note" x="350" y="172" dominant-baseline="central">root</text>
 
 				<!-- Tree nodes -->
 				{
@@ -155,11 +155,11 @@ function edgePath(fromId: string, toId: string): string {
 	}
 
 	.stage {
-		max-width: 34rem;
+		max-width: 30rem;
 		margin-inline: auto;
 		font: 400 0.8125rem/1.2 var(--font-sans);
 		/* How far the drawing is scaled. Dividing by it keeps the labels the same size at any width. */
-		--svg-w: calc(min(34rem, 100cqi) - 2 * var(--frame-inset));
+		--svg-w: calc(min(30rem, 100cqi) - 2 * var(--frame-inset));
 		--k: tan(atan2(var(--svg-w), 540px));
 	}
 
@@ -217,7 +217,7 @@ function edgePath(fromId: string, toId: string): string {
 	}
 
 	.node--leaf:focus-visible .box {
-		stroke: var(--diagram-amber);
+		stroke: var(--diagram-amber-stroke);
 		stroke-width: 2.5;
 		stroke-dasharray: 5 3;
 	}
@@ -244,7 +244,7 @@ function edgePath(fromId: string, toId: string): string {
 
 	.bop-ring {
 		fill: none;
-		stroke: var(--diagram-amber);
+		stroke: var(--diagram-amber-stroke);
 		stroke-width: 1.5;
 		opacity: 0;
 		pointer-events: none;
@@ -258,10 +258,6 @@ function edgePath(fromId: string, toId: string): string {
 		pointer-events: none;
 		user-select: none;
 		transition: fill 160ms ease;
-	}
-
-	.node--executor .node-label {
-		font-size: calc(12px / var(--k));
 	}
 
 	.node--root .node-label {
@@ -283,8 +279,12 @@ function edgePath(fromId: string, toId: string): string {
 
 	.node--leaf[data-bop="true"] .box {
 		fill: var(--diagram-amber-fill);
-		stroke: currentColor;
+		stroke: var(--diagram-amber-stroke);
 		stroke-width: 1.5;
+	}
+
+	.node--leaf[data-bop="true"] .box-fill {
+		fill: light-dark(white, currentColor);
 	}
 
 	.pulse-dot {
@@ -307,14 +307,14 @@ function edgePath(fromId: string, toId: string): string {
 
 	@media (hover: hover) and (pointer: fine) {
 		.node--leaf:hover .box {
-			stroke: var(--diagram-amber);
+			stroke: var(--diagram-amber-stroke);
 		}
 	}
 
 	@container (width < 32rem) {
 		.stage.diagram-body {
 			padding-inline: 0;
-			--svg-w: 100cqi;
+			--svg-w: min(30rem, 100cqi);
 		}
 	}
 </style>
