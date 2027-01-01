@@ -1183,12 +1183,23 @@ html[data-anim-speed="0"] [data-blog-motion] * {
 	.article-prose :where(p, li):not(:where([class~="not-prose"] *)) {
 		font-size: 1rem;
 		line-height: 1.65;
-		letter-spacing: normal;
+		letter-spacing: -0.01em;
+		-webkit-hyphens: auto;
+		hyphens: auto;
+		hyphenate-limit-chars: 7 3 3;
+	}
+
+	.article-prose code {
+		-webkit-hyphens: none;
+		hyphens: none;
+	}
+
+	.article-prose a > span:has(> .external-link-icon) {
+		display: none;
 	}
 
 	.article-prose.prose :where(p):not(:where([class~="not-prose"] *)) {
 		margin-block: 1.25rem;
-		text-wrap: balance;
 	}
 
 	.article-prose :where(h2):not(:where([class~="not-prose"] *)) {
