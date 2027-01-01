@@ -253,7 +253,7 @@ import "./cache-diagrams.css";
 		stroke: var(--edge);
 	}
 	.spot .progress {
-		stroke: var(--color-ember);
+		stroke: light-dark(var(--diagram-amber-stroke), var(--color-ember));
 		stroke-width: 2;
 		stroke-linecap: butt;
 		stroke-dasharray: 1 2;
@@ -287,11 +287,11 @@ import "./cache-diagrams.css";
 	}
 	.thread :global(.task[data-state="running"]) {
 		color: hsl(var(--theme-bg));
-		background: var(--color-ember);
+		background: light-dark(var(--diagram-amber), var(--color-ember));
 	}
 	.thread :global(.task[data-state="done"]) {
 		color: hsl(var(--theme-bg));
-		background: var(--color-ember);
+		background: light-dark(var(--diagram-amber), var(--color-ember));
 		opacity: 0;
 		transform: scale(0.9);
 		transition-duration: 160ms;

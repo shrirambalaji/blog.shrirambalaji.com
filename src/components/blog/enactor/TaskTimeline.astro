@@ -53,7 +53,8 @@ const intervals = [
 						return (
 							<svg class="turn" data-wake={wake} x={`${start}%`} width={`${duration}%`}>
 								<g class={color}>
-									<rect class="poll" y={y - 21} height="42" rx="7" />
+									<rect class="poll backing" y={y - 21} height="42" rx="7" />
+									<rect class="poll base" y={y - 21} height="42" rx="7" />
 									<rect class="poll highlight" y={y - 21} height="42" rx="7" />
 									<text class="call" x="50%" y={y + 5}>
 										poll()
@@ -158,13 +159,21 @@ const intervals = [
 		fill: var(--diagram-surface);
 		stroke: var(--diagram-border);
 	}
-	.first .poll:not(.highlight) {
+	.poll.backing {
+		fill: var(--frame-stage);
+	}
+	.first .poll.base {
 		fill: var(--diagram-blue-fill);
 		stroke: var(--diagram-blue);
 	}
-	.second .poll:not(.highlight) {
+	.second .poll.base {
 		fill: var(--diagram-amber-fill);
-		stroke: var(--diagram-amber);
+		stroke: var(--diagram-amber-stroke);
+	}
+	:global(html:not(.dark)) .second .poll.highlight {
+		fill: white;
+		stroke: var(--diagram-amber-stroke);
+		stroke-width: 4px;
 	}
 	/* Keep the arrows clear of the corners as the diagram gets narrower. */
 	.poll {

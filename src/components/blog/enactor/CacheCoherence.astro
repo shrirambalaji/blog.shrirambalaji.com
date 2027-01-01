@@ -124,7 +124,6 @@ import "./cache-diagrams.css";
 <style>
 	.coherence {
 		margin-block: 2rem;
-		--transfer: light-dark(#984009, var(--diagram-amber));
 	}
 
 	.sequence {
@@ -148,8 +147,12 @@ import "./cache-diagrams.css";
 		font-weight: 600;
 	}
 
-	.remote, .transfer {
-		color: var(--transfer);
+	.remote, .transfer .label, .packet {
+		color: var(--diagram-amber);
+	}
+
+	.remote :global(svg), .transfer {
+		color: var(--diagram-amber-stroke);
 	}
 
 	.operation {
@@ -247,10 +250,14 @@ import "./cache-diagrams.css";
 	}
 
 	@container (max-width: 20rem) {
+		.sequence {
+			grid-template-columns: 1fr 0.85fr 1fr;
+		}
+
 		.core-label,
 		.route,
 		.count {
-			font-size: 0.75rem;
+			font-size: min(0.75rem, 4.6cqi);
 		}
 	}
 </style>

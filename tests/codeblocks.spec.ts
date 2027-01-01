@@ -72,13 +72,17 @@ for (const { width, colorScheme } of [
 		await expect(activeLine).toContainText("Message::Remove");
 
 		const signature = article.locator("figure").filter({ hasText: "pub fn spawn_with" });
+		await expect(article.locator(".ferris-tip[open]")).toHaveCount(4);
+		const summary = article.locator("summary").filter({ hasText: /Couldn.t I just pass a closure/ });
+		await expect(signature).toBeVisible();
+		await summary.click();
 		await expect(signature).toBeHidden();
-		await article.locator("summary").filter({ hasText: "Why do we pass the data and constructor separately?" }).click();
+		await summary.click();
 		await expect(signature).toBeVisible();
 		const notes = signature.locator(".scb-footnotes li");
 		await expect(notes).toHaveCount(2);
 		await expect(notes.first()).toContainText("A is the actor");
-		await expect(notes.last()).toContainText("D is the data we pass to the constructor");
+		await expect(notes.last()).toContainText("D is the type of data we pass to make");
 
 		await article.locator('a[href="#mention:cart-make"]').focus();
 		await expect(activeLine).toContainText("make: fn(D) -> A");
@@ -98,16 +102,19 @@ for (const { width, colorScheme } of [
 		]) {
 			await expect(article.locator(`a[href="${docs}${path}"]`)).toHaveText(name);
 		}
-		await expect(
-			article.locator(`a[href^="https://github.com/microsoft/oxidizer/blob/"]:not([href^="${main}"])`),
-		).toHaveCount(0);
+		await expect(article.locator(`td a[href="${main}enactor/src/actor/actor_ref.rs#L524-L528"]`)).toHaveText("drain");
+		const benchmark = "https://github.com/microsoft/oxidizer/blob/d70bab21bd28abaa56536634ec7c6aa9f5ead1bc/crates/";
+		const pinned = article.locator(`a[href^="https://github.com/microsoft/oxidizer/blob/"]:not([href^="${main}"])`);
+		await expect(pinned).toHaveCount(2);
+		await expect(pinned.first()).toHaveAttribute("href", `${benchmark}enactor_benches/benches/enactor_frameworks.rs`);
+		await expect(pinned.last()).toHaveAttribute("href", `${benchmark}benchmarking/src/lib.rs`);
 		const sources: [string, string[]][] = [
 			["enactor/src/actor/mod.rs", ["Actor", "handle"]],
 			["enactor/src/message.rs", ["Message"]],
 			["enactor/src/actor/context.rs", ["Context"]],
 			["enactor/src/inbox/inbox.rs", ["recv"]],
 			["enactor/src/system.rs", ["ActorSystem", "new", "spawn", "spawn", "spawn_with", "builder"]],
-			["enactor/src/actor/actor_ref.rs", ["ActorRef", "tell", "tell", "ask", "drain"]],
+			["enactor/src/actor/actor_ref.rs", ["ActorRef", "tell", "tell", "ask"]],
 			["enactor/src/reply.rs", ["Reply", "send"]],
 			["arty/src/task/context.rs", ["control"]],
 			["arty/src/runtime/control.rs", ["workers"]],
@@ -121,6 +128,6 @@ for (const { width, colorScheme } of [
 
 		const method = signature.getByRole("link", { name: "spawn_with", exact: true });
 		await method.focus();
-		await expect(signature.locator(".scb-api-card")).toContainText("Runs the constructor");
+		await expect(signature.locator(".scb-api-card")).toContainText("Calls make(data)");
 	});
 }

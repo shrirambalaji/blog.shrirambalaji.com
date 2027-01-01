@@ -109,7 +109,7 @@ const arrow = (x: number, y: number) => `M ${x - 5} ${y - 4} l 5 4 -5 4`;
 	.pipeline-placement {
 		--pp-blue: var(--diagram-blue);
 		--pp-blue-fill: var(--diagram-blue-fill);
-		--pp-amber: var(--diagram-amber);
+		--pp-amber: var(--diagram-amber-stroke);
 		--pp-amber-fill: var(--diagram-amber-fill);
 		--pp-edge: var(--diagram-border);
 		--pp-ease: cubic-bezier(0.23, 1, 0.32, 1);
@@ -139,7 +139,7 @@ const arrow = (x: number, y: number) => `M ${x - 5} ${y - 4} l 5 4 -5 4`;
 	}
 
 	pipeline-placement-viz[data-mode="other"] .wake-count {
-		color: var(--pp-amber);
+		color: var(--diagram-amber);
 	}
 
 	.stage.diagram-body {
@@ -193,7 +193,7 @@ const arrow = (x: number, y: number) => `M ${x - 5} ${y - 4} l 5 4 -5 4`;
 	}
 
 	pipeline-placement-viz[data-wake="true"] .thread-2-badge {
-		fill: var(--pp-amber);
+		fill: var(--diagram-amber);
 		font-weight: 600;
 	}
 
@@ -224,8 +224,8 @@ const arrow = (x: number, y: number) => `M ${x - 5} ${y - 4} l 5 4 -5 4`;
 	}
 
 	.cross-path {
-		stroke: var(--pp-amber);
-		opacity: 0.65;
+		stroke: light-dark(var(--pp-amber), color-mix(in srgb, var(--pp-amber) 65%, transparent));
+		opacity: 1;
 	}
 
 	.arrow-muted,
@@ -248,8 +248,7 @@ const arrow = (x: number, y: number) => `M ${x - 5} ${y - 4} l 5 4 -5 4`;
 	}
 
 	.arrow-amber {
-		stroke: var(--pp-amber);
-		opacity: 0.82;
+		stroke: light-dark(var(--pp-amber), color-mix(in srgb, var(--pp-amber) 82%, transparent));
 	}
 
 	.rail-label {
@@ -297,12 +296,12 @@ const arrow = (x: number, y: number) => `M ${x - 5} ${y - 4} l 5 4 -5 4`;
 
 	pipeline-placement-viz[data-mode="other"] .actor-2 {
 		transform: translateY(var(--thread-offset));
-		color: var(--pp-amber);
+		color: var(--diagram-amber);
 	}
 
 	pipeline-placement-viz[data-mode="other"] .actor-2 .actor-box {
 		fill: var(--pp-amber-fill);
-		stroke: color-mix(in srgb, var(--pp-amber) 78%, transparent);
+		stroke: light-dark(var(--pp-amber), color-mix(in srgb, var(--pp-amber) 78%, transparent));
 	}
 
 	pipeline-placement-viz[data-mode="other"] .route--same {

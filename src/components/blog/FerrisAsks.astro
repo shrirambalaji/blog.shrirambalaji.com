@@ -65,9 +65,12 @@ const Box = summary ? "span" : "div";
 		display: block;
 		margin: 0 0 0.25rem;
 		color: var(--color-muted);
-		font-size: 0.75rem;
+		font-family: var(--font-mono);
+		font-size: 0.6875rem;
 		font-weight: 500;
+		letter-spacing: 0.09em;
 		line-height: 1.4;
+		text-transform: uppercase;
 	}
 	.question,
 	.question :global(p) {
@@ -94,7 +97,7 @@ const Box = summary ? "span" : "div";
 		}
 		.question,
 		.question :global(p) {
-			font-size: 1.0625rem;
+			font-size: 1rem;
 			line-height: 1.5;
 		}
 	}

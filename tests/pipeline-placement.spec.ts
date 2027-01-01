@@ -83,7 +83,6 @@ for (const reducedMotion of ["reduce", "no-preference"] as const) {
 	test(`future tree and timeline wait for a reader action with ${reducedMotion}`, async ({ page }) => {
 		await page.emulateMedia({ reducedMotion });
 		await page.goto(post);
-		await page.locator("summary").filter({ hasText: "How an async runtime runs tasks" }).click();
 		const tree = page.locator("future-tree-viz");
 		const timeline = page.locator("task-playback");
 		await tree.scrollIntoViewIfNeeded();

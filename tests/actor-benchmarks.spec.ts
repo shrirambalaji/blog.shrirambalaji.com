@@ -71,3 +71,32 @@ test("Balls shows the relative rates without movement when motion is off", async
 	const positions = await balls.evaluateAll((items) => items.map((ball) => ball.getBoundingClientRect().x));
 	expect(new Set(positions).size).toBeGreaterThan(1);
 });
+
+for (const width of [390, 1440]) {
+	test(`zoom keeps the selected flame graph frame in its row at ${width}px`, async ({ page }) => {
+		await page.setViewportSize({ width, height: 900 });
+		await page.emulateMedia({ reducedMotion: "reduce" });
+		await page.goto("/writing/posts/building-enactor/");
+		await page.evaluate(() => document.fonts.ready);
+		const profiles = page.locator("actor-profiles");
+		await expect(profiles).toBeVisible();
+		const frame = profiles.getByRole("button", { name: /^enactor::Sender::try_send,/ }).first();
+		await expect(frame).toBeVisible();
+		const stage = profiles.locator(".stage-wrap");
+		await stage.evaluate((el) => {
+			el.scrollIntoView({ block: "center", behavior: "instant" });
+			el.scrollTop = el.scrollHeight - el.clientHeight - 100;
+		});
+		const bounds = () => frame.evaluate((el) => {
+			const { y, width } = el.getBoundingClientRect();
+			return { y, width };
+		});
+		await frame.hover();
+		const before = await bounds();
+		await frame.click();
+		await expect(profiles.getByRole("button", { name: "Reset" })).toBeEnabled();
+		const after = await bounds();
+		expect(after.width).toBeGreaterThan(before.width * 2);
+		expect(after.y).toBeCloseTo(before.y, 0);
+	});
+}
