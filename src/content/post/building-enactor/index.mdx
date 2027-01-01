@@ -267,8 +267,6 @@ What if the library let us spawn the task ourselves?
 
 [xtra](https://docs.rs/xtra/0.6.0/xtra/fn.run.html) does just that. We could ask Arty to run both stages on the same worker. xtra does require both the [actor](https://docs.rs/xtra/0.6.0/xtra/trait.Actor.html) and the [future returned by its handler](https://docs.rs/xtra/0.6.0/xtra/trait.Handler.html) to be `Send` (i.e. safe to move across threads).
 
-Say the first stage reads events from an I/O resource tied to an Arty worker. If the actor owns that resource, we can't move the actor to another thread. If a handler borrows it across an `.await`, we might not be able to move the future either. But why would we need to move either of them? We could pick a worker first, create the actor there and run it on that worker for the rest of its life.
-
 I did like quite a few things about the actor libraries I looked at. For instance, the idea of having a separate control channel for shutting down an actor came from Quickwit.
 
 I ended up borrowing some of these ideas when building [Enactor](https://crates.io/crates/enactor), with a few [changes to make them work with Arty](https://github.com/microsoft/oxidizer/blob/main/crates/enactor/docs/design.md).
