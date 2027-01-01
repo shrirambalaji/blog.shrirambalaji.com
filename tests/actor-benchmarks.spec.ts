@@ -12,9 +12,9 @@ test("the benchmark distinguishes batch time from updates per second", async ({ 
 	await expect(chart.getByText("Time for 64 updates (µs)")).toBeVisible();
 	const batchTime = Number.parseFloat(await results.first().innerText());
 	expect(batchRate * batchTime).toBeCloseTo(64, 0);
-	await chart.getByLabel("1 update", { exact: true }).check();
+	await expect(chart.getByLabel("1 update", { exact: true })).toHaveCount(0);
 	await chart.getByLabel("Log", { exact: true }).check();
-	await expect(results.first()).toHaveText(/ ns$/);
+	await expect(results.first()).toHaveText(/ µs$/);
 	const slider = chart.getByRole("slider");
 	await slider.press("End");
 	await expect(slider).toHaveAttribute("aria-valuetext", /Run 5, sample 30/);

@@ -13,7 +13,7 @@ test("each send delivers one pair and only wakes a sleeping worker once", async 
 	const events = diagram.locator(".event-count");
 	const wakes = diagram.locator(".wake-count");
 	const state = diagram.locator(".thread-2-badge:visible");
-	const send = diagram.getByRole("button", { name: "Send two events" });
+	const send = diagram.getByRole("button", { name: "Play", exact: true });
 	await diagram.scrollIntoViewIfNeeded();
 	await expect(state).toHaveText("Sleeping");
 	expect(await running(diagram)).toBe(0);
@@ -21,7 +21,7 @@ test("each send delivers one pair and only wakes a sleeping worker once", async 
 	await expect(events).toHaveText("1");
 	await expect(state).toHaveText("Awake");
 	await expect(wakes).toHaveText("1");
-	await expect(send).toBeVisible();
+	await expect(diagram.getByRole("button", { name: "Replay" })).toBeVisible();
 	await expect(events).toHaveText("2");
 	await expect(wakes).toHaveText("1");
 	await expect(state).toHaveText("Sleeping");
@@ -29,7 +29,7 @@ test("each send delivers one pair and only wakes a sleeping worker once", async 
 	await diagram.getByLabel("Same thread").check();
 	await expect(events).toHaveText("0");
 	await send.click();
-	await expect(send).toBeVisible();
+	await expect(diagram.getByRole("button", { name: "Replay" })).toBeVisible();
 	await expect(events).toHaveText("2");
 	await expect(wakes).toHaveText("0");
 });
@@ -42,7 +42,7 @@ test("scrolling pauses a run and preserves a manual pause", async ({ page }) => 
 		await expect(diagram).toHaveAttribute("data-offscreen", "");
 		await expect.poll(() => running(diagram)).toBe(0);
 	};
-	await diagram.getByRole("button", { name: "Send two events" }).click();
+	await diagram.getByRole("button", { name: "Play" }).click();
 	await away();
 	await diagram.scrollIntoViewIfNeeded();
 	await expect.poll(() => running(diagram)).toBeGreaterThan(0);
@@ -51,8 +51,9 @@ test("scrolling pauses a run and preserves a manual pause", async ({ page }) => 
 	await diagram.scrollIntoViewIfNeeded();
 	await expect(diagram).not.toHaveAttribute("data-offscreen", "");
 	expect(await running(diagram)).toBe(0);
-	await diagram.getByRole("button", { name: "Resume" }).click();
-	await diagram.getByLabel("Same thread").check();
+	await diagram.getByRole("button", { name: "Play" }).click();
+	await diagram.getByRole("button", { name: "Reset" }).click();
+	await expect(diagram.getByRole("button", { name: "Play" })).toBeFocused();
 	await expect(diagram.locator(".event-count")).toHaveText("0");
 	expect(await running(diagram)).toBe(0);
 });
@@ -62,7 +63,7 @@ test("the static diagram compares one pair on a narrow screen", async ({ page })
 	await page.emulateMedia({ reducedMotion: "reduce" });
 	await page.goto(post);
 	const diagram = page.locator("pipeline-placement-viz");
-	const send = diagram.getByRole("button", { name: "Send two events" });
+	const send = diagram.getByRole("button", { name: "Play", exact: true });
 	await expect(diagram.locator(".event-count")).toHaveText("0");
 	const box = await diagram.locator(".actor-1 .actor-box:visible").boundingBox();
 	expect(box!.height).toBeGreaterThanOrEqual(40);
@@ -98,7 +99,7 @@ for (const reducedMotion of ["reduce", "no-preference"] as const) {
 			await expect(timeline.getByRole("button")).toHaveCount(0);
 			await expect(timeline.getByRole("img")).toHaveAccessibleName(/Pending.*Ready/);
 		} else {
-			await timeline.getByRole("button", { name: "Play timeline" }).press("Enter");
+			await timeline.getByRole("button", { name: "Play" }).press("Enter");
 			await expect.poll(() => running(timeline)).toBeGreaterThan(0);
 		}
 	});
@@ -108,13 +109,16 @@ test("the phone animation follows the route between the two workers", async ({ p
 	await page.setViewportSize({ width: 390, height: 844 });
 	await page.goto(post);
 	const diagram = page.locator("pipeline-placement-viz");
-	await diagram.getByRole("button", { name: "Send two events" }).click();
+	const play = diagram.getByRole("button", { name: "Play", exact: true });
+	await expect(play).toHaveCSS("height", "32px");
+	await expect(play).toHaveCSS("width", "84px");
+	await play.click();
 	await diagram.getByRole("button", { name: "Pause" }).click();
-	const errors = await diagram.locator("svg:visible").evaluate((svg) => {
+	const errors = await diagram.locator(".stage svg:visible").evaluate((svg) => {
 		const path = svg.querySelector<SVGPathElement>(".path-hop-other")!;
 		const dot = svg.querySelectorAll(".pkt")[1];
 		const [flight] = dot.getAnimations();
-		const { delay, duration } = flight.effect!.getTiming();
+		const { delay = 0, duration } = flight.effect!.getTiming();
 		return [0.1, 0.5, 0.9].map((fraction) => {
 			flight.currentTime = delay + Number(duration) * fraction;
 			const point = path.getPointAtLength(path.getTotalLength() * fraction);

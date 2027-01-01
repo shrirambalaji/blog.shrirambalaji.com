@@ -13,7 +13,7 @@ for (const width of [320, 1280]) {
 		const spawn = demo.getByRole("button", { name: "Spawn a task" });
 		const first = demo.locator(".worker").nth(0);
 		const second = demo.locator(".worker").nth(1);
-		const caption = demo.locator("figcaption");
+		const caption = demo.getByRole("status");
 
 		await spawn.click();
 		await run(first, "pause");
@@ -67,6 +67,6 @@ test("the thread pool works with reduced motion and a keyboard", async ({ page }
 	await expect(task).toHaveText("1");
 	await spawn.press("Enter");
 	await spawn.press("Enter");
-	await expect(demo.locator("figcaption")).toHaveText("Worker 2 is free, but Task 3 stays on Worker 1.");
+	await expect(demo.getByRole("status")).toHaveText("Worker 2 is free, but Task 3 stays on Worker 1.");
 	await expect(demo.locator(".task")).toHaveText(["1", "3"]);
 });

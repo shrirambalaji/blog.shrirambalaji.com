@@ -2,14 +2,16 @@
 // Each worker is a line: an OS thread pinned to a core. Tasks are beads that can't leave their line.
 // Arty's ThreadPool gives new tasks to the workers in turn. See `Placement` in
 // crates/arty/src/runtime/thread_pool.rs.
+import "./diagram-frame.css";
+import Plus from "@coolicons/svg/line/round/plus.svg";
 import Cpu from "@coolicons/svg/line/round/cpu.svg";
 import Reload from "@coolicons/svg/line/round/undo.svg";
 import "./cache-diagrams.css";
 ---
 
 <task-queue class="not-prose" data-blog-sound data-blog-motion>
-	<figure class="cache-diagram">
-		<div class="threads">
+	<figure class="cache-diagram diagram-frame">
+		<div class="threads diagram-body">
 			{
 				[1, 2].map((id) => (
 					<div class="worker">
@@ -27,15 +29,17 @@ import "./cache-diagrams.css";
 				))
 			}
 		</div>
-		<figcaption aria-live="polite" aria-atomic="true">
-			Spawn three tasks. Where does the third one go?
+		<figcaption class="diagram-footer">
+			<span role="status">Spawn three tasks. Where does the third one go?</span>
+			<div class="controls diagram-actions" hidden>
+				<button type="button" class="reset" disabled>
+					<Reload width="14" height="14" aria-hidden="true" /> Reset
+				</button>
+				<button type="button" class="spawn">
+					<Plus width="14" height="14" aria-hidden="true" /> Spawn a task
+				</button>
+			</div>
 		</figcaption>
-		<div class="controls" hidden>
-			<button type="button" class="spawn">Spawn a task</button>
-			<button type="button" class="reset" aria-label="Reset" title="Reset" disabled>
-				<Reload width="16" height="16" aria-hidden="true" />
-			</button>
-		</div>
 	</figure>
 </task-queue>
 
@@ -58,7 +62,7 @@ import "./cache-diagrams.css";
 				tasks: [] as HTMLElement[],
 			}));
 			type Worker = (typeof workers)[number];
-			const caption = this.querySelector("figcaption")!;
+			const caption = this.querySelector('[role="status"]')!;
 			const prompt = caption.textContent;
 			const spawn = this.querySelector<HTMLButtonElement>(".spawn")!;
 			const reset = this.querySelector<HTMLButtonElement>(".reset")!;
@@ -216,13 +220,12 @@ import "./cache-diagrams.css";
 		align-items: center;
 		column-gap: 0.75rem;
 		row-gap: 1.25rem;
-		padding-block: 0.5rem;
 	}
 	.worker {
 		display: contents;
 	}
 	.name {
-		font-weight: 550;
+		font-weight: 600;
 		white-space: nowrap;
 	}
 	.threads .core-label {
@@ -309,45 +312,9 @@ import "./cache-diagrams.css";
 			column-gap: 0.5rem;
 		}
 	}
-	figcaption {
-		margin: 1.25rem 0 0.5rem;
+	[role="status"] {
 		min-height: 3em;
 		align-content: center;
-		text-wrap: balance;
-	}
-	.controls:not([hidden]) {
-		display: flex;
-		justify-content: center;
-		gap: 0.5rem;
-	}
-	button {
-		display: inline-grid;
-		place-items: center;
-		min-width: 44px;
-		min-height: 44px;
-		padding: 0 clamp(0.5rem, 2cqi, 1rem);
-		border: 1px solid var(--edge);
-		border-radius: 0.5625rem;
-		background: transparent;
-		font: inherit;
-		color: inherit;
-		cursor: pointer;
-	}
-	.reset {
-		padding: 0;
-	}
-	button:disabled {
-		opacity: 0.45;
-		cursor: default;
-	}
-	button:focus-visible {
-		outline: 2px solid currentColor;
-		outline-offset: 3px;
-	}
-	@media (hover: hover) and (pointer: fine) {
-		button:enabled:hover {
-			background: color-mix(in srgb, currentColor 5%, transparent);
-		}
 	}
 	@media (prefers-reduced-motion: no-preference) {
 		button {

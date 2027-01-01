@@ -1,5 +1,5 @@
 ---
-import Play from "@coolicons/svg/line/round/play.svg";
+import PlaybackButton from "./PlaybackButton.astro";
 
 const polls = [
 	{ start: 6, task: 1, result: "Pending" },
@@ -17,10 +17,10 @@ const intervals = [
 ];
 ---
 
-<figure class="task-timeline not-prose">
+<figure class="task-timeline diagram-frame not-prose">
 	<task-playback data-blog-sound data-blog-motion>
 		<div
-			class="timeline"
+			class="timeline diagram-body"
 			role="img"
 			aria-label="Two tasks share one worker thread. The executor polls Task 1, then Task 2. Both return Pending. Data wakes Task 1. The executor polls it again and gets Ready."
 		>
@@ -86,7 +86,10 @@ const intervals = [
 				</svg>
 			</svg>
 		</div>
-		<button type="button" hidden><Play width="16" height="16" aria-hidden="true" /><span>Play timeline</span></button>
+		<div class="diagram-footer">
+			<span>Two tasks share one worker thread.</span>
+			<div class="diagram-actions"><PlaybackButton /></div>
+		</div>
 	</task-playback>
 </figure>
 
@@ -109,38 +112,18 @@ const intervals = [
 		stroke-width: 3;
 		paint-order: stroke;
 	}
-	button:not([hidden]) {
-		margin-top: 0.5rem;
-		display: inline-flex;
-		align-items: center;
-		gap: 0.25rem;
-		min-height: 44px;
-		font: 450 0.8125rem/1 var(--font-sans);
-		color: color-mix(in srgb, currentColor 80%, transparent);
-		cursor: pointer;
-	}
-	button:focus-visible {
-		outline: 2px solid currentColor;
-		outline-offset: 2px;
-	}
-	@media (hover: hover) and (pointer: fine) {
-		button:hover {
-			text-decoration: underline;
-			text-underline-offset: 0.2em;
-		}
-	}
 	:global(html[data-anim-speed="0"]) .turn:last-of-type .highlight {
 		opacity: 0.16;
 	}
-	:global(html[data-anim-speed="0"]) button {
+	:global(html[data-anim-speed="0"]) .diagram-actions {
 		display: none;
 	}
 	.timeline {
 		display: grid;
 		grid-template-columns: auto minmax(0, 1fr);
 		gap: 1rem;
-		padding-right: 12px;
-		font: 450 0.9375rem/1.3 var(--font-sans);
+		padding-right: calc(var(--frame-inset) + 12px);
+		font: 400 0.9375rem/1.3 var(--font-sans);
 		font-variant-numeric: tabular-nums;
 	}
 	.names {
@@ -166,7 +149,7 @@ const intervals = [
 	}
 	path {
 		fill: none;
-		stroke: currentColor;
+		stroke: color-mix(in srgb, currentColor 54%, transparent);
 		stroke-width: 1.25;
 		stroke-linejoin: round;
 		stroke-linecap: round;
@@ -202,13 +185,13 @@ const intervals = [
 	text {
 		text-anchor: middle;
 		fill: currentColor;
-		font-size: 0.875rem;
+		font-size: 0.8125rem;
 	}
 	.time {
 		text-anchor: end;
 	}
 	.call {
-		font-weight: 550;
+		font-weight: 600;
 	}
 	.short {
 		display: none;
@@ -245,7 +228,7 @@ const intervals = [
 		.names {
 			position: absolute;
 			display: block;
-			inset: 0;
+			inset: var(--frame-inset);
 		}
 		.names span {
 			position: absolute;
@@ -257,7 +240,7 @@ const intervals = [
 		}
 		.names .second {
 			top: 15px;
-			background: var(--color-paper-strong);
+			background: var(--frame-stage);
 			padding-right: 0.5rem;
 			z-index: 1;
 		}
@@ -265,26 +248,21 @@ const intervals = [
 </style>
 
 <script>
-	import { getEffectiveSpeed, onMotionChange, playDiagramArrival, playDiagramTap } from "@/utils/reader-prefs";
+	import { bindPlayback } from "./playback";
+	import { getEffectiveSpeed, onMotionChange, playDiagramArrival } from "@/utils/reader-prefs";
 
 	class TaskPlayback extends HTMLElement {
 		private events?: AbortController;
+		private setPlayback!: ReturnType<typeof bindPlayback>;
 
 		connectedCallback() {
 			this.events = new AbortController();
 			const { signal } = this.events;
-			const button = this.querySelector("button")!;
-			const label = button.querySelector("span")!;
-			button.hidden = false;
-			button.addEventListener("click", () => {
-				playDiagramTap();
-				label.textContent = "Replay timeline";
-				this.play();
-			}, { signal });
+			this.setPlayback = bindPlayback(this, this.play, signal);
 			onMotionChange((speed) => {
 				if (!speed) {
 					this.stop();
-					label.textContent = "Play timeline";
+					this.setPlayback("Play");
 				} else {
 					for (const animation of this.getAnimations({ subtree: true })) {
 						animation.playbackRate = getEffectiveSpeed(speed);
@@ -306,6 +284,7 @@ const intervals = [
 			this.stop();
 			const speed = getEffectiveSpeed();
 			if (speed === 0) return;
+			this.setPlayback("Pause");
 			const ease = getComputedStyle(this).getPropertyValue("--ease-out-ui").trim();
 			const workers = this.querySelectorAll(".worker.highlight");
 			let delay = 0;
@@ -325,6 +304,7 @@ const intervals = [
 				);
 				anim.playbackRate = speed;
 				delay += duration - fade;
+				return anim;
 			};
 			// Constant vertical travel speed (~190 px/sec at rate=1) so short wake, Task 1, and taller Task 2 dots glide evenly.
 			const DOT_PX_PER_MS = 0.19;
@@ -356,7 +336,7 @@ const intervals = [
 				highlight(turn.querySelector(".highlight")!, 460);
 				move(down);
 			});
-			highlight(workers[workers.length - 1], 260);
+			highlight(workers[workers.length - 1], 260).onfinish = () => this.setPlayback("Replay");
 		};
 	}
 

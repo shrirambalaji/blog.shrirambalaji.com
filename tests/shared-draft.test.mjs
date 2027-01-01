@@ -10,6 +10,9 @@ test("the production build shares only the selected draft and omits it from disc
 	assert.deepEqual(pages.filter((path) => path.startsWith("drafts/")), [draft]);
 
 	const review = readFileSync(`dist/${draft}`, "utf8");
+	for (const [, tag] of review.matchAll(/href="\/writing\/tags\/([^"]+)"/g)) {
+		assert.ok(files.includes(`writing/tags/${tag}/index.html`), `Missing tag page for ${tag}`);
+	}
 	assert.match(review, /<meta name="robots" content="noindex, nofollow, noarchive"/);
 	assert.match(review, /<actor-benchmarks/);
 	assert.match(review, /<giscus-widget [^>]*mapping="number"[^>]*term="40"/);

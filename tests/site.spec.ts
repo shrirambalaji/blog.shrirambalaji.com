@@ -128,8 +128,8 @@ test("article content uses the shared editorial system", async ({ page }) => {
 	await page.goto("/writing/posts/linkerland/devlogs/001-writing-a-linker-map-parser");
 	for (const selector of [".callout-commend", ".callout-note"]) {
 		const callout = page.locator(selector).first();
-		await expect(callout).toHaveCSS("border-left-width", "2px");
-		await expect(callout).toHaveCSS("border-radius", "0px 8px 8px 0px");
+		await expect(callout).toHaveCSS("border-left-width", "1px");
+		await expect(callout).toHaveCSS("border-radius", "12px");
 		await expect(callout.locator(".callout-title")).toHaveCSS("font-size", "14px");
 		await expect(callout.locator(".callout-hint svg")).toHaveCSS("margin-right", "7px");
 	}
@@ -179,6 +179,9 @@ test("the cart processes messages in arrival order", async ({ page }) => {
 	await page.goto("/writing/posts/building-enactor");
 
 	const demo = page.locator("actor-inbox");
+	const cover = demo.locator(".dune-book img");
+	await expect(cover).toBeVisible();
+	await cover.evaluate((img: HTMLImageElement) => img.decode());
 	const actor = demo.getByRole("group", { name: "Alice’s cart actor" });
 	const slots = actor.getByRole("listitem");
 	const cart = actor.locator(".state");
@@ -206,7 +209,7 @@ test("the cart processes messages in arrival order", async ({ page }) => {
 	}
 	const playback = demo.locator(".playback");
 	await expect(requested).toHaveText("0");
-	await expect(subtotal).toHaveText("$0");
+	await expect(subtotal).toHaveText("$0.00");
 	await expect(cart).toHaveText("0 copies");
 	await expect(slots).toHaveText(["Remove", "", "", ""]);
 	await expect(handler).toHaveText("Add");
@@ -221,14 +224,14 @@ test("the cart processes messages in arrival order", async ({ page }) => {
 
 	await add.click();
 	await expect(requested).toHaveText("1");
-	await expect(subtotal).toHaveText("$12");
+	await expect(subtotal).toHaveText("$12.00");
 	await expect(handler).toHaveText("Add");
 	await playback.click();
 	await expect(playback).toHaveAccessibleName("Play");
 	await remove.click();
 	await expect(remove).toBeDisabled();
 	await expect(requested).toHaveText("0");
-	await expect(subtotal).toHaveText("$0");
+	await expect(subtotal).toHaveText("$0.00");
 	await expect(slots).toHaveText(["Remove", "", "", ""]);
 	await expect(handler).toHaveText("Add");
 	await expect(cart).toHaveText("0 copies");

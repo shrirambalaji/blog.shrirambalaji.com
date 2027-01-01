@@ -33,7 +33,7 @@
 	min-height: 2.75rem;
 	padding: 0.4rem;
 	border: 1px solid var(--diagram-border);
-	border-radius: 0.4rem;
+	border-radius: var(--block-radius-inner);
 	background: var(--diagram-surface);
 	text-wrap: balance;
 }
