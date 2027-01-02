@@ -6,7 +6,7 @@ test("saving prose before the inspiration table preserves its Markdown", async (
 	const source = await readFile("src/content/post/building-enactor/index.mdx", "utf8");
 	const table = source.match(/^\| Feature \|[^\n]*(?:\n\|[^\n]*)+/m)![0];
 	await page.route("**/__dev-editor/save", (route) => route.fulfill({ status: 409, json: {} }));
-	await page.goto("/writing/posts/building-enactor?edit=1");
+	await page.goto("/drafts/building-enactor?edit=1");
 	const paragraph = page.locator(".ProseMirror p").filter({ hasText: "came from Quickwit" });
 	await paragraph.click();
 	await page.keyboard.insertText("Test edit");
@@ -31,7 +31,7 @@ test("the Edit button stays in view after a round trip through Topics", async ({
 
 test("the mobile edit bar stays at the bottom with formatting controls above it", async ({ page }) => {
 	await page.setViewportSize({ width: 390, height: 844 });
-	await page.goto("/writing/posts/building-enactor?edit=1");
+	await page.goto("/drafts/building-enactor?edit=1");
 	const dock = page.locator('.dev-writer-dock[data-active="true"]');
 	await expect(dock).toBeVisible();
 	for (const height of [844, 440]) {
@@ -50,7 +50,7 @@ test("the mobile edit bar stays at the bottom with formatting controls above it"
 
 test("the local editor shows the native mobile caret", async ({ page }) => {
 	await page.setViewportSize({ width: 390, height: 844 });
-	await page.goto("/writing/posts/building-enactor?edit=1");
+	await page.goto("/drafts/building-enactor?edit=1");
 	const editor = page.locator(".dev-prose-run .ProseMirror").first();
 	await expect(editor).toBeVisible({ timeout: 15000 });
 	await editor.focus();
@@ -115,7 +115,7 @@ test("typing during a save stays unsaved", async ({ page, request }) => {
 		await pending.promise;
 		await route.fulfill({ json: { ...doc, hash: "saved" } });
 	});
-	await page.goto("/writing/posts/building-enactor?edit=1");
+	await page.goto("/drafts/building-enactor?edit=1");
 	const editor = page.locator(".dev-prose-run .ProseMirror").first();
 	await editor.click();
 	await page.keyboard.insertText("Before save");
