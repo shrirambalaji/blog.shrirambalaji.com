@@ -28,7 +28,6 @@ import ActorProfiles from "../../../components/blog/enactor/ActorProfiles.astro"
 import Bookstore from "../../../components/blog/enactor/Bookstore.astro";
 import CacheCoherence from "../../../components/blog/enactor/CacheCoherence.astro";
 import CoreLayout from "../../../components/blog/enactor/CoreLayout.astro";
-import FerrisAsks from "../../../components/blog/FerrisAsks.astro";
 import FerrisTip from "../../../components/blog/FerrisTip.astro";
 import FloatingMenuHint from "../../../components/blog/FloatingMenuHint.astro";
 import FutureTree from "../../../components/blog/enactor/FutureTree.astro";
@@ -60,7 +59,7 @@ That's what I liked about the [**actor model**](https://www.brianstorti.com/the-
   actors, creating new actors, and updating its own local state
 </SourceQuote>
 
-Actors allow us model each stage in our engine as actors and pass on results, or communication be them as messages. You could also have multiple actors working in parallel in a stage, as well (similar to [High-Throughput Stream Processing with Actors](https://pages.di.unipi.it/mencagli/downloads/Preprint-AGERE-2020.pdf#page=2)).
+This allows us to model each stage in our engine as actors and pass on results, or communication be them as messages. You could also have multiple actors working in parallel in a stage, as well (similar to [High-Throughput Stream Processing with Actors](https://pages.di.unipi.it/mencagli/downloads/Preprint-AGERE-2020.pdf#page=2)).
 
 To understand actors, let's take a slightly simpler example to understand how this works.
 
@@ -82,7 +81,7 @@ enum Message {
 }
 ```
 
-Hit **Play** to see what happens to Alice's cart. Now hit **Reset** to start with an empty cart. Try clicking **+** and then **−** while the cart is still processing [`Add`](#mention:message-add). Where does [`Remove`](#mention:message-remove) go in the meantime?
+Click **Play** to see what happens to Alice's cart. Now hit **Reset** to start with an empty cart. Click **+** and then **−** while the cart is still processing `Add` and observe what happens.
 
 <FloatingMenuHint>
 	You can change the animation speed, mute the sound or switch fonts with the reading controls.
@@ -104,17 +103,15 @@ The cart's state is updated only by the actor, based on the messages it received
 
 ## What is a thread-per-core async runtime?
 
-We've seen how Alice's cart receives and processes messages. But what's actually running the cart?
+Before we get to what “thread-per-core” means, let’s first talk about async runtimes.
 
-Say we have 10,000 customers shopping on our website. Do we need 10,000 OS threads to run their carts?
-
-Nope. We spawn an **async task** per cart. While Alice's cart waits for a message, the runtime can run another cart's task on the same thread.
-
-In Rust, `async` code is scheduled and driven by a **runtime**. The runtime queues tasks that are ready to run. A worker thread picks a task off the queue and calls `poll()` on its future. The runtime also monitors I/O and timers. When a socket has data to read or a timer expires, it queues the waiting task again.
+In Rust, `async` code is scheduled and driven by a **runtime**. The runtime queues the tasks that are ready to run. A worker thread picks a task off the queue and calls `poll()` on its future. The runtime also monitors I/O and timers. When a socket has data to read or a timer expires, it queues the waiting task again.
 
 (If you're unfamiliar with tasks and futures, see [Ferris' tip below](#tasks-and-futures).)
 
-At Microsoft, the Oxidizer team built a thread-aware async runtime called [**Arty**](https://github.com/microsoft/oxidizer/tree/main/crates/arty). I built **Enactor** primarily to work natively with Arty.
+But why does an actor framework need an async runtime in the first place? Technically, we could spawn an OS thread per actor, but imagine we have 10,000 shopping carts. Instead a common approach is to spawn an async task per actor, which allows running multiple actors on the same OS thread.
+
+At Microsoft, the Oxidizer team built a thread-aware async runtime called [**Arty**](https://github.com/microsoft/oxidizer/tree/main/crates/arty). I built **Enactor** primarily to work natively with Arty among other things. (We will get to what *thread aware* means in a bit).
 
 <FerrisTip id="tasks-and-futures" title="How an async runtime runs tasks" open>
 
@@ -307,9 +304,9 @@ We can use the same `Message` enum. Both the title (`String`) and the quantity (
 
 Say Alice's request comes in on Worker 2 and her cart runs on Worker 1. We send `Add` from Worker 2 to Worker 1, so the message has to be `Send`.
 
-The cart itself never leaves Worker 1. It can be `!Send` and hold on to an `Rc`, for instance. We just can't put that `Rc` in the message.
+The cart itself stays on Worker 1. It can also be `!Send`, and also hold something like an `Rc`.
 
-What about [`'static`](https://doc.rust-lang.org/rust-by-example/scope/lifetime/static_lifetime.html)? By the time the cart reads `Add`, the function that sent it might have returned. That's why `Add` can't borrow a local `String` from that function. In our case, each message owns its copy of the title.
+Regarding `'static`? When the cart reads `Add`, the function that sent it might have returned. That's why `Add` can't borrow a local `String`.
 
 </FerrisTip>
 
@@ -344,7 +341,7 @@ impl Actor for Cart {
 }
 ```
 
-When Alice [adds a copy of *Dune*](#mention:cart-add), we create an entry in the map and set the count to 1. When she [removes it](#mention:cart-remove), the count goes back to 0.
+Alice [adds a copy of *Dune*](#mention:cart-add), and then we create an entry in the map to set the count to 1, and then [removes it](#mention:cart-remove), so the count goes back to 0.
 
 ### Sending a message to the cart
 
@@ -368,19 +365,13 @@ cart.tell(Message::Add("Dune".into(), 1)).await?; // [!mention send-add]
 cart.tell(Message::Remove("Dune".into(), 1)).await?; // [!mention send-remove]
 ```
 
-<FerrisAsks>
-
-So what does the `.await` after `tell` wait for?
-
-</FerrisAsks>
-
-If the inbox of an actor is full, `tell` waits for space. Once the inbox accepts [`Add`](#mention:send-add), Alice can send [`Remove`](#mention:send-remove). For all we know, the cart might not have even started processing `Add` yet.
+If the inbox of an actor is full, `tell` waits for space. Once the inbox accepts [`Add`](#mention:send-add), Alice can send [`Remove`](#mention:send-remove).
 
 ### Who `handles` messages and when?
 
 We've implemented `handle` for `Cart`, but we haven't called it anywhere.
 
-When we spawn the cart, [`ActorSystem` starts an Arty task](https://github.com/microsoft/oxidizer/blob/d70bab21bd28abaa56536634ec7c6aa9f5ead1bc/crates/enactor/src/system.rs#L421-L430) for it. That task reads messages from the cart's inbox and calls `handle` for each one. Here's a simplified version of [the loop](https://github.com/microsoft/oxidizer/blob/d70bab21bd28abaa56536634ec7c6aa9f5ead1bc/crates/enactor/src/system.rs#L588-L592).
+When we spawn the cart, [`ActorSystem` starts an Arty task](https://github.com/microsoft/oxidizer/blob/d70bab21bd28abaa56536634ec7c6aa9f5ead1bc/crates/enactor/src/system.rs#L421-L430) for it. That task reads messages from the cart's inbox and calls `handle` for each one. Here's a simplified version of [the same](https://github.com/microsoft/oxidizer/blob/d70bab21bd28abaa56536634ec7c6aa9f5ead1bc/crates/enactor/src/system.rs#L588-L592).
 
 ```rust title="enactor/src/system.rs" wrap
 // [!link /recv/ https://github.com/microsoft/oxidizer/blob/d70bab21bd28abaa56536634ec7c6aa9f5ead1bc/crates/enactor/src/inbox/inbox.rs#L116-L124] Waits for the next message or returns None when the inbox closes.
@@ -390,7 +381,7 @@ while let Some(message) = inbox.recv().await { // [!ref] If the inbox is empty, 
 }
 ```
 
-Say Alice's cart is waiting at `inbox.recv().await`. How does Arty know when Alice adds a book?
+When Alice's cart's inbox is waiting, how does Arty know when Alice adds a book?
 
 Before returning `Poll::Pending`, the channel [stores the task's `Waker`](https://github.com/microsoft/oxidizer/blob/d70bab21bd28abaa56536634ec7c6aa9f5ead1bc/crates/performables/src/sync/channel.rs#L526-L535). When Alice sends `Add`, the channel queues the message and [calls `wake()`](https://github.com/microsoft/oxidizer/blob/d70bab21bd28abaa56536634ec7c6aa9f5ead1bc/crates/performables/src/sync/channel.rs#L318-L326) to tell Arty to poll the task again.
 
