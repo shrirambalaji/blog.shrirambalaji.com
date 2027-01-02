@@ -59,7 +59,7 @@ That's what I liked about the [**actor model**](https://www.brianstorti.com/the-
   actors, creating new actors, and updating its own local state
 </SourceQuote>
 
-This allows us to model each stage in our engine as actors and pass on results, or communication be them as messages. You could also have multiple actors working in parallel in a stage, as well (similar to [High-Throughput Stream Processing with Actors](https://pages.di.unipi.it/mencagli/downloads/Preprint-AGERE-2020.pdf#page=2)).
+This allows us to model the stages in our engine as actors and use messages for communication between them. You could also have multiple actors working in parallel in a stage, as well (similar to [High-Throughput Stream Processing with Actors](https://pages.di.unipi.it/mencagli/downloads/Preprint-AGERE-2020.pdf#page=2)).
 
 To understand actors, let's take a slightly simpler example to understand how this works.
 
@@ -133,45 +133,43 @@ Task 1 needs more data and returns `Pending`, so the executor can run Task 2 on 
 
 So how does Arty schedule these tasks across OS threads and CPU cores? Going back to the bookstore, let's consider two checkout counters and a bookseller at each counter.
 
-Think of each counter as a CPU core and each bookseller as a **worker thread** (we'll call it a worker). The booksellers together form our **thread pool**. If we ask each bookseller to stick to the same counter for the entire shift, we've effectively **pinned** each worker to a core.
+We can think of the booksellers as our **thread pool**. Say each bookseller picks a counter and stays at that counter for the entire shift. Since each counter represents a CPU core, what we've effectively done is **pinned** each worker thread to a core.
 
-By default, `#[arty::main]` starts one async worker. For simplicity, let's assume we have two CPU cores with one logical processor each. If we ask for two workers, [Arty's built-in pool](https://github.com/microsoft/oxidizer/blob/main/crates/arty/docs/DESIGN.md#threads) pins one worker thread to each core. That's **thread-per-core**. (The OS can still schedule other threads on these cores.)
+By default, `#[arty::main]` starts a single async worker. Say we have 2 CPU cores and ask Arty for 2 workers. [Arty's built-in thread pool](https://github.com/microsoft/oxidizer/blob/main/crates/arty/docs/DESIGN.md#threads) pins a worker to each core. That's **thread-per-core**.
 
 <Bookstore scene="pool" />
 
 <FerrisTip title="Why stay on the same core?" open>
 
-Say Core 1 ran `Add`. Alice now has one copy of *Dune* in her cart. Where should we run `Remove`?
+Going back to Alice's cart, say we processed `Add` on Core 1. Does it matter which core processes `Remove`?
 
-In this example, each core has its own L1 and L2 caches. They share an L3 cache.
+Let's assume we have 2 CPU cores, each with its own L1 and L2 caches and a shared L3 cache.
 
-A CPU caches data in small blocks called **cache lines**, typically 64 bytes each. We use a `u32` to keep track of how many copies of *Dune* Alice has in her cart. That's just 4 bytes.
+Remember the `u32` we use to keep track of the number of copies of *Dune*? That's just 4 bytes. However, the CPU caches data in chunks called **cache lines**, typically 64 bytes each.
 
-Say Core 1's L1 cache has the only up-to-date copy of the line containing that count. If we run `Remove` on Core 2, it has to fetch the entire cache line to update those 4 bytes.
+Now, if we were to process `Remove` on Core 2, we'd have to move an entire cache line just to update 4 bytes!
 
 <CoreLayout />
 
-Hit **Play** to see how Core 2 gets the cache line from Core 1.
+Hit **Play** to see this in action.
 
 <CacheCoherence />
 
-If we keep the cart on Core 1, we can reuse what's already in its cache. That's **cache locality**.
+What if we processed `Remove` on Core 1 itself? We can avoid this cost altogether and benefit from **cache locality**.
 
 </FerrisTip>
 
-Arty calls itself **thread-aware** rather than just thread-per-core. Arty's built-in thread pool pins one worker per selected processor.
+Arty describes itself as **thread-aware**, and not just thread-per-core. As we saw earlier, Arty's built-in thread pool pins each worker to a specific core.
 
-Thread-awareness is the programming model. Application code can see which worker it's running on, and when Arty moves a value to another worker, it calls `ThreadAware::relocate` to let the value adapt to its new worker.
+Thread-awareness is essentially the programming model. Our application code can see which worker it's running on. Say Arty moves a value to a different worker. The `ThreadAware` trait allows us to specify how that value adapts to its new worker by implementing `relocate`.
 
 ## Why yet another actor framework?
 
-Let's look at two more stages in our stream processing pipeline. Say we need to decode and transform each event before we add it to the batch.
+Going back to the stream processing example we started with, say we wanted to decode and transform each event before adding it to the batch.
 
-We'll use an actor for each stage. Every event that `Decode` processes goes straight to `Transform`.
+Let's model these 2 stages as actors. Every time `Decode` finishes decoding an event, it sends a message to `Transform`.
 
-I'd like to run both actors on the same worker. That way, we can avoid waking up another worker to process an event and also benefit from cache locality.
-
-The downside is that if `Transform` takes a while, [another worker could sit idle](#what-if-one-worker-gets-most-of-the-work) even as events queue up on the first one.
+I'd like to run both actors on the same worker to avoid waking up another worker and benefit from cache locality.
 
 Hit **Play** to send two events. Now move `Transform` to the same thread as `Decode` and send the pair again.
 
@@ -577,7 +575,9 @@ Justin Jaffray discusses this problem of **workload skew** [in detail](https://b
 ## Benchmarks
 
 :::warning{title="Disclaimer"}
-This microbenchmark only measures updates to a counter actor. If you see an issue with the setup, please let me know.
+These microbenchmarks only measure updates to a simple [counter actor](https://github.com/microsoft/oxidizer/blob/d70bab21bd28abaa56536634ec7c6aa9f5ead1bc/crates/enactor_benches/benches/enactor_frameworks.rs#L22-L55). I had my AI agents run them repeatedly on the VM.
+
+If anything looks off in the setup or the results, please [email me](mailto:hello@shrirambalaji.com) or [open an issue](https://github.com/shrirambalaji/blog.shrirambalaji.com/issues/new).
 :::
 
 ### How I ran the benchmarks
