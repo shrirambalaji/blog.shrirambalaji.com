@@ -25,13 +25,13 @@ test("writing metadata, feed, and sitemap use the public same-origin URLs", asyn
 	const feedResponse = await request.get("/rss.xml");
 	expect(feedResponse.ok()).toBe(true);
 	expect(await feedResponse.text()).toContain(
-		"https://www.shrirambalaji.com/writing/posts/resolving-rust-symbols/",
+		"<link>https://www.shrirambalaji.com/writing/posts/resolving-rust-symbols</link>",
 	);
 
 	const writingFeedResponse = await request.get("/writing/rss.xml");
 	expect(writingFeedResponse.ok()).toBe(true);
 	expect(await writingFeedResponse.text()).toContain(
-		"https://www.shrirambalaji.com/writing/posts/resolving-rust-symbols/",
+		"<link>https://www.shrirambalaji.com/writing/posts/resolving-rust-symbols</link>",
 	);
 });
 

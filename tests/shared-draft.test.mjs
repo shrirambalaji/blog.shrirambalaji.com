@@ -8,11 +8,15 @@ test("the production build publishes Enactor and keeps drafts out of search", ()
 	const files = readdirSync("dist", { recursive: true });
 	const pages = files.filter((path) => /\.(html|xml)$/.test(path));
 	assert.ok(!pages.includes("drafts/building-enactor/index.html"));
-	assert.ok(readFileSync("dist/rss.xml", "utf8").includes("/writing/posts/building-enactor"));
+	const url = "https://www.shrirambalaji.com/writing/posts/building-enactor";
+	const feed = readFileSync("dist/rss.xml", "utf8");
+	assert.ok(feed.includes(`<link>${url}</link>`));
+	assert.ok(feed.includes(`<guid isPermaLink="false">${url}/</guid>`));
 	const lists = pages.filter((path) => /^writing\/posts\/(?:\d+\/)?index\.html$/.test(path));
 	assert.ok(lists.some((path) => readFileSync(`dist/${path}`, "utf8").includes("/writing/posts/building-enactor")));
 
 	const review = readFileSync(`dist/${post}`, "utf8");
+	assert.ok(review.includes(`<link rel="canonical" href="${url}"`));
 	for (const [, tag] of review.matchAll(/href="\/writing\/tags\/([^"]+)"/g)) {
 		assert.ok(files.includes(`writing/tags/${tag}/index.html`), `Missing tag page for ${tag}`);
 	}

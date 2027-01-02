@@ -11,7 +11,9 @@ const { title, description, ogImage, articleDate } = Astro.props;
 const titleSeparator = "•";
 const siteTitle = `${title} ${titleSeparator} ${siteConfig.title}`;
 const isDraft = Astro.url.pathname.startsWith("/drafts/");
-const canonicalURL = isDraft ? blogAssetUrl(Astro.url.pathname) : new URL(Astro.url.pathname, Astro.site);
+const canonicalURL = isDraft
+	? blogAssetUrl(Astro.url.pathname)
+	: new URL(Astro.url.pathname.replace(/\/$/, ""), Astro.site);
 const socialImageURL = blogAssetUrl(ogImage ?? "/social-card.png");
 const iconUrl = (path: string) => `${import.meta.env.DEV ? path : blogAssetUrl(path)}?v=sb2`;
 ---

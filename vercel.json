@@ -12,7 +12,12 @@
 	"redirects": [
 		{
 			"source": "/drafts/building-enactor",
-			"destination": "https://www.shrirambalaji.com/writing/posts/building-enactor/",
+			"destination": "https://www.shrirambalaji.com/writing/posts/building-enactor",
+			"permanent": true
+		},
+		{
+			"source": "/drafts/building-enactor/",
+			"destination": "https://www.shrirambalaji.com/writing/posts/building-enactor",
 			"permanent": true
 		},
 		{
