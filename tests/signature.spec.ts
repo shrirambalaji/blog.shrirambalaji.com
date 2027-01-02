@@ -4,12 +4,12 @@ for (const [width, theme, color] of [
 	[390, "light", "rgb(98, 80, 149)"],
 	[1280, "dark", "rgb(188, 176, 233)"],
 ] as const) {
-	test(`the sb signature and reading controls appear on the draft at ${width}px`, async ({
+	test(`the sb signature and reading controls appear on the Enactor post at ${width}px`, async ({
 		page,
 	}) => {
 		await page.setViewportSize({ width, height: 850 });
 		await page.emulateMedia({ colorScheme: theme, reducedMotion: "reduce" });
-		await page.goto("/drafts/building-enactor");
+		await page.goto("/writing/posts/building-enactor");
 		const home = page.getByRole("banner").getByRole("link", { name: "Shriram Balaji" });
 		await expect(home).toHaveAttribute("href", "https://www.shrirambalaji.com/");
 		const mark = home.locator("svg.signature");

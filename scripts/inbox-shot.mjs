@@ -9,7 +9,7 @@ for (const [name, width, scheme] of [
 	const page = await browser.newPage({ viewport: { width, height: 900 }, colorScheme: scheme, deviceScaleFactor: 2 });
 	const errors = [];
 	page.on("pageerror", (e) => errors.push(e.message));
-	await page.goto(`${base}/drafts/building-enactor/`, { waitUntil: "networkidle" });
+	await page.goto(`${base}/writing/posts/building-enactor/`, { waitUntil: "networkidle" });
 	const el = page.locator("actor-inbox");
 	await el.scrollIntoViewIfNeeded();
 	const shot = async (tag) => {

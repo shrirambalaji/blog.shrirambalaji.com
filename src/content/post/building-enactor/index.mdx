@@ -1,7 +1,7 @@
 ---
 title: "Building a thread-per-core actor framework in Rust"
 description: "An interactive exploration of thread-per-core async runtimes in Rust, and the design decisions behind building Enactor on top of Arty."
-publishDate: 2027-01-03
+publishDate: 2027-01-02
 tags:
   - rust
   - actors
@@ -14,8 +14,7 @@ coverImage:
   lightSrc: "./cover-light.png"
   alt: "Enactor, a thread-per-core actor framework in Rust. A crab holds a film clapperboard beside the article title."
   border: true
-draft: true
-shareDraft: true
+draft: false
 discussion: 40
 ---
 
@@ -39,15 +38,13 @@ import TaskTimeline from "../../../components/blog/enactor/TaskTimeline.astro";
 
 ## Why actors?
 
-I worked on a large-scale stream processing engine at Microsoft dealing with a continuous stream of events, similar to what you'd get from a change data capture (CDC) feed. An event goes through various stages before it’s sent to an interested consumer.
+I've been working on a large-scale stream processing engine in Microsoft 365 that handles trillions of events per day.
 
-Say we wanted to batch these events before sending them over the network. We'd send a batch every second or after 100 events, whichever came first.
+Events have to travel through several stages in a streaming engine, before they reach an interested consumer (think of something similar to Kafka). Say we wanted to batch these events before dispatching them. We'd usually collect the events in a buffer and send a batch. Let's consider two thresholds, for flushing the buffer: a maximum batch size of 100 events or a time duration of 10s between batches. What happens if the timer goes off just as the last event arrives?
 
-Now, what happens if the 100th event arrives just as the timer fires?
+The classic answer is to introduce some synchronization primitive. We could use a lock to synchronize access to the buffer. But why does the timer need access to the buffer in the first place?
 
-We could use a lock to synchronize access to the buffer. But why does the timer need access to the buffer in the first place?
-
-What if we had a task that owned the buffer and accepted two kinds of messages, `Add(event)` and `Flush`? The timer could simply send a `Flush` message, and the previous stage could continue sending events without waiting for the batch to be sent.
+What if we had an abstraction that owned the buffer and accepted only messages, `Add(event)` and a `Flush`? The timer can then send a `Flush` message, and the previous stage continues sending events without waiting for the batch to be sent.
 
 That's what I liked about the [**actor model**](https://www.brianstorti.com/the-actor-model/). Each actor owns its state, processes messages one at a time and can run concurrently with other actors.
 
@@ -62,18 +59,18 @@ That's what I liked about the [**actor model**](https://www.brianstorti.com/the-
   actors, creating new actors, and updating its own local state
 </SourceQuote>
 
-In our case, we could model each stage of the pipeline as an actor and pass the results along as messages. You could also have multiple actors working in parallel within a stage, as Rinaldi et al. describe in [High-Throughput Stream Processing with Actors](https://pages.di.unipi.it/mencagli/downloads/Preprint-AGERE-2020.pdf#page=2).
+Actors allow us model each stage in our engine as actors and pass on results, or communication be them as messages. You could also have multiple actors working in parallel in a stage, as well (similar to [High-Throughput Stream Processing with Actors](https://pages.di.unipi.it/mencagli/downloads/Preprint-AGERE-2020.pdf#page=2)).
 
-Let's take a slightly simpler example to understand how this works.
+To understand actors, let's take a slightly simpler example to understand how this works.
 
 <figure class="not-prose my-10 flex flex-col items-center gap-2 text-center">
 	<Alice width="80" height="97" class="h-auto w-16 sm:w-20" />
 	<figcaption>Meet Alice, who runs a bookstore.</figcaption>
 </figure>
 
-Alice is testing the shopping cart on the bookstore's website and clicks **+** to add a copy of *Dune*. Before the cart finishes updating, Alice clicks **−** to remove the book.
+Alice is testing the shopping cart on the bookstore's website.  There's an interactive visualization of the cart below. Alice clicks **+** to add a copy of *Dune*. Before the cart finishes updating, Alice clicks **−** to remove it from the cart (maybe she didn't select the right edition?).
 
-We'll model the cart as an **Actor**. Every time she clicks **+** or **−**, we send a **Message** to the cart's **Inbox**. Only the cart can update its **State** (in our case, the number of copies of each book in the cart).
+Let's model the cart as an **Actor**. Every time Alice clicks **+** or **−**, we send a **Message** to the cart's **Inbox**. Only the cart can update its **State** (in our case, the number of copies of each book in the cart).
 
 ```rust title="cart.rs"
 type Book = String;
@@ -84,9 +81,7 @@ enum Message {
 }
 ```
 
-Hit **Play** to see what happens to Alice's cart. With animations off, use **Step** to process one message at a time.
-
-Now hit **Reset** to start with an empty cart. Try clicking **+** and then **−** while the cart is still processing [`Add`](#mention:message-add). Where does [`Remove`](#mention:message-remove) go in the meantime?
+Hit **Play** to see what happens to Alice's cart. Now hit **Reset** to start with an empty cart. Try clicking **+** and then **−** while the cart is still processing [`Add`](#mention:message-add). Where does [`Remove`](#mention:message-remove) go in the meantime?
 
 <FloatingMenuHint>
 	You can change the animation speed, mute the sound or switch fonts with the reading controls.

@@ -6,7 +6,7 @@ test("the cover stays opaque and the signature blends with it during a theme cha
 }) => {
 	await page.setViewportSize({ width: 390, height: 844 });
 	await page.emulateMedia({ colorScheme: "light", reducedMotion: "no-preference" });
-	await page.goto("/drafts/building-enactor");
+	await page.goto("/writing/posts/building-enactor");
 	const cover = page.locator(".article-cover");
 	await cover
 		.locator("img")

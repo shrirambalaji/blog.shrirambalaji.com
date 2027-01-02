@@ -3,7 +3,7 @@ import { expect, test } from "@playwright/test";
 for (const width of [320, 390]) {
 	test(`diagram labels have room at ${width}px with larger text`, async ({ page }) => {
 		await page.setViewportSize({ width, height: 844 });
-		await page.goto("/drafts/building-enactor");
+		await page.goto("/writing/posts/building-enactor");
 		await page.evaluate(async () => {
 			document.documentElement.style.fontSize = "125%";
 			await document.fonts.ready;
